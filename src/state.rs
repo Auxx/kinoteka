@@ -1,9 +1,13 @@
 //! Kinoteka's own state: recent files with their saved positions, and the
 //! volume and mute (REQ-PLAY-004, REQ-PLAY-005, REQ-PLAY-007).
 
+use std::io;
 use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+
+/// The file in the data folder that holds [`AppState`].
+pub const STATE_FILE: &str = "state.json";
 
 /// How many files Recent files keeps (REQ-PLAY-005).
 pub const MAX_RECENT: usize = 20;
@@ -22,6 +26,10 @@ pub struct AppState {
     pub volume: Option<f64>,
     /// `None` until the user changes it, so `mpv.conf` decides (AC-PLAY-007.4).
     pub muted: Option<bool>,
+    /// Set when `state.json` exists but couldn't be read: [`AppState::save`]
+    /// then writes nothing, so the file survives this run (AC-PLAY-004.7).
+    #[serde(skip)]
+    read_only: bool,
 }
 
 /// One entry of Recent files.
@@ -34,6 +42,56 @@ pub struct RecentFile {
 }
 
 impl AppState {
+    /// Reads `state.json` from `data_dir`. A missing file is empty state; a
+    /// file that isn't Kinoteka's state is renamed to `state.json.bad`; a file
+    /// that can't be read is left alone and never written this run
+    /// (AC-PLAY-004.7).
+    pub fn load(data_dir: &Path) -> AppState {
+        let file = data_dir.join(STATE_FILE);
+        let bytes = match std::fs::read(&file) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return AppState::default(),
+            Err(e) => {
+                log::error!("Can't read {}: {e}; starting without recent files, and not saving them", file.display());
+                return AppState { read_only: true, ..AppState::default() };
+            }
+        };
+        match serde_json::from_slice(&bytes) {
+            Ok(state) => state,
+            Err(e) => {
+                let bad = data_dir.join(format!("{STATE_FILE}.bad"));
+                match std::fs::rename(&file, &bad) {
+                    Ok(()) => {
+                        log::warn!("{} isn't Kinoteka's state ({e}); moved it to {}", file.display(), bad.display());
+                        AppState::default()
+                    }
+                    Err(rename_error) => {
+                        log::error!(
+                            "{} isn't Kinoteka's state ({e}) and can't be moved aside ({rename_error}); not saving",
+                            file.display()
+                        );
+                        AppState { read_only: true, ..AppState::default() }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Writes `state.json` in `data_dir` (created if needed) through a
+    /// temporary file renamed over it.
+    pub fn save(&self, data_dir: &Path) -> io::Result<()> {
+        if self.read_only {
+            return Ok(());
+        }
+        std::fs::create_dir_all(data_dir)?;
+        let text = serde_json::to_string_pretty(self).map_err(io::Error::other)?;
+        let tmp = data_dir.join(format!("{STATE_FILE}.tmp"));
+        std::fs::write(&tmp, text)?;
+        std::fs::rename(&tmp, data_dir.join(STATE_FILE)).inspect_err(|_| {
+            let _ = std::fs::remove_file(&tmp);
+        })
+    }
+
     /// Records that `path` was opened: it moves (or is added) to the front of
     /// Recent files, keeping its saved position; the oldest beyond
     /// [`MAX_RECENT`] are dropped with their positions (REQ-PLAY-005).
@@ -121,6 +179,108 @@ pub fn same_path(a: &Path, b: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn sample() -> AppState {
+        let mut state = AppState::default();
+        state.opened(Path::new("a.mkv"));
+        state.opened(Path::new("b.mkv"));
+        state.stopped(Path::new("a.mkv"), 1164.2, Some(2400.0), false);
+        state.volume = Some(70.0);
+        state.muted = Some(false);
+        state
+    }
+
+    fn write_state(dir: &Path, text: &str) {
+        std::fs::write(dir.join(STATE_FILE), text).unwrap();
+    }
+
+    #[test]
+    fn ac_play_005_6_round_trip() {
+        let t = tempfile::tempdir().unwrap();
+        let dir = t.path().join("Kinoteka");
+        sample().save(&dir).unwrap();
+        assert_eq!(AppState::load(&dir), sample());
+    }
+
+    #[test]
+    fn missing_file_is_empty_state() {
+        let t = tempfile::tempdir().unwrap();
+        assert_eq!(AppState::load(t.path()), AppState::default());
+    }
+
+    #[test]
+    fn ac_play_004_7_corrupt_file_is_kept_aside() {
+        let t = tempfile::tempdir().unwrap();
+        std::fs::write(t.path().join("state.json.bad"), "older").unwrap();
+        write_state(t.path(), "{\"rec");
+        assert_eq!(AppState::load(t.path()), AppState::default());
+        assert_eq!(std::fs::read_to_string(t.path().join("state.json.bad")).unwrap(), "{\"rec");
+        assert!(!t.path().join(STATE_FILE).exists());
+    }
+
+    #[test]
+    fn wrong_shape_is_kept_aside() {
+        let t = tempfile::tempdir().unwrap();
+        write_state(t.path(), r#"{"recent": 5}"#);
+        assert_eq!(AppState::load(t.path()), AppState::default());
+        assert!(t.path().join("state.json.bad").exists());
+    }
+
+    #[test]
+    fn ac_play_004_7_unreadable_file_is_left_alone() {
+        let t = tempfile::tempdir().unwrap();
+        // A folder named state.json can't be read as a file, like a locked one.
+        std::fs::create_dir(t.path().join(STATE_FILE)).unwrap();
+        let state = AppState::load(t.path());
+        assert!(state.recent.is_empty());
+        assert_eq!((state.volume, state.muted), (None, None));
+        assert!(t.path().join(STATE_FILE).is_dir());
+        assert!(!t.path().join("state.json.bad").exists());
+        let mut state = state;
+        state.opened(Path::new("a.mkv"));
+        state.save(t.path()).unwrap();
+        assert!(t.path().join(STATE_FILE).is_dir());
+        assert!(!t.path().join("state.json.tmp").exists());
+    }
+
+    #[test]
+    fn partial_file_loads() {
+        let t = tempfile::tempdir().unwrap();
+        write_state(t.path(), r#"{"muted": true}"#);
+        let state = AppState::load(t.path());
+        assert_eq!(state.muted, Some(true));
+        assert_eq!(state.volume, None);
+        assert!(state.recent.is_empty());
+    }
+
+    #[test]
+    fn unknown_fields_are_ignored() {
+        let t = tempfile::tempdir().unwrap();
+        write_state(t.path(), r#"{"volume": 40.0, "future": [1, 2], "recent": [{"path": "x.mkv", "extra": 1}]}"#);
+        let state = AppState::load(t.path());
+        assert_eq!(state.volume, Some(40.0));
+        assert_eq!(state.recent_paths(), vec![PathBuf::from("x.mkv")]);
+        assert_eq!(state.recent[0].position, None);
+    }
+
+    #[test]
+    fn save_replaces_atomically() {
+        let t = tempfile::tempdir().unwrap();
+        write_state(t.path(), "old");
+        sample().save(t.path()).unwrap();
+        assert!(!t.path().join("state.json.tmp").exists());
+        assert_eq!(AppState::load(t.path()), sample());
+    }
+
+    #[test]
+    fn non_ascii_paths_round_trip() {
+        let t = tempfile::tempdir().unwrap();
+        let mut state = AppState::default();
+        state.opened(Path::new("Фильмы/Сезон 1/01 — пилот.mkv"));
+        state.opened(Path::new("映画/第1話.mkv"));
+        state.save(t.path()).unwrap();
+        assert_eq!(AppState::load(t.path()), state);
+    }
 
     fn p(name: &str) -> PathBuf {
         normalize(Path::new(name))
