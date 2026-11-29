@@ -35,6 +35,30 @@ PR, version PR.
 against the version, builds the four packages and publishes the GitHub
 release. _Avoid_ release pipeline, release job, deploy.
 
+## Configuration
+
+**Configuration folder**
+: The per-user folder that holds `mpv.conf` and nothing else Kinoteka
+writes: `%APPDATA%\Kinoteka` on Windows, `$XDG_CONFIG_HOME/Kinoteka` on
+Linux (REQ-CONF-001). _Avoid_ settings folder, config dir (in prose).
+
+**Data folder**
+: The per-user, per-machine folder that holds Kinoteka's state
+(`state.json`), its log (`kinoteka.log`) and the filtered copy:
+`%LOCALAPPDATA%\Kinoteka` on Windows, `$XDG_DATA_HOME/Kinoteka` on Linux
+(REQ-CONF-001). _Avoid_ cache folder, app data (for this folder alone).
+
+**Ignored option**
+: An `mpv.conf` option that Kinoteka does not pass to libmpv, because it
+would break Kinoteka or Kinoteka sets it itself; the list is `IGNORED` in
+`src/conf/filter.rs` and the README (REQ-CONF-004). _Avoid_ blocked option,
+forbidden option, overridden option.
+
+**Filtered copy**
+: The copy of the user's `mpv.conf` with every ignored option turned into a
+comment, written to `mpv/mpv.conf` in the data folder at each start; it is
+the file libmpv actually loads. _Avoid_ sanitised config, generated config.
+
 ## Open questions
 
 None at the moment.
