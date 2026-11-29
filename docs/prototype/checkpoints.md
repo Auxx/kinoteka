@@ -136,3 +136,11 @@ Input for the Linux report.
   made current without a surface, then `glDrawBuffer(GL_BACK)` once the
   window surface is bound), otherwise mpv's video output fails with
   "No render context set".
+
+**Owner's findings.** Colours match standalone mpv; everything checked works
+(HDR and SDR, UI brightness, resizing, moving between monitors, smoothness).
+Asked why the embedded mpv uses the `gpu` renderer: libmpv's render API
+(`vo=libmpv`) in 0.41 is built on the `gpu` renderer; `gpu-next` only drives
+contexts mpv creates itself. For PQ it makes no difference here, because mpv
+passes PQ through and KWin tone-maps. Whether a newer libmpv offers
+`gpu-next` through the render API is a question for the bundled libmpv.
