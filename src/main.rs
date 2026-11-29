@@ -1,3 +1,4 @@
+use kinoteka::conf::{defaults, gpu};
 use kinoteka::{app_dirs, cli, logging};
 
 const MAIN_QML: &str = "qrc:/qt/qml/com/kinoteka/app/qml/Main.qml";
@@ -13,7 +14,26 @@ fn main() {
             std::process::exit(2);
         }
     }
+    ensure_mpv_conf();
     std::process::exit(run());
+}
+
+/// Creates the default `mpv.conf` if there is none; Kinoteka starts anyway
+/// if that fails (AC-CONF-002.5).
+fn ensure_mpv_conf() {
+    let dir = app_dirs::config_dir();
+    let path = dir.join(defaults::MPV_CONF);
+    let mut hwdec = "";
+    let detect = || {
+        let gpu = gpu::detect();
+        hwdec = defaults::default_hwdec(gpu);
+        gpu
+    };
+    match defaults::ensure_mpv_conf(&dir, detect) {
+        Ok(true) => log::info!("created {} (hwdec={hwdec})", path.display()),
+        Ok(false) => {}
+        Err(e) => log::error!("can't create {}: {e}", path.display()),
+    }
 }
 
 #[cfg(windows)]
