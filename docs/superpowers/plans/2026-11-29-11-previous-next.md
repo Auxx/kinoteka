@@ -91,7 +91,9 @@ pauses there). The buttons are temporary text buttons in `Controls.qml`; plan
 - [ ] **Step 1: Route every open through `open_path`**: `open_url`, the
       command-line file in `attach_video`. `load` becomes private to it.
 - [ ] **Step 2: Add the properties and invokables**; set the properties on
-      `FileLoaded` and clear both on an `EndFile` with an error.
+      `FileLoaded`, and on an `EndFile` with an error recompute them from the
+      failed file, which stays `current_path` (AC-PLAY-002.2, 003.3). Both
+      are false only while `current_path` is `None`.
 - [ ] **Step 3: Auto-advance**: in `handle_event`, when `apply` returns true
       and `neighbours(current).next` is `Some`, call `open_path` with it.
 - [ ] **Step 4: Temporary buttons**: `Previous` and `Next` text buttons on

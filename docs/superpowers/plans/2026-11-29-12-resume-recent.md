@@ -107,7 +107,8 @@ missing-file message is plan 15).
       seek to the last 5% and open another — the first starts at 0:00 next
       time; open a file twice — it appears once; `state.json` has the list
       newest first; kill the process (Task Manager / `kill -9`) after 40 s of
-      playing — the next start resumes within 30 s of where it was.
+      playing, start again and open that file — it resumes within 30 s of where
+      it was (AC-PLAY-004.2).
 - [ ] **Step 6: Check and commit** — as in the index's "Verifying"; MVP
       "2. Playback" note "Resume and recent files built (menu in plan 17)";
       set this plan's row to **Done**; commit `feat: resume and recent files`.

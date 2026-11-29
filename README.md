@@ -157,7 +157,9 @@ profiles too. `*` marks a prefix: `autofit*` also covers `autofit-larger`.
 | `target-colorspace-hint`, `target-trc`, `target-prim`, `target-peak`                               | Kinoteka sets the output colour space for each file.   |
 | `input-default-bindings`, `input-vo-keyboard`, `input-conf`, `osc`, `cursor-autohide`              | Kinoteka handles input and its own controls.           |
 | `keep-open`, `idle`                                                                                | Kinoteka needs mpv to stay open to play the next file. |
-| `save-position-on-quit`, `resume-playback`, `watch-later*`, `write-filename-in-watch-later-config`, `ignore-path-in-watch-later-config` | Kinoteka remembers positions itself. |
+| `loop`, `loop-file`, `loop-playlist`                                                               | Kinoteka plays the next file when one ends.            |
+| `pause`                                                                                            | Kinoteka starts every file it opens playing.           |
+| `save-position-on-quit`, `resume-playback`, `watch-later*`, `write-filename-in-watch-later-config`, `ignore-path-in-watch-later-config`, `start` | Kinoteka remembers positions itself. |
 | `include`, `config`, `config-dir`                                                                  | Kinoteka loads `mpv.conf` itself.                      |
 
 mpv's built-in profiles can't change these either: after loading the file,

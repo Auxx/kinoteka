@@ -137,12 +137,18 @@ same on both platforms _(My call: nothing on it is safe on either platform)_;
 | `target-colorspace-hint`, `target-trc`, `target-prim`, `target-peak`                               | Kinoteka sets the output colour space for each file.   |
 | `input-default-bindings`, `input-vo-keyboard`, `input-conf`, `osc`, `cursor-autohide`              | Kinoteka handles input and its own controls.           |
 | `keep-open`, `idle`                                                                                | Kinoteka needs mpv to stay open to play the next file. |
-| `save-position-on-quit`, `resume-playback`, `watch-later*`, `write-filename-in-watch-later-config`, `ignore-path-in-watch-later-config` | Kinoteka remembers positions itself. |
+| `loop`, `loop-file`, `loop-playlist`                                                               | Kinoteka plays the next file when one ends.            |
+| `pause`                                                                                            | Kinoteka starts every file it opens playing.           |
+| `save-position-on-quit`, `resume-playback`, `watch-later*`, `write-filename-in-watch-later-config`, `ignore-path-in-watch-later-config`, `start` | Kinoteka remembers positions itself. |
 | `include`, `config`, `config-dir`                                                                  | Kinoteka loads `mpv.conf` itself.                      |
 
 `idle` and `force-window` are added to the MVP's starting list: `idle=no`
 makes mpv quit when a file fails, and `force-window` opens mpv's own window.
-_(My call.)_ Changing the list means changing `IGNORED` and the README
+_(My call.)_ `loop`, `loop-file`, `loop-playlist`, `start` and `pause` are
+added by the playback requirements: a looping file never ends, so
+auto-advance never happens (AC-PLAY-003.4), and `start` or `pause` would
+override where and how Kinoteka starts a file (AC-PLAY-004.8). (Owner
+decision, 2026-11-29.) Changing the list means changing `IGNORED` and the README
 together; this file's table is then updated too.
 
 Commenting out lines is not enough on its own: mpv's built-in profiles set

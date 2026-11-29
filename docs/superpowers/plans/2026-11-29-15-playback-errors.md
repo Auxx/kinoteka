@@ -65,7 +65,7 @@ missing recent file).
 
 - [ ] **Step 1: Write the failing tests**: `ac_play_008_1_cannot_play_text`
       (exact copy for `C:\x\Ep 1.mkv` / `/x/Ep 1.mkv` and `unrecognized file
-      format`); `ac_play_005_2_missing_text`; `names_are_not_markup`.
+      format`); `ac_play_008_2_missing_text`; `names_are_not_markup`.
 - [ ] **Step 2: Run them and see them fail** — `cargo test messages`.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run them and see them pass** — same command.

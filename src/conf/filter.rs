@@ -23,6 +23,8 @@ const COLOUR: &str = "Kinoteka sets the output colour space for each file.";
 const INPUT: &str = "Kinoteka handles input and its own controls.";
 const STAY_OPEN: &str = "Kinoteka needs mpv to stay open to play the next file.";
 const POSITIONS: &str = "Kinoteka remembers positions itself.";
+const ADVANCE: &str = "Kinoteka plays the next file when one ends.";
+const PLAYING: &str = "Kinoteka starts every file it opens playing.";
 const LOADING: &str = "Kinoteka loads `mpv.conf` itself.";
 
 const fn exact(name: &'static str, reason: &'static str) -> IgnoredOption {
@@ -58,6 +60,11 @@ pub const IGNORED: &[IgnoredOption] = &[
     exact("cursor-autohide", INPUT),
     exact("keep-open", STAY_OPEN),
     exact("idle", STAY_OPEN),
+    exact("loop", ADVANCE),
+    exact("loop-file", ADVANCE),
+    exact("loop-playlist", ADVANCE),
+    exact("start", POSITIONS),
+    exact("pause", PLAYING),
     exact("save-position-on-quit", POSITIONS),
     exact("resume-playback", POSITIONS),
     prefix("watch-later", POSITIONS),
@@ -209,8 +216,22 @@ mod tests {
     }
 
     #[test]
+    fn ac_play_003_4_looping_is_ignored() {
+        assert_one_ignored("loop-file=inf\n", "loop-file");
+        assert_one_ignored("loop-playlist\n", "loop-playlist");
+        assert_one_ignored("loop=inf\n", "loop");
+    }
+
+    #[test]
+    fn ac_play_004_8_start_and_pause_are_ignored() {
+        assert_one_ignored("start=50%\n", "start");
+        assert_one_ignored("pause=yes\n", "pause");
+        assert_one_ignored("pause\n", "pause");
+    }
+
+    #[test]
     fn similar_names_stay() {
-        let text = "osc-layout=x\nvo-something=1\nno-border-x\n";
+        let text = "osc-layout=x\nvo-something=1\nno-border-x\nab-loop-a=10\nstart-x=1\n";
         assert_eq!(filter_conf(text), (text.to_owned(), vec![]));
     }
 
