@@ -24,12 +24,13 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # build.rs runs dumpbin and lib to make mpv.lib.
+      # build.rs runs dumpbin and lib to make mpv.lib. The runner's Visual
+      # Studio may be newer than 2022; MSVC stays binary compatible with Qt's
+      # msvc2022 build.
       - name: MSVC environment
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
-          vsversion: 2022
 
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
