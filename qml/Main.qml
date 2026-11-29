@@ -20,6 +20,9 @@ ApplicationWindow {
     menuBar: MenuBar {
         Menu {
             title: qsTr("&File")
+            // A separate native window: popups drawn inside the main window's
+            // scene would end up underneath mpv's native video window.
+            popupType: Popup.Window
             Action {
                 text: qsTr("&Open file…")
                 onTriggered: fileDialog.open()
