@@ -5,7 +5,6 @@ const MAIN_QML: &str = "qrc:/qt/qml/com/kinoteka/app/qml/Main.qml";
 
 fn main() {
     logging::init(&app_dirs::data_dir());
-    ensure_mpv_conf();
     match cli::parse_args(std::env::args()) {
         Ok(o) => cli::set_options(o),
         Err(e) => {
@@ -15,6 +14,7 @@ fn main() {
             std::process::exit(2);
         }
     }
+    ensure_mpv_conf();
     std::process::exit(run());
 }
 
