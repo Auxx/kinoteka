@@ -61,6 +61,11 @@ the file libmpv actually loads. _Avoid_ sanitised config, generated config.
 
 ## Playback
 
+**Current file**
+: The file most recently opened, by any route, even if it failed to play;
+Previous and Next move from it (REQ-PLAY-002). _Avoid_ active file, loaded
+file.
+
 **Folder list**
 : The video files directly in the folder of the file being played, in
 natural order; Previous, Next and auto-advance move through it

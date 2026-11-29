@@ -14,9 +14,15 @@ mark, or were decided while writing this file.
 
 Throughout, a file is **opened** by any of these routes: **File → Open…**, an
 entry in **Recent files**, Previous, Next, auto-advance, or the command line.
-Two paths name the same file when they are equal after
-`std::path::absolute`, compared case-insensitively on Windows and exactly on
-Linux, so `C:\Films\A.mkv` and `c:\films\a.mkv` are one file. _(My call.)_
+Every path Kinoteka keeps is first made absolute (`std::path::absolute`) and
+then has its `.` and `..` parts removed lexically, so `~/films/x/../a.mkv` is
+kept as `~/films/a.mkv`. Two such paths name the same file when they are
+equal, compared case-insensitively on Windows (Unicode lower case, as
+`char::to_lowercase` gives) and exactly on Linux, so `C:\Films\A.mkv` and
+`c:\films\a.mkv` are one file. Symbolic links and Windows short names
+(`FILMS~1`) are not resolved: the same file reached by two such paths counts
+as two files. _(My call: resolving links would need the file to exist, and a
+missing recent file still has to be matched.)_
 
 ## REQ-PLAY-001: Folder list
 
@@ -26,13 +32,22 @@ regular file, or a symbolic link to one, whose extension is one of `mkv`,
 `mp4`, `m4v`, `webm`, `avi`, `mov`, `wmv`, `ts`, `m2ts`, `mts`, `mpg`,
 `mpeg`, `ogv`, `flv`, compared case-insensitively. _(My call.)_
 
-**Natural order** compares file names without their extension, as runs of
-digits and runs of other characters: text runs case-insensitively, digit runs
-by their numeric value whatever their length, so `08`, `09`, `10`, `11` and
-`Ep 2` before `Ep 10`. When two names are still equal, the shorter one comes
-first (`Ep` before `Ep 1`), then the one with fewer leading zeros (`1` before
-`01`), then they are ordered by extension, case-insensitively, and finally by
-their exact bytes, so no two files ever tie. _(My call.)_
+**Natural order** compares file names without their extension (the stem:
+`a.b` for `a.b.mkv`), as runs of ASCII digits and runs of other characters,
+run by run from the start:
+
+1. Two text runs compare case-insensitively; two digit runs by their numeric
+   value whatever their length, so `08`, `09`, `10`, `11`, and `Ep 2` before
+   `Ep 10`. Where one name has a text run and the other a digit run, the text
+   run comes first (`Ep a` before `Ep 1`).
+2. When one stem runs out first and all its runs were equal, it comes first
+   (`Ep` before `Ep 1`).
+3. When the stems are equal so far, the one with fewer leading zeros comes
+   first (`1` before `01`).
+4. Still equal: the extension, case-insensitively (`x.avi` before `x.mkv`);
+   then the names' exact bytes, so no two files ever tie.
+
+_(My call.)_
 
 The folder is read again each time Previous, Next or auto-advance needs it,
 so files added or removed while watching are noticed. _(My call.)_ A file
@@ -43,8 +58,10 @@ after its name. _(My call.)_
 **Acceptance criteria**
 
 - **AC-PLAY-001.1** The folder list is in natural order: numbers compare by
-  value (`9.mkv` before `10.mkv`, `Ep 2` before `Ep 10`), and the same number
-  written with more leading zeros comes after (`1` before `01`). _(My call.)_
+  value (`9.mkv` before `10.mkv`, `Ep 2` before `Ep 10`), text comes before a
+  number in the same place (`Ep a` before `Ep 1`), a stem that ends first
+  comes first (`Ep` before `Ep 1`), and the same number written with more
+  leading zeros comes after (`1` before `01`). _(My call.)_
 - **AC-PLAY-001.2** Text compares case-insensitively (`a 2` before `B 1`);
   names that differ only by case or by extension are ordered by extension,
   case-insensitively, then by their exact bytes (`Ep 1.mkv` before
@@ -65,17 +82,23 @@ after its name. _(My call.)_
 ## REQ-PLAY-002: Previous and Next
 
 Previous plays the file before the current one in the folder list, Next the
-one after. Each is disabled when there is no such file or no file is loaded.
+one after. Each is disabled when there is no such file or no current file.
 A file opened by Previous or Next starts playing even if the one before was
 paused. _(My call.)_
+
+The **current file** is the file most recently opened, by any route, even if
+it failed to play: Previous and Next still move from it. There is no current
+file only before the first file is opened. _(My call.)_
 
 **Acceptance criteria**
 
 - **AC-PLAY-002.1** Previous opens the neighbour before the current file,
   Next the neighbour after it (REQ-PLAY-001), and each starts it playing.
 - **AC-PLAY-002.2** Previous is disabled on the first file of the folder
-  list, Next on the last; both are disabled when no file is loaded, and when
-  the current file is the only video file in its folder.
+  list, Next on the last; both are disabled when there is no current file,
+  and when the current file is the only video file in its folder. A current
+  file that failed to play (REQ-PLAY-008) keeps its neighbours, so Previous
+  and Next stay enabled as for any other file.
 - **AC-PLAY-002.3** Whether Previous and Next are enabled is worked out when
   a file loads and again when either is used; if the folder changed, the
   action uses the folder as it is now.
@@ -97,8 +120,12 @@ _(My call.)_
 - **AC-PLAY-003.2** At the end of the last file in the folder list, Kinoteka
   stops on that file's last frame and opens nothing; Play restarts the file.
 - **AC-PLAY-003.3** If the file auto-advance opens can't be played, Kinoteka
-  shows the error (REQ-PLAY-008), stays on that file with nothing playing,
-  and doesn't try the file after it. Previous stays usable. _(My call.)_
+  shows the error (REQ-PLAY-008), keeps that file as the current file with
+  nothing playing, and doesn't try the file after it. Previous and Next
+  stay usable (AC-PLAY-002.2). _(My call.)_
+- **AC-PLAY-003.4** Auto-advance doesn't depend on looping options in
+  `mpv.conf`: `loop`, `loop-file` and `loop-playlist` are ignored options
+  (REQ-CONF-004), so every file reaches its end.
 
 ## REQ-PLAY-004: Resume
 
@@ -112,7 +139,10 @@ position is also saved every 30 seconds, so a crash or a logout loses at most
 A **finished file** is one stopped within the last 5% of its duration, or
 played to the end: its **saved position** is cleared, and it starts from the
 beginning next time. _(My call.)_ A file whose duration is unknown keeps its
-position. Positions are kept only for the files in Recent files
+position unless it reached its end. A file with no saved position starts at
+the beginning, and every file Kinoteka opens starts playing: `start` and
+`pause` in `mpv.conf` are ignored options (REQ-CONF-004). _(My call.)_
+Positions are kept only for the files in Recent files
 (REQ-PLAY-005) and dropped when a file falls off that list. _(My call.)_
 
 **Acceptance criteria**
@@ -124,18 +154,31 @@ position. Positions are kept only for the files in Recent files
 - **AC-PLAY-004.2** The position is saved when another file is opened, when
   auto-advance moves on, and when Kinoteka exits (also while paused), and
   every 30 seconds while a file plays. After Kinoteka is killed, the next
-  start resumes the file within 30 seconds of where it was. _(My call.)_
+  time that file is opened it resumes within 30 seconds of where it was.
+  Kinoteka doesn't reopen the last file on its own at start. _(My call.)_
 - **AC-PLAY-004.3** A file stopped in the last 5% of its duration, or that
   reached its end (including by a seek to the end), is finished: its saved
   position is cleared and it next opens at the beginning. _(My call.)_
-- **AC-PLAY-004.4** A file whose duration is unknown keeps its saved
-  position however far it was played.
+- **AC-PLAY-004.4** A file whose duration is unknown has no 5% rule: it
+  keeps its saved position wherever it was stopped, unless it reached its end
+  (AC-PLAY-004.3).
 - **AC-PLAY-004.5** A file's saved position is dropped when the file falls
   off Recent files or the list is cleared. _(My call.)_
 - **AC-PLAY-004.6** If `state.json` can't be written, playback goes on and
-  the error is logged. If it can't be read as Kinoteka's state, Kinoteka
-  renames it to `state.json.bad`, logs a warning and starts with no recent
-  files, positions or saved volume. _(My call.)_
+  the error is logged. _(My call.)_
+- **AC-PLAY-004.7** If `state.json` is read but its content isn't
+  Kinoteka's state (not JSON, or not the expected shape), Kinoteka renames it
+  to `state.json.bad` (replacing an older one), logs a warning and starts
+  with no recent files, positions or saved volume and mute. If it can't be
+  read at all (locked by another program, no permission), Kinoteka logs an
+  error, leaves the file as it is and starts with that same empty state,
+  and doesn't write `state.json` during that run, so the file is still
+  there next time. A missing `state.json` is an empty state, not an error.
+  _(My call.)_
+- **AC-PLAY-004.8** A file with no saved position, or a finished one, starts
+  at the beginning, and a file Kinoteka opens always starts playing, whatever
+  `start` or `pause` say in `mpv.conf` (ignored options, REQ-CONF-004).
+  _(My call.)_
 
 ## REQ-PLAY-005: Recent files
 
@@ -171,8 +214,12 @@ entry is marked (radio style), and choosing an entry switches to it
 immediately.
 
 Each entry shows the track number, its title and/or language, and its codec,
-with the channel layout for audio, as mpv reports them
-(`1: eng (EAC3 5.1)`). _(My call.)_ The track mpv starts with is whatever mpv
+with the channel layout for audio, built from mpv's own fields: the language
+code as mpv gives it (`eng`), the codec name in upper case (`eac3` → `EAC3`)
+and the channel layout without its parenthesised suffix (`5.1(side)` →
+`5.1`), so `1: eng (EAC3 5.1)`. _(My call: the MVP's example
+`1: English (E-AC-3 5.1)` would need a language and codec name table that
+mpv doesn't provide.)_ The track mpv starts with is whatever mpv
 picks (`alang`, `slang` and similar options in `mpv.conf` apply). A choice is
 not remembered for the next file. _(My call.)_
 
@@ -186,10 +233,12 @@ not remembered for the next file. _(My call.)_
 - **AC-PLAY-006.3** Choosing an entry switches to that track (or to none)
   at once, without restarting the file; the mark follows, also when the
   track changes some other way (mpv's own pick when a file loads).
-- **AC-PLAY-006.4** An entry reads `<number>: <title and/or language>` and,
-  where mpv reports them, ` (<codec> <channel layout>)` for audio or
-  ` (<codec>)` for subtitles. A track with no title or language still has an
-  entry. _(My call.)_
+- **AC-PLAY-006.4** An entry reads `<number>: <name>` and, where mpv reports
+  them, ` (<CODEC> <layout>)` for audio or ` (<CODEC>)` for subtitles. The
+  name is `<title> [<language>]`, or the one of the two mpv has, or `Track`;
+  the codec is upper-cased and the layout loses its parenthesised suffix:
+  `1: eng (EAC3 5.1)`, `2: Commentary [eng] (AAC 2.0)`,
+  `3: Signs [eng] (ASS)`. _(My call.)_
 - **AC-PLAY-006.5** With no file loaded, both lists are empty and their
   submenus disabled.
 - **AC-PLAY-006.6** The tracks a file starts with are the ones mpv picks
@@ -200,9 +249,10 @@ not remembered for the next file. _(My call.)_
 
 The volume runs from 0 to 100. Mute silences mpv without changing the
 volume; while muted, the volume slider is disabled. The volume and the mute
-state are saved and restored on the next start. _(My call.)_ A saved volume
-wins over a `volume=` in `mpv.conf`; with nothing saved yet, `mpv.conf`
-decides. _(My call.)_
+state are saved and restored on the next start. _(My call.)_ Each is saved
+on its own: a saved volume wins over a `volume=` in `mpv.conf` and a saved
+mute state over a `mute=`; for one not saved yet, `mpv.conf` decides.
+_(My call.)_
 
 **Acceptance criteria**
 
@@ -215,9 +265,10 @@ decides. _(My call.)_
   and the mute state are as they were when it closed, also when no file was
   open, and they override a `volume=` or `mute=` in `mpv.conf`.
   _(My call.)_
-- **AC-PLAY-007.4** On a start with no saved volume (the first start, or an
-  older `state.json`), the volume and mute come from `mpv.conf`, or mpv's
-  defaults.
+- **AC-PLAY-007.4** On a start with no saved volume, or no saved mute state
+  (the first start, or an older `state.json`), that one comes from
+  `mpv.conf`, or mpv's default: `mute=yes` in `mpv.conf` with no
+  `state.json` starts muted.
 
 ## REQ-PLAY-008: Playback errors
 
