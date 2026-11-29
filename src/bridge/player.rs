@@ -6,7 +6,7 @@ pub mod qobject {
         include!("cxx-qt-lib/qstring.h");
         type QString = cxx_qt_lib::QString;
 
-        include!("window_id.h");
+        include!("helpers.h");
         type QQuickItem;
         unsafe fn kinoteka_window_id(item: *mut QQuickItem) -> u64;
     }
@@ -17,6 +17,12 @@ pub mod qobject {
         #[qml_element]
         #[qproperty(i32, initial_screen, READ, CONSTANT)]
         #[qproperty(bool, fs_controls_osc, READ, CONSTANT)]
+        #[qproperty(f64, position)]
+        #[qproperty(f64, duration)]
+        #[qproperty(bool, paused)]
+        #[qproperty(bool, has_file)]
+        #[qproperty(bool, seekable)]
+        #[qproperty(QString, time_text)]
         type Player = super::PlayerRust;
 
         /// Creates the video child window inside `item`'s window and starts mpv.
@@ -30,6 +36,14 @@ pub mod qobject {
         /// Opens a `file:` URL from the file dialog.
         #[qinvokable]
         fn open_url(self: Pin<&mut Player>, url: &QString);
+
+        /// Play/Pause button.
+        #[qinvokable]
+        fn toggle_pause(self: Pin<&mut Player>);
+
+        /// Seeks to `seconds`; `exact` on release, keyframe seeks while dragging.
+        #[qinvokable]
+        fn seek(self: Pin<&mut Player>, seconds: f64, exact: bool);
     }
 
     impl cxx_qt::Threading for Player {}
@@ -45,11 +59,25 @@ use crate::geometry::physical_rect;
 use crate::mpv::config::{mpv_keybindings, mpv_options};
 use crate::mpv::{Mpv, MpvEvent};
 use crate::paths::url_to_path;
+use crate::playback::{PlaybackState, seek_command};
 use crate::video_host::VideoHost;
+
+/// Set `KINOTEKA_DEBUG=1` to log mpv commands and events to stderr.
+fn debug() -> bool {
+    static DEBUG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *DEBUG.get_or_init(|| std::env::var_os("KINOTEKA_DEBUG").is_some())
+}
 
 pub struct PlayerRust {
     initial_screen: i32,
     fs_controls_osc: bool,
+    position: f64,
+    duration: f64,
+    paused: bool,
+    has_file: bool,
+    seekable: bool,
+    time_text: QString,
+    state: PlaybackState,
     // Field order matters: mpv must shut down before its window goes away.
     mpv: Option<Mpv>,
     host: Option<VideoHost>,
@@ -61,6 +89,13 @@ impl Default for PlayerRust {
         Self {
             initial_screen: o.screen.map_or(-1, |s| s as i32),
             fs_controls_osc: o.fs_controls == FsControls::Osc,
+            position: 0.0,
+            duration: 0.0,
+            paused: false,
+            has_file: false,
+            seekable: false,
+            time_text: QString::from(&PlaybackState::default().time_text()),
+            state: PlaybackState::default(),
             mpv: None,
             host: None,
         }
@@ -137,15 +172,48 @@ impl qobject::Player {
         }
     }
 
+    fn toggle_pause(self: Pin<&mut Self>) {
+        for cmd in self.state.toggle_commands() {
+            self.run(&cmd);
+        }
+    }
+
+    fn seek(self: Pin<&mut Self>, seconds: f64, exact: bool) {
+        if self.state.seekable() {
+            self.run(&seek_command(seconds, exact));
+        }
+    }
+
     fn load(&self, path: &str) {
+        self.run(&["loadfile".to_string(), path.to_string(), "replace".to_string()]);
+    }
+
+    fn run(&self, cmd: &[String]) {
+        if debug() {
+            eprintln!("kinoteka: command {cmd:?}");
+        }
         if let Some(mpv) = &self.mpv {
-            if let Err(e) = mpv.command(&["loadfile", path, "replace"]) {
+            let args: Vec<&str> = cmd.iter().map(String::as_str).collect();
+            if let Err(e) = mpv.command(&args) {
                 eprintln!("kinoteka: {e}");
             }
         }
     }
 
-    fn handle_event(self: Pin<&mut Self>, e: MpvEvent) {
-        eprintln!("kinoteka: event {e:?}");
+    fn handle_event(mut self: Pin<&mut Self>, e: MpvEvent) {
+        if debug() {
+            eprintln!("kinoteka: event {e:?}");
+        }
+        if let MpvEvent::EndFile { error: Some(err) } = &e {
+            eprintln!("kinoteka: playback failed: {err}");
+        }
+        self.as_mut().rust_mut().state.apply(&e);
+        let s = self.state.clone();
+        self.as_mut().set_position(s.position.unwrap_or(0.0));
+        self.as_mut().set_duration(s.duration.unwrap_or(0.0));
+        self.as_mut().set_paused(s.paused);
+        self.as_mut().set_has_file(s.has_file);
+        self.as_mut().set_seekable(s.seekable());
+        self.as_mut().set_time_text(QString::from(&s.time_text()));
     }
 }

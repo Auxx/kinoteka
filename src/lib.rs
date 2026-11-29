@@ -7,4 +7,5 @@ pub mod cli;
 pub mod geometry;
 pub mod mpv;
 pub mod paths;
+pub mod playback;
 pub mod video_host;

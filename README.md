@@ -55,3 +55,11 @@ cargo test
 a newer Visual Studio install without the x64 C++ libraries would otherwise be
 picked and linking fails with `LNK1104: cannot open file 'msvcrt.lib'`. It
 also sets `QMAKE` to the MSVC build of Qt.
+
+## Debugging
+
+Set `KINOTEKA_DEBUG=1` to log every mpv command and event to stderr:
+
+```powershell
+$env:KINOTEKA_DEBUG = '1'; ./scripts/run.ps1
+```

@@ -9,13 +9,13 @@ const MPV_DLL: &str = "libmpv-2.dll";
 
 fn main() {
     CxxQtBuilder::new_qml_module(
-        QmlModule::new("com.kinoteka.app").qml_files(["qml/Main.qml"]),
+        QmlModule::new("com.kinoteka.app").qml_files(["qml/Main.qml", "qml/Controls.qml"]),
     )
     .qt_module("Quick")
     .qt_module("QuickControls2")
-    .files(["src/bridge/player.rs"])
+    .files(["src/bridge/player.rs", "src/bridge/app.rs"])
     .include_dir("cpp")
-    .cpp_file("cpp/window_id.cpp")
+    .cpp_file("cpp/helpers.cpp")
     .build();
 
     link_mpv();

@@ -9,12 +9,12 @@ ApplicationWindow {
     id: mainWindow
 
     width: 1280
-    height: 720 + menuBar.implicitHeight
+    height: 720 + menuBar.implicitHeight + controls.implicitHeight
     visible: true
     title: "Kinoteka"
 
     Player {
-        id: player
+        id: mpvPlayer
     }
 
     menuBar: MenuBar {
@@ -37,7 +37,7 @@ ApplicationWindow {
             qsTr("Video files (*.mkv *.mp4 *.m4v *.mov *.webm *.ts *.m2ts *.avi)"),
             qsTr("All files (*)")
         ]
-        onAccepted: player.openUrl(selectedFile.toString())
+        onAccepted: mpvPlayer.openUrl(selectedFile.toString())
     }
 
     ColumnLayout {
@@ -55,7 +55,7 @@ ApplicationWindow {
                 if (!mainWindow.contentItem)
                     return
                 const p = videoArea.mapToItem(null, 0, 0)
-                player.setVideoRect(p.x, p.y, width, height, mainWindow.screen.devicePixelRatio)
+                mpvPlayer.setVideoRect(p.x, p.y, width, height, mainWindow.screen.devicePixelRatio)
             }
 
             onXChanged: syncVideoRect()
@@ -63,18 +63,24 @@ ApplicationWindow {
             onWidthChanged: syncVideoRect()
             onHeightChanged: syncVideoRect()
         }
+
+        Controls {
+            id: controls
+            Layout.fillWidth: true
+            player: mpvPlayer
+        }
     }
 
     onScreenChanged: videoArea.syncVideoRect()
 
     Component.onCompleted: {
         const screens = Qt.application.screens
-        if (player.initialScreen >= 0 && player.initialScreen < screens.length) {
-            const s = screens[player.initialScreen]
+        if (mpvPlayer.initialScreen >= 0 && mpvPlayer.initialScreen < screens.length) {
+            const s = screens[mpvPlayer.initialScreen]
             x = s.virtualX + (s.width - width) / 2
             y = s.virtualY + (s.height - height) / 2
         }
-        player.attachVideo(videoArea)
+        mpvPlayer.attachVideo(videoArea)
         videoArea.syncVideoRect()
     }
 }
