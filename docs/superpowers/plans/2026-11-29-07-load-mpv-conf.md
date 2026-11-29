@@ -14,13 +14,14 @@ writes the result to a private folder, `<data folder>/mpv/mpv.conf`. mpv gets
 `config=yes` and `config-dir=<that folder>`, so it loads that file, with its
 own syntax and profiles, during `mpv_initialize`, and never looks at
 `~/.config/mpv` or `portable_config`. Kinoteka's own options are set before
-initialisation as now; because the filtered copy can't contain any of them,
-nothing in the file can override them.
+initialisation as now. The filtered copy can't contain any of them, but a
+built-in profile it names can still set them (`profile=pseudo-gui`), so after
+`mpv_initialize` Kinoteka sets them again (REQ-CONF-004, AC-CONF-004.6).
 
 **Tech Stack:** Rust std; libmpv's `config` / `config-dir` options.
 
 **Spec:** `docs/requirements/configuration.md` REQ-CONF-003, REQ-CONF-004
-(the log line); NF-1.2 (ignored options in the log).
+(the log line, AC-CONF-004.6); NF-1.2 (ignored options in the log).
 
 ## Global Constraints
 
@@ -43,6 +44,14 @@ nothing in the file can override them.
   _(plan's call)_.
 - Each ignored option is logged at `warn`: `mpv.conf line {line}: {option}
   is ignored (Kinoteka sets it)`.
+- **After `mpv_initialize`** Kinoteka sets, as properties, its own options
+  again (all but `wid`, `config` and `config-dir`, which only take effect
+  before initialisation), plus every other `IGNORED` option that a built-in
+  profile in the pinned libmpv's `etc/builtin.conf` sets, back to mpv's
+  default. The implementer lists those from `builtin.conf` in
+  `src/mpv/config.rs` as `pinned_after_init()`, with each default as libmpv
+  reports it with `config=no` _(plan's call)_. A property that can't be set
+  is logged at `warn` and doesn't stop playback.
 
 ## Review Focus
 
@@ -89,7 +98,11 @@ nothing in the file can override them.
       `interpolation` is `yes`); `profiles_load` (`profile=p` at the top,
       then `[p]` with `volume=33` → property `volume` is `33`); `ac_conf_003_2_bad_lines_do_not_stop_mpv`
       (`no-such-option=1` and a line `=` before `interpolation=yes` →
-      `Mpv::new` is `Ok` and `interpolation` is `yes`).
+      `Mpv::new` is `Ok` and `interpolation` is `yes`);
+      `ac_conf_004_6_builtin_profiles_change_nothing` (`profile=pseudo-gui`
+      and `profile=encoding` at the top, and once more inside `[p]` with
+      `profile=p`; then the options of `pinned_after_init()` are set → each
+      listed property has the value it has with `config=no`).
 - [ ] **Step 3: Run them and see them fail** — `cargo test conf` and
       `cargo test --test mpv_conf`.
 - [ ] **Step 4: Implement `prepare`.** If an integration test shows that a bad
@@ -137,7 +150,9 @@ nothing in the file can override them.
       `kinoteka.log`, playback unchanged. Add a profile with
       `profile-cond=p["video-params/gamma"]=="pq"` and `deband=yes`, play an
       HDR file — expected: property `deband` is `yes` (check with
-      `KINOTEKA_DEBUG`'s logged properties or the mpv log).
+      `KINOTEKA_DEBUG`'s logged properties or the mpv log). Put
+      `profile=pseudo-gui` in Kinoteka's `mpv.conf` — expected: no second
+      (mpv) window opens, and playback is unchanged.
 - [ ] **Step 7: Update the README**: the "mpv.conf" section says the
       prototype options now live in the default file; remove anything in the
       README that says options are hard-coded.

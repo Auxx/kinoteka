@@ -145,6 +145,13 @@ makes mpv quit when a file fails, and `force-window` opens mpv's own window.
 _(My call.)_ Changing the list means changing `IGNORED` and the README
 together; this file's table is then updated too.
 
+Commenting out lines is not enough on its own: mpv's built-in profiles set
+some of these options too (`profile=pseudo-gui` sets `force-window` and
+`idle`, `profile=encoding` sets `vo`, `keep-open` and `osc`). So once mpv has
+loaded `mpv.conf`, Kinoteka sets its own options again, and sets every other
+listed option that a built-in profile of the pinned libmpv changes back to
+mpv's default. _(My call.)_
+
 **Acceptance criteria**
 
 - **AC-CONF-004.1** An option on the list has no effect, whatever its value;
@@ -163,6 +170,10 @@ together; this file's table is then updated too.
   file lives on each platform (and in the Flatpak), the defaults, that
   changes apply on the next start, and lists every option in `IGNORED` with
   its reason; a test fails when the README misses one.
+- **AC-CONF-004.6** A built-in profile named in `mpv.conf` (for example
+  `profile=pseudo-gui` or `profile=encoding`), at the top or inside a
+  `[profile]` section, changes none of the listed options: each has
+  Kinoteka's value, or mpv's default where Kinoteka sets none.
 
 ## REQ-CONF-005: Edit mpv.conf
 
