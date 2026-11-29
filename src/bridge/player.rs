@@ -1,0 +1,282 @@
+//! The `Player` QML element: mirrors mpv state into QML and forwards commands.
+
+#[cxx_qt::bridge]
+pub mod qobject {
+    unsafe extern "C++" {
+        include!("cxx-qt-lib/qstring.h");
+        type QString = cxx_qt_lib::QString;
+
+        include!("helpers.h");
+        type QQuickItem;
+        unsafe fn kinoteka_window_id(item: *mut QQuickItem) -> u64;
+    }
+
+    #[auto_cxx_name]
+    extern "RustQt" {
+        #[qobject]
+        #[qml_element]
+        #[qproperty(i32, initial_screen, READ, CONSTANT)]
+        #[qproperty(f64, position)]
+        #[qproperty(f64, duration)]
+        #[qproperty(bool, paused)]
+        #[qproperty(bool, has_file)]
+        #[qproperty(bool, seekable)]
+        #[qproperty(QString, time_text)]
+        #[qproperty(bool, fullscreen, READ, NOTIFY)]
+        type Player = super::PlayerRust;
+
+        /// Creates the video child window inside `item`'s window and starts mpv.
+        #[qinvokable]
+        unsafe fn attach_video(self: Pin<&mut Player>, item: *mut QQuickItem);
+
+        /// Places the video window, in logical coordinates of the main window.
+        #[qinvokable]
+        fn set_video_rect(self: Pin<&mut Player>, x: f64, y: f64, w: f64, h: f64, dpr: f64);
+
+        /// Opens a `file:` URL from the file dialog.
+        #[qinvokable]
+        fn open_url(self: Pin<&mut Player>, url: &QString);
+
+        /// Play/Pause button.
+        #[qinvokable]
+        fn toggle_pause(self: Pin<&mut Player>);
+
+        /// Seeks to `seconds`; `exact` on release, keyframe seeks while dragging.
+        #[qinvokable]
+        fn seek(self: Pin<&mut Player>, seconds: f64, exact: bool);
+
+        /// Double-click on the video, F11.
+        #[qinvokable]
+        fn toggle_fullscreen(self: Pin<&mut Player>);
+
+        /// Esc.
+        #[qinvokable]
+        fn exit_fullscreen(self: Pin<&mut Player>);
+
+        /// Stops mpv and removes the video window. Call while the main window
+        /// still exists (onClosing): closing destroys the native window and
+        /// all its children, mpv's included.
+        #[qinvokable]
+        fn shutdown(self: Pin<&mut Player>);
+    }
+
+    impl cxx_qt::Threading for Player {}
+}
+
+use std::pin::Pin;
+
+use cxx_qt::{CxxQtType, Threading};
+use cxx_qt_lib::QString;
+
+use crate::cli::options;
+use crate::geometry::physical_rect;
+use crate::mpv::config::{mpv_keybindings, mpv_options};
+use crate::mpv::{Mpv, MpvEvent};
+use crate::paths::url_to_path;
+use crate::playback::{FsRequest, PlaybackState, fs_request, seek_command};
+use crate::video_host::VideoHost;
+
+/// Set `KINOTEKA_DEBUG=1` to log mpv commands and events to stderr.
+fn debug() -> bool {
+    static DEBUG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *DEBUG.get_or_init(|| std::env::var_os("KINOTEKA_DEBUG").is_some())
+}
+
+pub struct PlayerRust {
+    initial_screen: i32,
+    position: f64,
+    duration: f64,
+    paused: bool,
+    has_file: bool,
+    seekable: bool,
+    time_text: QString,
+    fullscreen: bool,
+    state: PlaybackState,
+    // Field order matters: mpv must shut down before its window goes away.
+    mpv: Option<Mpv>,
+    host: Option<VideoHost>,
+}
+
+impl Default for PlayerRust {
+    fn default() -> Self {
+        let o = options();
+        Self {
+            initial_screen: o.screen.map_or(-1, |s| s as i32),
+            position: 0.0,
+            duration: 0.0,
+            paused: false,
+            has_file: false,
+            seekable: false,
+            time_text: QString::from(&PlaybackState::default().time_text()),
+            fullscreen: false,
+            state: PlaybackState::default(),
+            mpv: None,
+            host: None,
+        }
+    }
+}
+
+impl Drop for PlayerRust {
+    fn drop(&mut self) {
+        if let Some(mpv) = self.mpv.take() {
+            mpv.shutdown();
+        }
+        self.host = None;
+    }
+}
+
+impl qobject::Player {
+    unsafe fn attach_video(mut self: Pin<&mut Self>, item: *mut qobject::QQuickItem) {
+        if self.mpv.is_some() {
+            return;
+        }
+        // SAFETY: QML passes a live item.
+        let parent = unsafe { qobject::kinoteka_window_id(item) };
+        if parent == 0 {
+            eprintln!("kinoteka: video item has no window");
+            return;
+        }
+        let host = match VideoHost::new(parent) {
+            Ok(h) => h,
+            Err(e) => return eprintln!("kinoteka: {e}"),
+        };
+
+        let wid = host.hwnd().to_string();
+        let mut opts = mpv_options();
+        opts.push(("wid", &wid));
+        // Diagnostics: KINOTEKA_MPV_LOG=<file> writes mpv's log with input tracing.
+        let log_file = std::env::var("KINOTEKA_MPV_LOG").ok();
+        if let Some(f) = &log_file {
+            opts.push(("log-file", f));
+            opts.push(("msg-level", "all=v,input=trace"));
+        }
+        let mpv = match Mpv::new(&opts) {
+            Ok(m) => m,
+            Err(e) => return eprintln!("kinoteka: {e}"),
+        };
+        for (key, cmd) in mpv_keybindings() {
+            if let Err(e) = mpv.command(&["keybind", key, cmd]) {
+                eprintln!("kinoteka: {e}");
+            }
+        }
+        for p in ["mpv-version", "ffmpeg-version"] {
+            eprintln!("kinoteka: {p} = {}", mpv.get_property_string(p).unwrap_or_default());
+        }
+
+        let qt_thread = self.qt_thread();
+        mpv.start_events(move |e| {
+            let _ = qt_thread.queue(move |player| player.handle_event(e));
+        });
+
+        let file = options().file.clone();
+        {
+            let mut rust = self.as_mut().rust_mut();
+            rust.host = Some(host);
+            rust.mpv = Some(mpv);
+        }
+        if let Some(f) = file {
+            self.load(&f);
+        }
+    }
+
+    fn set_video_rect(self: Pin<&mut Self>, x: f64, y: f64, w: f64, h: f64, dpr: f64) {
+        if let Some(host) = &self.host {
+            host.set_rect(physical_rect(x, y, w, h, dpr));
+        }
+    }
+
+    fn open_url(self: Pin<&mut Self>, url: &QString) {
+        match url_to_path(&url.to_string()) {
+            Ok(path) => self.load(&path),
+            Err(e) => eprintln!("kinoteka: {e}"),
+        }
+    }
+
+    fn toggle_pause(self: Pin<&mut Self>) {
+        for cmd in self.state.toggle_commands() {
+            self.run(&cmd);
+        }
+    }
+
+    fn seek(self: Pin<&mut Self>, seconds: f64, exact: bool) {
+        if self.state.seekable() {
+            self.run(&seek_command(seconds, exact));
+        }
+    }
+
+    fn toggle_fullscreen(self: Pin<&mut Self>) {
+        let on = !self.fullscreen;
+        self.apply_fullscreen(on);
+    }
+
+    fn exit_fullscreen(self: Pin<&mut Self>) {
+        self.apply_fullscreen(false);
+    }
+
+    fn shutdown(mut self: Pin<&mut Self>) {
+        let mut rust = self.as_mut().rust_mut();
+        if let Some(mpv) = rust.mpv.take() {
+            mpv.shutdown();
+        }
+        rust.host = None;
+    }
+
+    fn apply_fullscreen(mut self: Pin<&mut Self>, on: bool) {
+        if self.fullscreen == on {
+            return;
+        }
+        self.as_mut().rust_mut().fullscreen = on;
+        if let Some(mpv) = &self.mpv {
+            // Hide the cursor over the video after 2 s, in full screen only.
+            let _ = mpv.set_property_string("cursor-autohide", if on { "2000" } else { "no" });
+        }
+        self.fullscreen_changed();
+    }
+
+    fn load(&self, path: &str) {
+        self.run(&["loadfile".to_string(), path.to_string(), "replace".to_string()]);
+    }
+
+    fn run(&self, cmd: &[String]) {
+        if debug() {
+            eprintln!("kinoteka: command {cmd:?}");
+        }
+        if let Some(mpv) = &self.mpv {
+            let args: Vec<&str> = cmd.iter().map(String::as_str).collect();
+            if let Err(e) = mpv.command(&args) {
+                eprintln!("kinoteka: {e}");
+            }
+        }
+    }
+
+    fn handle_event(mut self: Pin<&mut Self>, e: MpvEvent) {
+        if debug() {
+            eprintln!("kinoteka: event {e:?}");
+        }
+        if let MpvEvent::EndFile { error: Some(err) } = &e {
+            eprintln!("kinoteka: playback failed: {err}");
+        }
+        if e == MpvEvent::VideoReconfig {
+            // mpv (re)created its window, disabled; give it the mouse back.
+            if let Some(host) = &self.host {
+                host.enable_children();
+            }
+        }
+        if let MpvEvent::ClientMessage(args) = &e {
+            match fs_request(args) {
+                Some(FsRequest::Toggle) => self.as_mut().toggle_fullscreen(),
+                Some(FsRequest::Exit) => self.as_mut().exit_fullscreen(),
+                None => {}
+            }
+            return;
+        }
+        self.as_mut().rust_mut().state.apply(&e);
+        let s = self.state.clone();
+        self.as_mut().set_position(s.position.unwrap_or(0.0));
+        self.as_mut().set_duration(s.duration.unwrap_or(0.0));
+        self.as_mut().set_paused(s.paused);
+        self.as_mut().set_has_file(s.has_file);
+        self.as_mut().set_seekable(s.seekable());
+        self.as_mut().set_time_text(QString::from(&s.time_text()));
+    }
+}

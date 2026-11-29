@@ -1,0 +1,182 @@
+//! Safe wrapper around an mpv client handle, plus an event thread.
+
+use std::ffi::{CStr, CString, c_char};
+use std::sync::Mutex;
+use std::thread::JoinHandle;
+
+use super::ffi::*;
+
+/// Events the app cares about, decoded from mpv's event queue.
+#[derive(Debug, Clone, PartialEq)]
+pub enum MpvEvent {
+    TimePos(Option<f64>),
+    Duration(Option<f64>),
+    Pause(bool),
+    EofReached(bool),
+    FileLoaded,
+    EndFile { error: Option<String> },
+    ClientMessage(Vec<String>),
+    /// The video output was (re)configured; mpv's window exists now.
+    VideoReconfig,
+    Shutdown,
+}
+
+struct RawHandle(*mut mpv_handle);
+// SAFETY: the mpv client API is thread-safe for a single handle.
+unsafe impl Send for RawHandle {}
+unsafe impl Sync for RawHandle {}
+
+pub struct Mpv {
+    ctx: RawHandle,
+    events: Mutex<Option<JoinHandle<()>>>,
+}
+
+fn cstr(s: &str) -> CString {
+    CString::new(s).expect("mpv strings must not contain NUL")
+}
+
+fn err_str(code: i32) -> String {
+    // SAFETY: mpv_error_string returns a static string for any code.
+    unsafe { CStr::from_ptr(mpv_error_string(code)) }.to_string_lossy().into_owned()
+}
+
+fn check(code: i32, what: &str) -> Result<(), String> {
+    if code < 0 { Err(format!("{what}: {}", err_str(code))) } else { Ok(()) }
+}
+
+impl Mpv {
+    /// Creates a handle, sets `options` before initialisation, initialises it.
+    pub fn new(options: &[(&str, &str)]) -> Result<Mpv, String> {
+        // SAFETY: plain constructor; null means failure.
+        let ctx = unsafe { mpv_create() };
+        if ctx.is_null() {
+            return Err("mpv_create failed".into());
+        }
+        let mpv = Mpv { ctx: RawHandle(ctx), events: Mutex::new(None) };
+        for (k, v) in options {
+            // SAFETY: valid handle and NUL-terminated strings.
+            let rc = unsafe { mpv_set_option_string(ctx, cstr(k).as_ptr(), cstr(v).as_ptr()) };
+            check(rc, &format!("option {k}={v}"))?;
+        }
+        // SAFETY: valid, not yet initialised handle.
+        check(unsafe { mpv_initialize(ctx) }, "mpv_initialize")?;
+        Ok(mpv)
+    }
+
+    pub fn command(&self, args: &[&str]) -> Result<(), String> {
+        let owned: Vec<CString> = args.iter().map(|a| cstr(a)).collect();
+        let mut ptrs: Vec<*const c_char> = owned.iter().map(|c| c.as_ptr()).collect();
+        ptrs.push(std::ptr::null());
+        // SAFETY: NULL-terminated array of valid strings that outlive the call.
+        check(unsafe { mpv_command(self.ctx.0, ptrs.as_mut_ptr()) }, &format!("command {args:?}"))
+    }
+
+    pub fn set_property_string(&self, name: &str, value: &str) -> Result<(), String> {
+        // SAFETY: valid handle and strings.
+        let rc = unsafe { mpv_set_property_string(self.ctx.0, cstr(name).as_ptr(), cstr(value).as_ptr()) };
+        check(rc, &format!("set {name}={value}"))
+    }
+
+    pub fn get_property_string(&self, name: &str) -> Option<String> {
+        // SAFETY: valid handle; result must be freed with mpv_free.
+        unsafe {
+            let p = mpv_get_property_string(self.ctx.0, cstr(name).as_ptr());
+            if p.is_null() {
+                return None;
+            }
+            let s = CStr::from_ptr(p).to_string_lossy().into_owned();
+            mpv_free(p.cast());
+            Some(s)
+        }
+    }
+
+    /// Observes the playback properties and starts a thread that decodes
+    /// events and passes them to `on_event` until mpv shuts down.
+    pub fn start_events(&self, mut on_event: impl FnMut(MpvEvent) + Send + 'static) {
+        for (id, name, fmt) in [
+            (1, "time-pos", MPV_FORMAT_DOUBLE),
+            (2, "duration", MPV_FORMAT_DOUBLE),
+            (3, "pause", MPV_FORMAT_FLAG),
+            (4, "eof-reached", MPV_FORMAT_FLAG),
+        ] {
+            // SAFETY: valid handle and name.
+            unsafe { mpv_observe_property(self.ctx.0, id, cstr(name).as_ptr(), fmt) };
+        }
+        let ctx = RawHandle(self.ctx.0);
+        let thread = std::thread::spawn(move || {
+            let ctx = ctx;
+            loop {
+                // SAFETY: the handle stays alive until this thread is joined.
+                let ev = unsafe { &*mpv_wait_event(ctx.0, -1.0) };
+                if let Some(e) = unsafe { decode(ev) } {
+                    let done = e == MpvEvent::Shutdown;
+                    on_event(e);
+                    if done {
+                        break;
+                    }
+                }
+            }
+        });
+        *self.events.lock().unwrap() = Some(thread);
+    }
+
+    /// Stops playback, waits for the event thread and destroys the handle.
+    pub fn shutdown(self) {
+        let thread = self.events.lock().unwrap().take();
+        if let Some(t) = thread {
+            let _ = self.command(&["quit"]);
+            // SAFETY: valid handle; wakes the event thread if it is waiting.
+            unsafe { mpv_wakeup(self.ctx.0) };
+            let _ = t.join();
+        }
+        // Drop runs mpv_terminate_destroy.
+    }
+}
+
+impl Drop for Mpv {
+    fn drop(&mut self) {
+        // SAFETY: no thread uses the handle any more (joined in `shutdown`,
+        // or never started).
+        unsafe { mpv_terminate_destroy(self.ctx.0) };
+    }
+}
+
+/// Decodes one raw event. Returns `None` for events the app ignores.
+///
+/// # Safety
+/// `ev` must come from `mpv_wait_event` and be used before the next call.
+unsafe fn decode(ev: &mpv_event) -> Option<MpvEvent> {
+    unsafe {
+        match ev.event_id {
+            MPV_EVENT_SHUTDOWN => Some(MpvEvent::Shutdown),
+            MPV_EVENT_FILE_LOADED => Some(MpvEvent::FileLoaded),
+            MPV_EVENT_VIDEO_RECONFIG => Some(MpvEvent::VideoReconfig),
+            MPV_EVENT_END_FILE => {
+                let ef = &*(ev.data as *const mpv_event_end_file);
+                let error = (ef.reason == MPV_END_FILE_REASON_ERROR).then(|| err_str(ef.error));
+                Some(MpvEvent::EndFile { error })
+            }
+            MPV_EVENT_CLIENT_MESSAGE => {
+                let m = &*(ev.data as *const mpv_event_client_message);
+                let args = (0..m.num_args as usize)
+                    .map(|i| CStr::from_ptr(*m.args.add(i)).to_string_lossy().into_owned())
+                    .collect();
+                Some(MpvEvent::ClientMessage(args))
+            }
+            MPV_EVENT_PROPERTY_CHANGE => {
+                let p = &*(ev.data as *const mpv_event_property);
+                let name = CStr::from_ptr(p.name).to_bytes();
+                let double = || (p.format == MPV_FORMAT_DOUBLE).then(|| *(p.data as *const f64));
+                let flag = || p.format == MPV_FORMAT_FLAG && *(p.data as *const i32) != 0;
+                match name {
+                    b"time-pos" => Some(MpvEvent::TimePos(double())),
+                    b"duration" => Some(MpvEvent::Duration(double())),
+                    b"pause" => Some(MpvEvent::Pause(flag())),
+                    b"eof-reached" => Some(MpvEvent::EofReached(flag())),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+}

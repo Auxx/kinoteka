@@ -1,0 +1,13 @@
+#pragma once
+
+#include <QtCore/QString>
+#include <QtQuick/QQuickItem>
+#include <cstdint>
+
+// Native handle (HWND) of the window that contains `item`, or 0.
+std::uint64_t kinoteka_window_id(QQuickItem* item);
+
+// Selects the Qt Quick Controls style. Must run before the QML engine loads.
+// (Setting QT_QUICK_CONTROLS_STYLE from Rust doesn't reach Qt on Windows:
+// Qt reads the C runtime's copy of the environment.)
+void kinoteka_set_quick_style(const QString& name);

@@ -1,0 +1,105 @@
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::{env, fs};
+
+use cxx_qt_build::{CxxQtBuilder, QmlModule};
+
+const MPV_DIR: &str = "third_party/mpv/windows-x86_64";
+const MPV_DLL: &str = "libmpv-2.dll";
+
+fn main() {
+    CxxQtBuilder::new_qml_module(
+        QmlModule::new("com.kinoteka.app").qml_files(["qml/Main.qml", "qml/Controls.qml", "qml/FsOverlay.qml"]),
+    )
+    .qt_module("Quick")
+    .qt_module("QuickControls2")
+    .files(["src/bridge/player.rs", "src/bridge/app.rs"])
+    .include_dir("cpp")
+    .cpp_file("cpp/helpers.cpp")
+    .build();
+
+    link_mpv();
+    println!("cargo::rerun-if-changed=qml");
+    println!("cargo::rerun-if-changed=cpp");
+    println!("cargo::rerun-if-changed={MPV_DIR}");
+}
+
+/// Links libmpv and copies its DLL next to the binaries (and test binaries).
+fn link_mpv() {
+    let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
+    let mpv = manifest.join(MPV_DIR);
+    let dll = mpv.join("bin").join(MPV_DLL);
+    assert!(
+        dll.exists(),
+        "{} not found; run ./scripts/fetch-libmpv.ps1 (see README.md)",
+        dll.display()
+    );
+
+    let out = PathBuf::from(env::var("OUT_DIR").unwrap());
+    let lib = out.join("mpv.lib");
+    // Regenerate whenever the DLL changes (upgrade or downgrade), so the import
+    // library always matches its exports. Dates alone aren't enough: unpacked
+    // files keep the archive's timestamps.
+    let stamp = out.join("mpv.lib.stamp");
+    let fingerprint = fingerprint(&dll);
+    if !lib.exists() || fs::read_to_string(&stamp).ok().as_deref() != Some(fingerprint.as_str()) {
+        generate_import_lib(&dll, &out);
+        fs::write(&stamp, &fingerprint).unwrap();
+    }
+    println!("cargo::rustc-link-search=native={}", out.display());
+    println!("cargo::rustc-link-lib=dylib=mpv");
+
+    // OUT_DIR is target/<profile>/build/<pkg>-<hash>/out
+    let profile_dir = out.ancestors().nth(3).unwrap();
+    for dir in [profile_dir.to_path_buf(), profile_dir.join("deps")] {
+        fs::create_dir_all(&dir).unwrap();
+        let dest = dir.join(MPV_DLL);
+        // Copy if missing or different (e.g. after a libmpv upgrade). `run.ps1`
+        // copies the DLL again after building, so `-MpvDll` still wins there.
+        let same = fs::metadata(&dest).is_ok_and(|d| {
+            let s = fs::metadata(&dll).unwrap();
+            d.len() == s.len() && d.modified().ok() == s.modified().ok()
+        });
+        if !same {
+            fs::copy(&dll, &dest).unwrap();
+        }
+    }
+}
+
+/// Size and modification time of a file, as a string.
+fn fingerprint(path: &Path) -> String {
+    let m = fs::metadata(path).unwrap();
+    format!("{} {:?}", m.len(), m.modified().unwrap())
+}
+
+/// Builds an MSVC import library (`mpv.lib`) from the DLL's export table.
+/// `libmpv.dll.a` from the MinGW build is not reliably accepted by link.exe.
+fn generate_import_lib(dll: &Path, out: &Path) {
+    let dump = Command::new("dumpbin")
+        .args(["/nologo", "/exports"])
+        .arg(dll)
+        .output()
+        .expect("dumpbin not found; run from a VS 2022 developer environment (scripts/dev-env.ps1)");
+    assert!(dump.status.success(), "dumpbin failed");
+    let text = String::from_utf8_lossy(&dump.stdout);
+
+    // Export lines look like: "    1    0 00012340 mpv_abort_async_command"
+    let mut def = format!("LIBRARY {MPV_DLL}\nEXPORTS\n");
+    for line in text.lines() {
+        let cols: Vec<&str> = line.split_whitespace().collect();
+        if cols.len() == 4 && cols[0].parse::<u32>().is_ok() && cols[3].starts_with("mpv_") {
+            def.push_str(cols[3]);
+            def.push('\n');
+        }
+    }
+    let def_path = out.join("mpv.def");
+    fs::write(&def_path, def).unwrap();
+
+    let status = Command::new("lib")
+        .args(["/nologo", "/machine:x64"])
+        .arg(format!("/def:{}", def_path.display()))
+        .arg(format!("/out:{}", out.join("mpv.lib").display()))
+        .status()
+        .expect("lib.exe not found; run from a VS 2022 developer environment");
+    assert!(status.success(), "lib.exe failed to create mpv.lib");
+}

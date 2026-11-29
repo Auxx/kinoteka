@@ -1,0 +1,11 @@
+// Referenced so its Qt initialiser is linked into every binary, including
+// `cargo test` binaries that don't use any cxx-qt-lib types directly.
+extern crate cxx_qt_lib;
+
+pub mod bridge;
+pub mod cli;
+pub mod geometry;
+pub mod mpv;
+pub mod paths;
+pub mod playback;
+pub mod video_host;
