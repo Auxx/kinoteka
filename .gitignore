@@ -3,3 +3,6 @@ third_party/mpv/
 .idea/
 .qmlls.ini
 docs/prompts/
+
+# Brainstorming companion mockups
+.superpowers/
