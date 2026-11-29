@@ -52,6 +52,12 @@ pub mod qobject {
         /// Esc.
         #[qinvokable]
         fn exit_fullscreen(self: Pin<&mut Player>);
+
+        /// Stops mpv and removes the video window. Call while the main window
+        /// still exists (onClosing): closing destroys the native window and
+        /// all its children, mpv's included.
+        #[qinvokable]
+        fn shutdown(self: Pin<&mut Player>);
     }
 
     impl cxx_qt::Threading for Player {}
@@ -205,6 +211,14 @@ impl qobject::Player {
 
     fn exit_fullscreen(self: Pin<&mut Self>) {
         self.apply_fullscreen(false);
+    }
+
+    fn shutdown(mut self: Pin<&mut Self>) {
+        let mut rust = self.as_mut().rust_mut();
+        if let Some(mpv) = rust.mpv.take() {
+            mpv.shutdown();
+        }
+        rust.host = None;
     }
 
     fn apply_fullscreen(mut self: Pin<&mut Self>, on: bool) {

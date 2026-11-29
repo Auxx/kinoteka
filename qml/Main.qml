@@ -113,6 +113,10 @@ ApplicationWindow {
 
     onScreenChanged: videoArea.syncVideoRect()
 
+    // Stop mpv before Qt destroys the native window (and mpv's child window
+    // with it).
+    onClosing: mpvPlayer.shutdown()
+
     Component.onCompleted: {
         const screens = Qt.application.screens
         if (mpvPlayer.initialScreen >= 0 && mpvPlayer.initialScreen < screens.length) {
