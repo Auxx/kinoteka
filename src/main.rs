@@ -1,13 +1,15 @@
-use kinoteka::cli;
+use kinoteka::{app_dirs, cli, logging};
 
 const MAIN_QML: &str = "qrc:/qt/qml/com/kinoteka/app/qml/Main.qml";
 
 fn main() {
+    logging::init(&app_dirs::data_dir());
     match cli::parse_args(std::env::args()) {
         Ok(o) => cli::set_options(o),
         Err(e) => {
-            eprintln!("kinoteka: {e}");
-            eprintln!("usage: kinoteka [--screen=N] [--fullscreen] [--quit-after=SECONDS] [FILE]");
+            log::error!("{e}");
+            log::error!("usage: kinoteka [--screen=N] [--fullscreen] [--quit-after=SECONDS] [FILE]");
+            log::logger().flush();
             std::process::exit(2);
         }
     }

@@ -87,6 +87,7 @@ use std::pin::Pin;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
 
+use crate::app_dirs;
 #[cfg(target_os = "linux")]
 use crate::bridge::video::ffi::{
     KinotekaVideoSurface, VideoColorSpec, kinoteka_video_create, kinoteka_video_set_color, kinoteka_video_set_geometry,
@@ -104,12 +105,6 @@ use crate::paths::url_to_path;
 use crate::playback::{FsRequest, PlaybackState, fs_request, seek_command};
 #[cfg(windows)]
 use crate::video_host::VideoHost;
-
-/// Set `KINOTEKA_DEBUG=1` to log mpv commands and events to stderr.
-fn debug() -> bool {
-    static DEBUG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *DEBUG.get_or_init(|| std::env::var_os("KINOTEKA_DEBUG").is_some())
-}
 
 pub struct PlayerRust {
     initial_screen: i32,
@@ -183,12 +178,12 @@ impl qobject::Player {
             // SAFETY: QML passes a live item.
             let parent = unsafe { qobject::kinoteka_window_id(item) };
             if parent == 0 {
-                eprintln!("kinoteka: video item has no window");
+                log::error!("video item has no window");
                 return;
             }
             match VideoHost::new(parent) {
                 Ok(h) => h,
-                Err(e) => return eprintln!("kinoteka: {e}"),
+                Err(e) => return log::error!("{e}"),
             }
         };
         #[cfg(windows)]
@@ -204,22 +199,25 @@ impl qobject::Player {
         }
         let mpv = match Mpv::new(&opts) {
             Ok(m) => m,
-            Err(e) => return eprintln!("kinoteka: {e}"),
+            Err(e) => return log::error!("{e}"),
         };
         #[cfg(target_os = "linux")]
         // SAFETY: QML passes a live item; mpv outlives the surface (dropped first).
         let video = match unsafe { kinoteka_video_create(item.cast(), mpv.raw()) } {
-            v if v.is_null() => return eprintln!("kinoteka: video item has no window"),
+            v if v.is_null() => return log::error!("video item has no window"),
             v => v,
         };
         #[cfg(windows)]
         for (key, cmd) in mpv_keybindings() {
             if let Err(e) = mpv.command(&["keybind", key, cmd]) {
-                eprintln!("kinoteka: {e}");
+                log::error!("{e}");
             }
         }
+        log::info!("kinoteka-version = {}", env!("CARGO_PKG_VERSION"));
+        log::info!("configuration folder = {}", app_dirs::config_dir().display());
+        log::info!("data folder = {}", app_dirs::data_dir().display());
         for p in ["mpv-version", "ffmpeg-version"] {
-            eprintln!("kinoteka: {p} = {}", mpv.get_property_string(p).unwrap_or_default());
+            log::info!("{p} = {}", mpv.get_property_string(p).unwrap_or_default());
         }
 
         let qt_thread = self.qt_thread();
@@ -272,7 +270,7 @@ impl qobject::Player {
     fn open_url(self: Pin<&mut Self>, url: &QString) {
         match url_to_path(&url.to_string()) {
             Ok(path) => self.load(&path),
-            Err(e) => eprintln!("kinoteka: {e}"),
+            Err(e) => log::error!("{e}"),
         }
     }
 
@@ -298,7 +296,7 @@ impl qobject::Player {
     }
 
     fn shutdown(mut self: Pin<&mut Self>) {
-        if debug()
+        if log::log_enabled!(log::Level::Debug)
             && let Some(mpv) = &self.mpv
         {
             for p in [
@@ -313,7 +311,7 @@ impl qobject::Player {
                 "mistimed-frame-count",
                 "vsync-jitter",
             ] {
-                eprintln!("kinoteka: {p} = {}", mpv.get_property_string(p).unwrap_or_default());
+                log::debug!("{p} = {}", mpv.get_property_string(p).unwrap_or_default());
             }
         }
         let mut rust = self.as_mut().rust_mut();
@@ -349,9 +347,6 @@ impl qobject::Player {
     fn apply_video_color(mut self: Pin<&mut Self>) {
         let Some(mpv) = &self.mpv else { return };
         let mut color = surface_color(&VideoColor::from_mpv(|k| mpv.get_property_string(k)));
-        if debug() {
-            eprintln!("kinoteka: video colour {color:?}");
-        }
         // Tag first: if the compositor rejects the tag, the surface is left
         // untagged and mpv must output what that means (SDR), or the two
         // would disagree and colours would be badly wrong.
@@ -360,14 +355,16 @@ impl qobject::Player {
             Some(video) => kinoteka_video_set_color(video.pin_mut(), &spec),
             None => false,
         };
-        if !tagged {
-            eprintln!("kinoteka: could not tag the video surface's colour space; falling back to SDR output");
+        if tagged {
+            log::info!("colour tag {color:?}: accepted by the compositor");
+        } else {
+            log::info!("colour tag {color:?}: rejected by the compositor; falling back to SDR output");
             color = SurfaceColor::untagged();
         }
         if let Some(mpv) = &self.mpv {
             for (name, value) in mpv_targets(&color) {
                 if let Err(e) = mpv.set_property_string(name, &value) {
-                    eprintln!("kinoteka: {e}");
+                    log::error!("{e}");
                 }
             }
         }
@@ -378,29 +375,24 @@ impl qobject::Player {
     }
 
     fn run(&self, cmd: &[String]) {
-        if debug() {
-            eprintln!("kinoteka: command {cmd:?}");
-        }
+        log::debug!("command {cmd:?}");
         if let Some(mpv) = &self.mpv {
             let args: Vec<&str> = cmd.iter().map(String::as_str).collect();
             if let Err(e) = mpv.command(&args) {
-                eprintln!("kinoteka: {e}");
+                log::error!("{e}");
             }
         }
     }
 
     fn handle_event(mut self: Pin<&mut Self>, e: MpvEvent) {
-        if debug() {
-            eprintln!("kinoteka: event {e:?}");
-        }
+        log::debug!("event {e:?}");
         if let MpvEvent::EndFile { error: Some(err) } = &e {
-            eprintln!("kinoteka: playback failed: {err}");
+            log::error!("playback failed: {err}");
         }
         if e == MpvEvent::VideoReconfig
-            && debug()
             && let Some(mpv) = &self.mpv
         {
-            eprintln!("kinoteka: hwdec-current = {}", mpv.get_property_string("hwdec-current").unwrap_or_default());
+            log::info!("hwdec-current = {}", mpv.get_property_string("hwdec-current").unwrap_or_default());
         }
         #[cfg(target_os = "linux")]
         if e == MpvEvent::VideoReconfig {

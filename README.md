@@ -121,10 +121,18 @@ cargo test
 
 ## Debugging
 
-Set `KINOTEKA_DEBUG=1` to log every mpv command and event to stderr:
+Kinoteka logs to `kinoteka.log` in its data folder (`%LOCALAPPDATA%\Kinoteka`
+on Windows, `$XDG_DATA_HOME/Kinoteka` on Linux) and to stderr. The file holds
+the current run only: the version, the folders, the libmpv and FFmpeg
+builds, and the hardware decoder in use.
+
+Set `KINOTEKA_DEBUG=1` to also log every mpv command and event:
 
 ```powershell
 $env:KINOTEKA_DEBUG = '1'; ./scripts/run.ps1
 ```
+
+Set `KINOTEKA_CONFIG_DIR` and `KINOTEKA_DATA_DIR` to point Kinoteka at other
+configuration and data folders (used as given, for tests and development).
 
 Set `KINOTEKA_MPV_LOG=<file>` to write mpv's own log (verbose, with input tracing).
