@@ -312,6 +312,13 @@ KinotekaVideoSurface::~KinotekaVideoSurface()
         m_cv.notify_all();
         m_thread.join();
     }
+    // Destroy the platform window (and its wl_surface) now, while this object
+    // is still whole: ~QWindow would do it later and Qt's surfaceDestroyed
+    // signal would reach setSurface() on a half-destroyed object.
+    if (m_wl)
+        QObject::disconnect(m_wl, nullptr, this, nullptr);
+    m_color.reset(); // before its wl_surface goes away
+    destroy();
 }
 
 bool KinotekaVideoSurface::start()
@@ -378,6 +385,7 @@ void KinotekaVideoSurface::watchSurface()
         qWarning("kinoteka: the video window has no Wayland surface");
         return;
     }
+    m_wl = wl;
     QObject::connect(wl, &QNativeInterface::Private::QWaylandWindow::surfaceCreated, this,
                      [this, wl] { setSurface(wl->surface()); }, Qt::DirectConnection);
     QObject::connect(wl, &QNativeInterface::Private::QWaylandWindow::surfaceDestroyed, this,

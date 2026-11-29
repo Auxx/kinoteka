@@ -8,7 +8,9 @@ pub mod qobject {
 
         include!("helpers.h");
         type QQuickItem;
+        type QQuickWindow;
         unsafe fn kinoteka_window_id(item: *mut QQuickItem) -> u64;
+        unsafe fn kinoteka_embed_window(child: *mut QQuickWindow, item: *mut QQuickItem);
     }
 
     #[auto_cxx_name]
@@ -30,6 +32,11 @@ pub mod qobject {
         /// Creates the video child window inside `item`'s window and starts mpv.
         #[qinvokable]
         unsafe fn attach_video(self: Pin<&mut Player>, item: *mut QQuickItem);
+
+        /// Makes `window` a child window of `item`'s window (Wayland
+        /// full-screen overlay: a subsurface above the video).
+        #[qinvokable]
+        unsafe fn embed_window(self: &Player, window: *mut QQuickWindow, item: *mut QQuickItem);
 
         /// Places the video window, in logical coordinates of the main window.
         #[qinvokable]
@@ -211,6 +218,9 @@ impl qobject::Player {
         });
 
         let file = options().file.clone();
+        if options().fullscreen {
+            self.as_mut().apply_fullscreen(true);
+        }
         {
             let mut rust = self.as_mut().rust_mut();
             #[cfg(windows)]
@@ -226,6 +236,11 @@ impl qobject::Player {
         if let Some(f) = file {
             self.load(&f);
         }
+    }
+
+    unsafe fn embed_window(&self, window: *mut qobject::QQuickWindow, item: *mut qobject::QQuickItem) {
+        // SAFETY: QML passes live objects.
+        unsafe { qobject::kinoteka_embed_window(window, item) };
     }
 
     #[allow(unused_mut)]

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds Kinoteka and runs it on Linux (KDE Plasma, Wayland).
 #
-#   scripts/run.sh [--release] [--quit-after=SECONDS] [FILE]
+#   scripts/run.sh [--release] [--fullscreen] [--quit-after=SECONDS] [FILE]
 #
 # The development KWin rule (scripts/kwin-rule.sh install) must be installed,
 # so the window opens on the secondary monitor.
@@ -12,12 +12,14 @@ profile=debug
 build_args=
 file=
 quit_after=
+fullscreen=
 
 while [ $# -gt 0 ]; do
     case "$1" in
     --release) profile=release; build_args=--release ;;
     --file) shift; file=$1 ;;
     --quit-after=*) quit_after=$1 ;;
+    --fullscreen) fullscreen=--fullscreen ;;
     -*) echo "unknown option: $1" >&2; exit 2 ;;
     *) file=$1 ;;
     esac
@@ -37,6 +39,7 @@ cd "$root"
 cargo build $build_args
 
 set --
-[ -n "$quit_after" ] && set -- "$quit_after"
+[ -n "$fullscreen" ] && set -- "$fullscreen"
+[ -n "$quit_after" ] && set -- "$@" "$quit_after"
 [ -n "$file" ] && set -- "$@" "$file"
 exec "$root/target/$profile/kinoteka" "$@"

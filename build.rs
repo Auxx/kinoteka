@@ -11,7 +11,12 @@ fn main() {
     let windows = env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows");
 
     let mut builder = CxxQtBuilder::new_qml_module(
-        QmlModule::new("com.kinoteka.app").qml_files(["qml/Main.qml", "qml/Controls.qml", "qml/FsOverlay.qml"]),
+        QmlModule::new("com.kinoteka.app").qml_files([
+            "qml/Main.qml",
+            "qml/Controls.qml",
+            "qml/FsOverlay.qml",
+            "qml/FsOverlayWayland.qml",
+        ]),
     )
     .qt_module("Quick")
     .qt_module("QuickControls2")

@@ -72,6 +72,7 @@ private:
     std::thread m_thread;
 
     // GUI thread only.
+    QObject* m_wl = nullptr; // Qt's QWaylandWindow native interface
     std::unique_ptr<ColorSurface> m_color;
     std::unique_ptr<VideoColorSpec> m_lastColor;
 };

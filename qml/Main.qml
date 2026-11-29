@@ -67,6 +67,39 @@ ApplicationWindow {
             onYChanged: syncVideoRect()
             onWidthChanged: syncVideoRect()
             onHeightChanged: syncVideoRect()
+
+            // Input over the video reaches Qt on Linux (the video surface
+            // ignores input). On Windows mpv's own window takes the mouse and
+            // its key bindings handle these instead.
+            TapHandler {
+                onDoubleTapped: mpvPlayer.toggleFullscreen()
+            }
+
+            // In full screen, hide the cursor after 2 s without movement.
+            MouseArea {
+                id: cursorArea
+                anchors.fill: parent
+                acceptedButtons: Qt.NoButton
+                hoverEnabled: true
+                property bool idle: false
+                cursorShape: mpvPlayer.fullscreen && idle ? Qt.BlankCursor : Qt.ArrowCursor
+                onPositionChanged: {
+                    idle = false
+                    cursorTimer.restart()
+                }
+                Timer {
+                    id: cursorTimer
+                    interval: 2000
+                    running: mpvPlayer.fullscreen
+                    onTriggered: cursorArea.idle = true
+                }
+                Connections {
+                    target: mpvPlayer
+                    function onFullscreenChanged() {
+                        cursorArea.idle = false
+                    }
+                }
+            }
         }
 
         Controls {
@@ -106,9 +139,25 @@ ApplicationWindow {
         onActivated: mpvPlayer.exitFullscreen()
     }
 
-    FsOverlay {
-        player: mpvPlayer
-        mainWindow: mainWindow
+    // Full-screen controls: a separate top-level window on Windows, a child
+    // window (subsurface) over the video on Wayland.
+    Component {
+        id: windowsOverlay
+        FsOverlay {
+            player: mpvPlayer
+            mainWindow: mainWindow
+        }
+    }
+    Component {
+        id: waylandOverlay
+        FsOverlayWayland {
+            player: mpvPlayer
+            area: videoArea
+        }
+    }
+    Loader {
+        id: overlayLoader
+        sourceComponent: Qt.platform.os === "windows" ? windowsOverlay : waylandOverlay
     }
 
     onScreenChanged: {
@@ -125,7 +174,13 @@ ApplicationWindow {
 
     // Stop mpv before Qt destroys the native window (and mpv's child window
     // with it).
-    onClosing: mpvPlayer.shutdown()
+    onClosing: {
+        // The Wayland overlay is a child window of this one (QWindow::setParent
+        // also makes it our QObject child), so unload it before this window is
+        // destroyed, or both this window and the Loader would delete it.
+        overlayLoader.active = false
+        mpvPlayer.shutdown()
+    }
 
     Component.onCompleted: {
         console.info("kinoteka: window on screen", screen.name, "of", Qt.application.screens.map(s => s.name).join(","))

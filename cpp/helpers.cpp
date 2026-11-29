@@ -14,3 +14,9 @@ void kinoteka_set_quick_style(const QString& name)
 {
     QQuickStyle::setStyle(name);
 }
+
+void kinoteka_embed_window(QQuickWindow* child, QQuickItem* item)
+{
+    if (child && item && item->window())
+        child->setParent(item->window());
+}
