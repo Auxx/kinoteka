@@ -36,9 +36,8 @@ the SVG and re-running the render script.
   `video/x-matroska;video/mp4;video/x-m4v;video/webm;video/x-msvideo;video/quicktime;video/x-ms-wmv;video/mp2t;video/vnd.dlna.mpeg-tts;video/mpeg;video/ogg;video/x-flv;`.
   Listing types registers "Open with" without becoming the default
   (REQ-PKG-001).
-- Metainfo: `type="desktop-application"`, licence fields left for the owner
-  (`metadata_license` `CC0-1.0`; `project_license` taken from the repository
-  if it has a licence, else the plan stops and asks), one `<release
+- Metainfo: `type="desktop-application"`, `metadata_license` `CC0-1.0`,
+  `project_license` `MIT` (the repository's `LICENSE`), one `<release
   version="0.1.0" date="…"/>` — the first version carrier after
   `Cargo.toml` (plan 28 checks them).
 - Icon: `packaging/icons/kinoteka.svg` (a square film frame with a play
@@ -58,8 +57,8 @@ the SVG and re-running the render script.
   --no-net`) and stay passing → they join the Linux PR check.
 - **`.m2ts` / `.mts`** MIME types vary by distribution → both
   `video/mp2t` and `video/vnd.dlna.mpeg-tts` are listed.
-- **No licence in the repository** → the metainfo can't be valid without
-  one; the plan asks the owner instead of guessing.
+- **The licence** in the metainfo matches `LICENSE` and `Cargo.toml`
+  (`MIT`) → `appstreamcli validate` checks the SPDX ID; Task 1 step 3.
 
 ---
 
