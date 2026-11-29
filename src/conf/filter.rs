@@ -204,6 +204,19 @@ mod tests {
     }
 
     #[test]
+    fn readme_lists_every_ignored_option() {
+        let readme = include_str!("../../README.md");
+        let mut lines = readme.lines().skip_while(|line| line.trim_end() != "## mpv.conf");
+        assert!(lines.next().is_some(), "README has a `## mpv.conf` section");
+        let section: Vec<&str> = lines.take_while(|line| !line.starts_with("## ")).collect();
+        let section = section.join("\n");
+        for option in IGNORED {
+            let listed = format!("`{}{}`", option.name, if option.prefix { "*" } else { "" });
+            assert!(section.contains(&listed), "README's mpv.conf section misses {listed}");
+        }
+    }
+
+    #[test]
     fn line_count_is_unchanged() {
         for text in ["", "vo=gpu", "vo=gpu\n", "a=1\n\nvo=gpu\nosc\n# x\n", "vo=gpu\r\nb=2"] {
             let (out, _) = filter_conf(text);
