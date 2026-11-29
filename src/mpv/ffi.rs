@@ -18,6 +18,7 @@ pub const MPV_EVENT_SHUTDOWN: mpv_event_id = 1;
 pub const MPV_EVENT_END_FILE: mpv_event_id = 7;
 pub const MPV_EVENT_FILE_LOADED: mpv_event_id = 8;
 pub const MPV_EVENT_CLIENT_MESSAGE: mpv_event_id = 16;
+pub const MPV_EVENT_VIDEO_RECONFIG: mpv_event_id = 17;
 pub const MPV_EVENT_PROPERTY_CHANGE: mpv_event_id = 22;
 
 pub type mpv_end_file_reason = c_int;

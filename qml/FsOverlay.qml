@@ -34,30 +34,16 @@ Window {
 
     onVisibleChanged: expanded = false
 
-    function collapseIfIdle() {
-        if (!controlsHover.hovered && !controls.seeking)
-            expanded = false
-    }
-
-    // Whole window: enter expands, leave collapses.
+    // Enter expands, leave collapses (no time-out: owner's decision at
+    // checkpoint 3). A drag on the seek bar keeps it open until release.
     HoverHandler {
         id: windowHover
         onHoveredChanged: {
-            if (hovered) {
+            if (hovered)
                 overlay.expanded = true
-                idle.restart()
-            } else if (!controls.seeking) {
+            else if (!controls.seeking)
                 overlay.expanded = false
-            }
         }
-        onPointChanged: idle.restart()
-    }
-
-    // Collapse after 2 s without mouse movement, unless over a control.
-    Timer {
-        id: idle
-        interval: 2000
-        onTriggered: overlay.collapseIfIdle()
     }
 
     Controls {
@@ -70,10 +56,6 @@ Window {
         anchors.leftMargin: 8
         anchors.rightMargin: 8
         anchors.bottomMargin: 8
-
-        HoverHandler {
-            id: controlsHover
-        }
 
         // Releasing the seek bar outside the window collapses it.
         onSeekingChanged: if (!seeking && !windowHover.hovered) overlay.expanded = false

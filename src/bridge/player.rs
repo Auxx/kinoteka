@@ -141,6 +141,12 @@ impl qobject::Player {
         let wid = host.hwnd().to_string();
         let mut opts = mpv_options(options().fs_controls);
         opts.push(("wid", &wid));
+        // Diagnostics: KINOTEKA_MPV_LOG=<file> writes mpv's log with input tracing.
+        let log_file = std::env::var("KINOTEKA_MPV_LOG").ok();
+        if let Some(f) = &log_file {
+            opts.push(("log-file", f));
+            opts.push(("msg-level", "all=v,input=trace"));
+        }
         let mpv = match Mpv::new(&opts) {
             Ok(m) => m,
             Err(e) => return eprintln!("kinoteka: {e}"),
@@ -238,6 +244,12 @@ impl qobject::Player {
         }
         if let MpvEvent::EndFile { error: Some(err) } = &e {
             eprintln!("kinoteka: playback failed: {err}");
+        }
+        if e == MpvEvent::VideoReconfig {
+            // mpv (re)created its window, disabled; give it the mouse back.
+            if let Some(host) = &self.host {
+                host.enable_children();
+            }
         }
         if let MpvEvent::ClientMessage(args) = &e {
             match fs_request(args) {

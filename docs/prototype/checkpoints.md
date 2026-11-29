@@ -54,3 +54,42 @@ which gave a white-on-white Pause button in dark mode. It's now set with
   - **Consequence:** popups in their own window (`Popup.Window`) don't
     animate cleanly in Qt 6.12. Keep them unanimated, or test the animation
     carefully.
+
+## Checkpoint 3: full screen with the Qt hot-strip overlay (2026-11-29)
+
+**Builder's own check.** Used the owner's HDR episode on the secondary
+monitor.
+
+- F11 fills the 3840×2160 screen.
+- The strip is 12 logical px (18 physical) along the bottom edge, as a
+  layered, non-activating tool window owned by the main window.
+- Moving the real cursor to the bottom edge expands the strip to the full
+  controls; leaving collapses it.
+- Esc restores the windowed state and hides the overlay.
+- An alpha of `#01` (1/255) is enough for Windows to deliver mouse events to
+  the strip.
+
+**Owner's findings.**
+
+- Full screen works, with no stutter or other playback issues while the
+  overlay opens and closes.
+- **Change:** no 2-second auto-hide. The overlay closes only when the mouse
+  leaves it (owner's decision; this replaces the time-out in spec §4).
+- **Issue: double-clicking the video didn't toggle full screen** (F11/Esc
+  did).
+  - **Root cause:** when embedded, libmpv disables its own window
+    (`w32_common.c`: `if (w32->parent) EnableWindow(w32->window, 0);`), so
+    Windows sends all mouse input to the host window. That's our
+    `KinotekaVideoHost`, which ignored it. mpv's `MBTN_LEFT_DBL` binding was
+    installed but never fired. Confirmed by double-clicking with mpv's window
+    disabled (no event), then re-enabled (event arrives).
+  - **Fix:** `VideoHost::enable_children()` re-enables mpv's window on every
+    `MPV_EVENT_VIDEO_RECONFIG`. mpv then handles the mouse itself
+    (double-click, cursor auto-hide, and the OSC in the fallback variant).
+    Checked with a real double-click into and out of full screen.
+  - **Consequence for the architecture:** with `wid` on Windows, either the
+    host handles mouse input and forwards it to mpv (the libmpv default; this
+    is what mpv.net does), or the host re-enables mpv's window. The prototype
+    does the latter. Clicking the video then gives mpv's window the keyboard
+    focus, so key bindings must exist both in mpv (`keybind`) and in Qt
+    (`Shortcut`).

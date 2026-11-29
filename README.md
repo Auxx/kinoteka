@@ -63,3 +63,5 @@ Set `KINOTEKA_DEBUG=1` to log every mpv command and event to stderr:
 ```powershell
 $env:KINOTEKA_DEBUG = '1'; ./scripts/run.ps1
 ```
+
+Set `KINOTEKA_MPV_LOG=<file>` to write mpv's own log (verbose, with input tracing).

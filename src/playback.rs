@@ -26,7 +26,7 @@ impl PlaybackState {
                 let paused = self.paused;
                 *self = PlaybackState { paused, ..Default::default() };
             }
-            MpvEvent::ClientMessage(_) | MpvEvent::Shutdown => {}
+            MpvEvent::ClientMessage(_) | MpvEvent::VideoReconfig | MpvEvent::Shutdown => {}
         }
     }
 
@@ -164,6 +164,14 @@ mod tests {
         let mut s = PlaybackState::default();
         s.apply(&MpvEvent::FileLoaded);
         assert!(s.has_file);
+    }
+
+    #[test]
+    fn video_reconfig_keeps_state() {
+        let mut s = playing(10.0, 100.0);
+        let before = s.clone();
+        s.apply(&MpvEvent::VideoReconfig);
+        assert_eq!(s, before);
     }
 
     #[test]

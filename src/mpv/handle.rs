@@ -16,6 +16,8 @@ pub enum MpvEvent {
     FileLoaded,
     EndFile { error: Option<String> },
     ClientMessage(Vec<String>),
+    /// The video output was (re)configured; mpv's window exists now.
+    VideoReconfig,
     Shutdown,
 }
 
@@ -148,6 +150,7 @@ unsafe fn decode(ev: &mpv_event) -> Option<MpvEvent> {
         match ev.event_id {
             MPV_EVENT_SHUTDOWN => Some(MpvEvent::Shutdown),
             MPV_EVENT_FILE_LOADED => Some(MpvEvent::FileLoaded),
+            MPV_EVENT_VIDEO_RECONFIG => Some(MpvEvent::VideoReconfig),
             MPV_EVENT_END_FILE => {
                 let ef = &*(ev.data as *const mpv_event_end_file);
                 let error = (ef.reason == MPV_END_FILE_REASON_ERROR).then(|| err_str(ef.error));
