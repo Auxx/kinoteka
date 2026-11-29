@@ -22,7 +22,9 @@ equal, compared case-insensitively on Windows (Unicode lower case, as
 `c:\films\a.mkv` are one file. Symbolic links and Windows short names
 (`FILMS~1`) are not resolved: the same file reached by two such paths counts
 as two files. _(My call: resolving links would need the file to exist, and a
-missing recent file still has to be matched.)_
+missing recent file still has to be matched.)_ A kept path keeps the
+spelling it was first opened with: opening `c:ilms.mkv` again doesn't
+change a kept `C:\Films\A.mkv`. (Owner decision, 2026-11-29.)
 
 ## REQ-PLAY-001: Folder list
 
@@ -138,7 +140,9 @@ position is also saved every 30 seconds, so a crash or a logout loses at most
 
 A **finished file** is one stopped within the last 5% of its duration, or
 played to the end: its **saved position** is cleared, and it starts from the
-beginning next time. _(My call.)_ A file whose duration is unknown keeps its
+beginning next time. _(My call.)_ A duration mpv reports as 0 or less counts
+as known, so every stop of that file is a finish. (Owner decision,
+2026-11-29.) A file whose duration is unknown keeps its
 position unless it reached its end. A file with no saved position starts at
 the beginning, and every file Kinoteka opens starts playing: `start` and
 `pause` in `mpv.conf` are ignored options (REQ-CONF-004). _(My call.)_

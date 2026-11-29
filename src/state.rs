@@ -409,6 +409,23 @@ mod tests {
     }
 
     #[test]
+    fn zero_duration_is_finished() {
+        let mut state = state_with(&["a.mkv"]);
+        state.stopped(Path::new("a.mkv"), 10.0, Some(100.0), false);
+        state.stopped(Path::new("a.mkv"), 3.0, Some(0.0), false);
+        assert_eq!(state.resume_position(Path::new("a.mkv")), None);
+    }
+
+    #[test]
+    fn first_spelling_is_kept() {
+        let mut state = AppState::default();
+        state.opened(Path::new("A.mkv"));
+        state.opened(Path::new("a.mkv"));
+        let expected = if cfg!(windows) { vec![p("A.mkv")] } else { vec![p("a.mkv"), p("A.mkv")] };
+        assert_eq!(state.recent_paths(), expected);
+    }
+
+    #[test]
     fn positions_are_clamped() {
         let mut state = state_with(&["a.mkv"]);
         state.stopped(Path::new("a.mkv"), -0.2, Some(100.0), false);
