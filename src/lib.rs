@@ -2,7 +2,7 @@
 // `cargo test` binaries that don't use any cxx-qt-lib types directly.
 extern crate cxx_qt_lib;
 
-pub mod bridge;
+pub mod   bridge;
 pub mod cli;
 pub mod color;
 pub mod geometry;
