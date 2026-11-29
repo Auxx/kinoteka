@@ -1,8 +1,50 @@
 # Kinoteka
 
-A libmpv-based desktop video player with correct HDR output. This branch holds
-the **Windows prototype** (see
-`docs/superpowers/specs/2026-11-29-windows-prototype-design.md`).
+A libmpv-based desktop video player with correct HDR output. The code is the
+**Windows prototype** (see
+`docs/superpowers/specs/2026-11-29-windows-prototype-design.md`) and the
+**Linux prototype** (see
+`docs/superpowers/specs/2026-11-29-linux-prototype-design.md`).
+
+## Linux (Fedora, KDE Plasma on Wayland)
+
+### Prerequisites
+
+```sh
+sudo dnf install rustup \
+  qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtdeclarative-devel qt6-qtwayland-devel \
+  mpv-devel wayland-protocols-devel wayland-utils vulkan-headers
+rustup-init -y --default-toolchain none
+```
+
+Then add `~/.cargo/bin` to `PATH` (Fish: `fish_add_path ~/.cargo/bin`). The
+Rust version pinned in `rust-toolchain.toml` is installed on the first build.
+The build uses the system Qt (`qmake6`) and the system libmpv (`pkg-config mpv`).
+
+### Build and run
+
+```sh
+scripts/kwin-rule.sh install      # once, see below
+scripts/run.sh                    # build and run
+scripts/run.sh --release /path/to/video.mkv
+```
+
+Plain `cargo build` / `cargo test` work too.
+
+### KWin rule for development
+
+Wayland apps can't choose their own monitor, so a KWin window rule opens
+Kinoteka on the secondary monitor during development. `scripts/run.sh` refuses
+to start without it. The rule matches only windows whose app ID is exactly
+`kinoteka`, and lives in `~/.config/kwinrulesrc` as the group `[kinoteka-dev]`.
+
+```sh
+scripts/kwin-rule.sh install [SCREEN]   # KWin screen index, default 1 (DP-3 on the owner's machine)
+scripts/kwin-rule.sh remove             # removes it again
+```
+
+It's also visible (and removable) in System Settings → Window Management →
+Window Rules.
 
 ## Prerequisites (Windows)
 

@@ -8,20 +8,41 @@ const MPV_DIR: &str = "third_party/mpv/windows-x86_64";
 const MPV_DLL: &str = "libmpv-2.dll";
 
 fn main() {
-    CxxQtBuilder::new_qml_module(
+    let windows = env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows");
+
+    let mut builder = CxxQtBuilder::new_qml_module(
         QmlModule::new("com.kinoteka.app").qml_files(["qml/Main.qml", "qml/Controls.qml", "qml/FsOverlay.qml"]),
     )
     .qt_module("Quick")
     .qt_module("QuickControls2")
     .files(["src/bridge/player.rs", "src/bridge/app.rs"])
     .include_dir("cpp")
-    .cpp_file("cpp/helpers.cpp")
-    .build();
+    .cpp_file("cpp/helpers.cpp");
+    // SAFETY: only adds a warning flag.
+    builder = unsafe {
+        // GCC 16 warns about Qt 6.11's own headers (QChar); not our code.
+        builder.cc_builder(|cc| {
+            cc.flag_if_supported("-Wno-sfinae-incomplete");
+        })
+    };
+    if !windows {
+        // QApplication: the org.kde.desktop style draws through QStyle.
+        builder = builder
+            .qt_module("Widgets")
+            .file("src/bridge/linux_app.rs")
+            .cpp_file("cpp/app.cpp");
+    }
+    builder.build();
 
-    link_mpv();
+    if windows {
+        link_mpv();
+        println!("cargo::rerun-if-changed={MPV_DIR}");
+    } else {
+        // System libmpv (Fedora's mpv-devel).
+        pkg_config::probe_library("mpv").expect("libmpv not found; install mpv-devel (see README.md)");
+    }
     println!("cargo::rerun-if-changed=qml");
     println!("cargo::rerun-if-changed=cpp");
-    println!("cargo::rerun-if-changed={MPV_DIR}");
 }
 
 /// Links libmpv and copies its DLL next to the binaries (and test binaries).

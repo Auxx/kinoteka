@@ -69,11 +69,15 @@ use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
 
 use crate::cli::options;
+#[cfg(windows)]
 use crate::geometry::physical_rect;
-use crate::mpv::config::{mpv_keybindings, mpv_options};
+use crate::mpv::config::mpv_options;
+#[cfg(windows)]
+use crate::mpv::config::mpv_keybindings;
 use crate::mpv::{Mpv, MpvEvent};
 use crate::paths::url_to_path;
 use crate::playback::{FsRequest, PlaybackState, fs_request, seek_command};
+#[cfg(windows)]
 use crate::video_host::VideoHost;
 
 /// Set `KINOTEKA_DEBUG=1` to log mpv commands and events to stderr.
@@ -94,6 +98,7 @@ pub struct PlayerRust {
     state: PlaybackState,
     // Field order matters: mpv must shut down before its window goes away.
     mpv: Option<Mpv>,
+    #[cfg(windows)]
     host: Option<VideoHost>,
 }
 
@@ -111,6 +116,7 @@ impl Default for PlayerRust {
             fullscreen: false,
             state: PlaybackState::default(),
             mpv: None,
+            #[cfg(windows)]
             host: None,
         }
     }
@@ -121,7 +127,10 @@ impl Drop for PlayerRust {
         if let Some(mpv) = self.mpv.take() {
             mpv.shutdown();
         }
-        self.host = None;
+        #[cfg(windows)]
+        {
+            self.host = None;
+        }
     }
 }
 
@@ -130,20 +139,28 @@ impl qobject::Player {
         if self.mpv.is_some() {
             return;
         }
-        // SAFETY: QML passes a live item.
-        let parent = unsafe { qobject::kinoteka_window_id(item) };
-        if parent == 0 {
-            eprintln!("kinoteka: video item has no window");
-            return;
-        }
-        let host = match VideoHost::new(parent) {
-            Ok(h) => h,
-            Err(e) => return eprintln!("kinoteka: {e}"),
-        };
-
-        let wid = host.hwnd().to_string();
         let mut opts = mpv_options();
+
+        #[cfg(windows)]
+        let host = {
+            // SAFETY: QML passes a live item.
+            let parent = unsafe { qobject::kinoteka_window_id(item) };
+            if parent == 0 {
+                eprintln!("kinoteka: video item has no window");
+                return;
+            }
+            match VideoHost::new(parent) {
+                Ok(h) => h,
+                Err(e) => return eprintln!("kinoteka: {e}"),
+            }
+        };
+        #[cfg(windows)]
+        let wid = host.hwnd().to_string();
+        #[cfg(windows)]
         opts.push(("wid", &wid));
+        #[cfg(not(windows))]
+        let _ = item;
+
         // Diagnostics: KINOTEKA_MPV_LOG=<file> writes mpv's log with input tracing.
         let log_file = std::env::var("KINOTEKA_MPV_LOG").ok();
         if let Some(f) = &log_file {
@@ -154,6 +171,7 @@ impl qobject::Player {
             Ok(m) => m,
             Err(e) => return eprintln!("kinoteka: {e}"),
         };
+        #[cfg(windows)]
         for (key, cmd) in mpv_keybindings() {
             if let Err(e) = mpv.command(&["keybind", key, cmd]) {
                 eprintln!("kinoteka: {e}");
@@ -171,7 +189,10 @@ impl qobject::Player {
         let file = options().file.clone();
         {
             let mut rust = self.as_mut().rust_mut();
-            rust.host = Some(host);
+            #[cfg(windows)]
+            {
+                rust.host = Some(host);
+            }
             rust.mpv = Some(mpv);
         }
         if let Some(f) = file {
@@ -180,9 +201,12 @@ impl qobject::Player {
     }
 
     fn set_video_rect(self: Pin<&mut Self>, x: f64, y: f64, w: f64, h: f64, dpr: f64) {
+        #[cfg(windows)]
         if let Some(host) = &self.host {
             host.set_rect(physical_rect(x, y, w, h, dpr));
         }
+        #[cfg(not(windows))]
+        let _ = (x, y, w, h, dpr);
     }
 
     fn open_url(self: Pin<&mut Self>, url: &QString) {
@@ -218,7 +242,10 @@ impl qobject::Player {
         if let Some(mpv) = rust.mpv.take() {
             mpv.shutdown();
         }
-        rust.host = None;
+        #[cfg(windows)]
+        {
+            rust.host = None;
+        }
     }
 
     fn apply_fullscreen(mut self: Pin<&mut Self>, on: bool) {
@@ -256,6 +283,7 @@ impl qobject::Player {
         if let MpvEvent::EndFile { error: Some(err) } = &e {
             eprintln!("kinoteka: playback failed: {err}");
         }
+        #[cfg(windows)]
         if e == MpvEvent::VideoReconfig {
             // mpv (re)created its window, disabled; give it the mouse back.
             if let Some(host) = &self.host {
