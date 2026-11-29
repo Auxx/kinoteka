@@ -31,14 +31,20 @@ fn link_mpv() {
     let dll = mpv.join("bin").join(MPV_DLL);
     assert!(
         dll.exists(),
-        "{} not found; see README.md for where to get libmpv",
+        "{} not found; run ./scripts/fetch-libmpv.ps1 (see README.md)",
         dll.display()
     );
 
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());
     let lib = out.join("mpv.lib");
-    if !lib.exists() {
+    // Regenerate whenever the DLL changes (upgrade or downgrade), so the import
+    // library always matches its exports. Dates alone aren't enough: unpacked
+    // files keep the archive's timestamps.
+    let stamp = out.join("mpv.lib.stamp");
+    let fingerprint = fingerprint(&dll);
+    if !lib.exists() || fs::read_to_string(&stamp).ok().as_deref() != Some(fingerprint.as_str()) {
         generate_import_lib(&dll, &out);
+        fs::write(&stamp, &fingerprint).unwrap();
     }
     println!("cargo::rustc-link-search=native={}", out.display());
     println!("cargo::rustc-link-lib=dylib=mpv");
@@ -48,12 +54,22 @@ fn link_mpv() {
     for dir in [profile_dir.to_path_buf(), profile_dir.join("deps")] {
         fs::create_dir_all(&dir).unwrap();
         let dest = dir.join(MPV_DLL);
-        // Copy only if missing: `run.ps1` decides which DLL sits next to the
-        // exe (it may swap in another build with -MpvDll).
-        if !dest.exists() {
+        // Copy if missing or different (e.g. after a libmpv upgrade). `run.ps1`
+        // copies the DLL again after building, so `-MpvDll` still wins there.
+        let same = fs::metadata(&dest).is_ok_and(|d| {
+            let s = fs::metadata(&dll).unwrap();
+            d.len() == s.len() && d.modified().ok() == s.modified().ok()
+        });
+        if !same {
             fs::copy(&dll, &dest).unwrap();
         }
     }
+}
+
+/// Size and modification time of a file, as a string.
+fn fingerprint(path: &Path) -> String {
+    let m = fs::metadata(path).unwrap();
+    format!("{} {:?}", m.len(), m.modified().unwrap())
 }
 
 /// Builds an MSVC import library (`mpv.lib`) from the DLL's export table.
