@@ -26,11 +26,21 @@ fn main() {
         })
     };
     if !windows {
+        let gui_private = qt_gui_private_includes();
+        // SAFETY: only adds include directories.
+        builder = unsafe {
+            builder.cc_builder(move |cc| {
+                for dir in &gui_private {
+                    cc.include(dir);
+                }
+            })
+        };
         // QApplication: the org.kde.desktop style draws through QStyle.
         builder = builder
             .qt_module("Widgets")
-            .file("src/bridge/linux_app.rs")
-            .cpp_file("cpp/app.cpp");
+            .files(["src/bridge/linux_app.rs", "src/bridge/video.rs"])
+            .cpp_file("cpp/app.cpp")
+            .cpp_file("cpp/video_surface.cpp");
     }
     builder.build();
 
@@ -40,9 +50,32 @@ fn main() {
     } else {
         // System libmpv (Fedora's mpv-devel).
         pkg_config::probe_library("mpv").expect("libmpv not found; install mpv-devel (see README.md)");
+        // The video surface drives its own EGL on the Wayland surface.
+        for lib in ["egl", "wayland-egl", "wayland-client"] {
+            pkg_config::probe_library(lib).unwrap_or_else(|e| panic!("{lib} not found: {e}"));
+        }
     }
     println!("cargo::rerun-if-changed=qml");
     println!("cargo::rerun-if-changed=cpp");
+}
+
+/// Include directories for QtCore's and QtGui's private headers (`qpa/qplatformwindow_p.h`
+/// for the video window's `wl_surface`), from `qmake6 -query`.
+fn qt_gui_private_includes() -> Vec<PathBuf> {
+    let qmake = env::var("QMAKE").unwrap_or_else(|_| "qmake6".into());
+    let query = |key: &str| {
+        let out = Command::new(&qmake).args(["-query", key]).output().expect("qmake6 not found");
+        String::from_utf8(out.stdout).unwrap().trim().to_string()
+    };
+    let (headers, version) = (PathBuf::from(query("QT_INSTALL_HEADERS")), query("QT_VERSION"));
+    let mut dirs = Vec::new();
+    for module in ["QtCore", "QtGui"] {
+        let base = headers.join(module).join(&version);
+        assert!(base.exists(), "{} not found; install qt6-qtbase-private-devel", base.display());
+        dirs.push(base.join(module));
+        dirs.push(base);
+    }
+    dirs
 }
 
 /// Links libmpv and copies its DLL next to the binaries (and test binaries).

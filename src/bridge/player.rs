@@ -16,6 +16,8 @@ pub mod qobject {
         #[qobject]
         #[qml_element]
         #[qproperty(i32, initial_screen, READ, CONSTANT)]
+        /// Testing aid (`--quit-after`): seconds until the window closes, or 0.
+        #[qproperty(i32, quit_after, READ, CONSTANT)]
         #[qproperty(f64, position)]
         #[qproperty(f64, duration)]
         #[qproperty(bool, paused)]
@@ -79,6 +81,8 @@ use crate::paths::url_to_path;
 use crate::playback::{FsRequest, PlaybackState, fs_request, seek_command};
 #[cfg(windows)]
 use crate::video_host::VideoHost;
+#[cfg(target_os = "linux")]
+use crate::bridge::video::ffi::{KinotekaVideoSurface, kinoteka_video_create, kinoteka_video_set_geometry};
 
 /// Set `KINOTEKA_DEBUG=1` to log mpv commands and events to stderr.
 fn debug() -> bool {
@@ -88,6 +92,7 @@ fn debug() -> bool {
 
 pub struct PlayerRust {
     initial_screen: i32,
+    quit_after: i32,
     position: f64,
     duration: f64,
     paused: bool,
@@ -96,10 +101,14 @@ pub struct PlayerRust {
     time_text: QString,
     fullscreen: bool,
     state: PlaybackState,
-    // Field order matters: mpv must shut down before its window goes away.
+    // Windows: mpv must shut down before its window goes away. Linux: the
+    // video surface (and its render context) must go before mpv, because
+    // mpv_terminate_destroy waits for the render context to be freed.
     mpv: Option<Mpv>,
     #[cfg(windows)]
     host: Option<VideoHost>,
+    #[cfg(target_os = "linux")]
+    video: Option<cxx::UniquePtr<KinotekaVideoSurface>>,
 }
 
 impl Default for PlayerRust {
@@ -107,6 +116,7 @@ impl Default for PlayerRust {
         let o = options();
         Self {
             initial_screen: o.screen.map_or(-1, |s| s as i32),
+            quit_after: o.quit_after.map_or(0, |s| s as i32),
             position: 0.0,
             duration: 0.0,
             paused: false,
@@ -118,12 +128,18 @@ impl Default for PlayerRust {
             mpv: None,
             #[cfg(windows)]
             host: None,
+            #[cfg(target_os = "linux")]
+            video: None,
         }
     }
 }
 
 impl Drop for PlayerRust {
     fn drop(&mut self) {
+        #[cfg(target_os = "linux")]
+        {
+            self.video = None;
+        }
         if let Some(mpv) = self.mpv.take() {
             mpv.shutdown();
         }
@@ -158,8 +174,6 @@ impl qobject::Player {
         let wid = host.hwnd().to_string();
         #[cfg(windows)]
         opts.push(("wid", &wid));
-        #[cfg(not(windows))]
-        let _ = item;
 
         // Diagnostics: KINOTEKA_MPV_LOG=<file> writes mpv's log with input tracing.
         let log_file = std::env::var("KINOTEKA_MPV_LOG").ok();
@@ -170,6 +184,12 @@ impl qobject::Player {
         let mpv = match Mpv::new(&opts) {
             Ok(m) => m,
             Err(e) => return eprintln!("kinoteka: {e}"),
+        };
+        #[cfg(target_os = "linux")]
+        // SAFETY: QML passes a live item; mpv outlives the surface (dropped first).
+        let video = match unsafe { kinoteka_video_create(item.cast(), mpv.raw()) } {
+            v if v.is_null() => return eprintln!("kinoteka: video item has no window"),
+            v => v,
         };
         #[cfg(windows)]
         for (key, cmd) in mpv_keybindings() {
@@ -193,6 +213,10 @@ impl qobject::Player {
             {
                 rust.host = Some(host);
             }
+            #[cfg(target_os = "linux")]
+            {
+                rust.video = Some(video);
+            }
             rust.mpv = Some(mpv);
         }
         if let Some(f) = file {
@@ -200,13 +224,20 @@ impl qobject::Player {
         }
     }
 
-    fn set_video_rect(self: Pin<&mut Self>, x: f64, y: f64, w: f64, h: f64, dpr: f64) {
+    #[allow(unused_mut)]
+    fn set_video_rect(mut self: Pin<&mut Self>, x: f64, y: f64, w: f64, h: f64, dpr: f64) {
         #[cfg(windows)]
         if let Some(host) = &self.host {
             host.set_rect(physical_rect(x, y, w, h, dpr));
         }
-        #[cfg(not(windows))]
-        let _ = (x, y, w, h, dpr);
+        // Qt scales child windows itself (fractional scales included).
+        #[cfg(target_os = "linux")]
+        {
+            let _ = dpr;
+            if let Some(video) = self.as_mut().rust_mut().video.as_mut() {
+                kinoteka_video_set_geometry(video.pin_mut(), x, y, w, h);
+            }
+        }
     }
 
     fn open_url(self: Pin<&mut Self>, url: &QString) {
@@ -239,6 +270,10 @@ impl qobject::Player {
 
     fn shutdown(mut self: Pin<&mut Self>) {
         let mut rust = self.as_mut().rust_mut();
+        #[cfg(target_os = "linux")]
+        {
+            rust.video = None;
+        }
         if let Some(mpv) = rust.mpv.take() {
             mpv.shutdown();
         }
@@ -282,6 +317,11 @@ impl qobject::Player {
         }
         if let MpvEvent::EndFile { error: Some(err) } = &e {
             eprintln!("kinoteka: playback failed: {err}");
+        }
+        if e == MpvEvent::VideoReconfig && debug() {
+            if let Some(mpv) = &self.mpv {
+                eprintln!("kinoteka: hwdec-current = {}", mpv.get_property_string("hwdec-current").unwrap_or_default());
+            }
         }
         #[cfg(windows)]
         if e == MpvEvent::VideoReconfig {

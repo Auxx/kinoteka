@@ -1,0 +1,452 @@
+#include "video_surface.h"
+
+#include "kinoteka/src/bridge/video.cxx.h"
+
+#include <QtCore/QDebug>
+#include <QtGui/QGuiApplication>
+#include <QtGui/qguiapplication_platform.h>
+#include <QtGui/qpa/qplatformwindow_p.h>
+#include <QtQuick/QQuickItem>
+#include <QtQuick/QQuickWindow>
+
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
+#include <mpv/render_gl.h>
+#include <wayland-client.h>
+#include <wayland-egl.h>
+
+#include <ctime>
+#include <future>
+
+#ifndef EGL_COLOR_COMPONENT_TYPE_EXT
+#define EGL_COLOR_COMPONENT_TYPE_EXT 0x3339
+#define EGL_COLOR_COMPONENT_TYPE_FIXED_EXT 0x333A
+#define EGL_COLOR_COMPONENT_TYPE_FLOAT_EXT 0x333B
+#endif
+
+namespace {
+
+constexpr unsigned int GL_BACK_ = 0x0405;
+
+bool debug()
+{
+    static const bool on = qEnvironmentVariableIsSet("KINOTEKA_DEBUG");
+    return on;
+}
+
+void* get_proc_address(void*, const char* name)
+{
+    return reinterpret_cast<void*>(eglGetProcAddress(name));
+}
+
+void on_mpv_update(void* ctx)
+{
+    static_cast<KinotekaVideoSurface*>(ctx)->wake();
+}
+
+void on_frame_done(void* data, wl_callback* cb, uint32_t)
+{
+    wl_callback_destroy(cb);
+    *static_cast<wl_callback**>(data) = nullptr;
+}
+
+const wl_callback_listener frame_listener = {on_frame_done};
+
+// How long to wait for the compositor's frame callback before rendering
+// anyway (e.g. the surface isn't visible yet, or the window is minimised).
+constexpr long FRAME_TIMEOUT_NS = 100'000'000;
+
+} // namespace
+
+// Everything that lives on the render thread: the EGL context and surface,
+// and mpv's render context.
+class VideoRenderer {
+public:
+    explicit VideoRenderer(KinotekaVideoSurface* owner)
+        : m_owner(owner)
+    {
+    }
+
+    bool init()
+    {
+        auto* wl = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>();
+        if (!wl) {
+            qWarning("kinoteka: not running on Wayland");
+            return false;
+        }
+        m_wlDisplay = wl->display();
+        m_queue = wl_display_create_queue(m_wlDisplay);
+        m_display = eglGetPlatformDisplay(EGL_PLATFORM_WAYLAND_KHR, wl->display(), nullptr);
+        if (m_display == EGL_NO_DISPLAY || !eglInitialize(m_display, nullptr, nullptr)) {
+            qWarning("kinoteka: cannot initialise EGL");
+            return false;
+        }
+        eglBindAPI(EGL_OPENGL_API);
+        if (!chooseConfig())
+            return false;
+        m_context = eglCreateContext(m_display, m_config, EGL_NO_CONTEXT, nullptr);
+        if (m_context == EGL_NO_CONTEXT
+            || !eglMakeCurrent(m_display, EGL_NO_SURFACE, EGL_NO_SURFACE, m_context)) {
+            qWarning("kinoteka: cannot create the EGL context (0x%x)", eglGetError());
+            return false;
+        }
+
+        mpv_opengl_init_params gl_init {get_proc_address, nullptr};
+        mpv_render_param params[] = {
+            {MPV_RENDER_PARAM_API_TYPE, const_cast<char*>(MPV_RENDER_API_TYPE_OPENGL)},
+            {MPV_RENDER_PARAM_OPENGL_INIT_PARAMS, &gl_init},
+            {MPV_RENDER_PARAM_WL_DISPLAY, wl->display()},
+            {MPV_RENDER_PARAM_INVALID, nullptr},
+        };
+        int rc = mpv_render_context_create(&m_render, m_owner->m_mpv, params);
+        if (rc < 0) {
+            qWarning("kinoteka: mpv_render_context_create failed: %s", mpv_error_string(rc));
+            m_render = nullptr;
+            return false;
+        }
+        mpv_render_context_set_update_callback(m_render, on_mpv_update, m_owner);
+        return true;
+    }
+
+    // Replaces the EGL window surface (null: none, e.g. the wl_surface is
+    // about to be destroyed).
+    void setSurface(wl_surface* s, int w, int h)
+    {
+        dropSurface();
+        if (!s)
+            return;
+        // Frame callbacks are requested through a wrapper on our own queue.
+        m_frameSurface = static_cast<wl_surface*>(wl_proxy_create_wrapper(s));
+        wl_proxy_set_queue(reinterpret_cast<wl_proxy*>(m_frameSurface), m_queue);
+        m_window = wl_egl_window_create(s, w, h);
+        m_surface = eglCreatePlatformWindowSurface(m_display, m_config, m_window, nullptr);
+        if (m_surface == EGL_NO_SURFACE || !eglMakeCurrent(m_display, m_surface, m_surface, m_context)) {
+            qWarning("kinoteka: cannot create the EGL window surface (0x%x)", eglGetError());
+            dropSurface();
+            return;
+        }
+        // The context was first made current without a surface, which leaves
+        // the default framebuffer's draw/read buffers at GL_NONE.
+        using SetBuffer = void (*)(unsigned int);
+        if (auto f = reinterpret_cast<SetBuffer>(eglGetProcAddress("glDrawBuffer")))
+            f(GL_BACK_);
+        if (auto f = reinterpret_cast<SetBuffer>(eglGetProcAddress("glReadBuffer")))
+            f(GL_BACK_);
+        // Non-blocking swaps: with interval 1, NVIDIA's EGL waits for the
+        // frame callback while holding a global lock, which deadlocks against
+        // Qt's own EGL use on the GUI thread. Pacing comes from our own frame
+        // callbacks instead (waitForFrame).
+        eglSwapInterval(m_display, 0);
+    }
+
+    void resize(int w, int h)
+    {
+        if (m_window)
+            wl_egl_window_resize(m_window, w, h, 0, 0);
+    }
+
+    void render(int w, int h, bool force)
+    {
+        if (!m_render)
+            return;
+        const uint64_t flags = mpv_render_context_update(m_render);
+        if (m_surface == EGL_NO_SURFACE || (!(flags & MPV_RENDER_UPDATE_FRAME) && !force))
+            return;
+        mpv_opengl_fbo fbo {0, w, h, 0};
+        int flip_y = 1;
+        mpv_render_param params[] = {
+            {MPV_RENDER_PARAM_OPENGL_FBO, &fbo},
+            {MPV_RENDER_PARAM_FLIP_Y, &flip_y},
+            {MPV_RENDER_PARAM_INVALID, nullptr},
+        };
+        waitForFrame();
+        mpv_render_context_render(m_render, params);
+        // Ask for a frame callback; the swap's commit carries the request.
+        m_frame = wl_surface_frame(m_frameSurface);
+        wl_callback_add_listener(m_frame, &frame_listener, &m_frame);
+        eglSwapBuffers(m_display, m_surface);
+        mpv_render_context_report_swap(m_render);
+    }
+
+    // Waits (up to FRAME_TIMEOUT_NS) until the compositor is ready for the
+    // next frame, i.e. the previous frame's callback fired: vsync pacing.
+    void waitForFrame()
+    {
+        timespec deadline;
+        clock_gettime(CLOCK_MONOTONIC, &deadline);
+        deadline.tv_nsec += FRAME_TIMEOUT_NS;
+        deadline.tv_sec += deadline.tv_nsec / 1'000'000'000;
+        deadline.tv_nsec %= 1'000'000'000;
+        while (m_frame) {
+            timespec now;
+            clock_gettime(CLOCK_MONOTONIC, &now);
+            long left = (deadline.tv_sec - now.tv_sec) * 1'000'000'000L + (deadline.tv_nsec - now.tv_nsec);
+            if (left <= 0)
+                break;
+            timespec timeout {left / 1'000'000'000L, left % 1'000'000'000L};
+            if (wl_display_dispatch_queue_timeout(m_wlDisplay, m_queue, &timeout) <= 0)
+                break;
+        }
+        if (m_frame) { // timed out: stop waiting for that one
+            wl_callback_destroy(m_frame);
+            m_frame = nullptr;
+        }
+    }
+
+    void shutdown()
+    {
+        if (m_render) {
+            eglMakeCurrent(m_display, m_surface, m_surface, m_context);
+            mpv_render_context_set_update_callback(m_render, nullptr, nullptr);
+            mpv_render_context_free(m_render);
+            m_render = nullptr;
+        }
+        dropSurface();
+        if (m_context != EGL_NO_CONTEXT) {
+            eglMakeCurrent(m_display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+            eglDestroyContext(m_display, m_context);
+            m_context = EGL_NO_CONTEXT;
+        }
+        // No eglTerminate: the EGLDisplay is shared with Qt.
+        if (m_queue) {
+            wl_event_queue_destroy(m_queue);
+            m_queue = nullptr;
+        }
+    }
+
+private:
+    bool chooseConfig()
+    {
+        // FP16 first: PQ needs more than 8 bits, and NVIDIA's Wayland EGL has
+        // no RGB10_A2 window configs. KINOTEKA_VIDEO_BITS=8|10|16 forces one.
+        const int forced = qEnvironmentVariableIntValue("KINOTEKA_VIDEO_BITS");
+        for (int bits : {16, 10, 8}) {
+            if (forced && bits != forced)
+                continue;
+            const EGLint attrs[] = {
+                EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
+                EGL_RENDERABLE_TYPE, EGL_OPENGL_BIT,
+                EGL_RED_SIZE, bits,
+                EGL_GREEN_SIZE, bits,
+                EGL_BLUE_SIZE, bits,
+                EGL_COLOR_COMPONENT_TYPE_EXT,
+                bits == 16 ? EGL_COLOR_COMPONENT_TYPE_FLOAT_EXT : EGL_COLOR_COMPONENT_TYPE_FIXED_EXT,
+                EGL_NONE,
+            };
+            EGLint n = 0;
+            EGLConfig configs[64];
+            if (!eglChooseConfig(m_display, attrs, configs, 64, &n))
+                continue;
+            // eglChooseConfig sorts deeper configs first; take an exact match.
+            for (EGLint i = 0; i < n; ++i) {
+                EGLint r = 0, a = 0;
+                eglGetConfigAttrib(m_display, configs[i], EGL_RED_SIZE, &r);
+                eglGetConfigAttrib(m_display, configs[i], EGL_ALPHA_SIZE, &a);
+                if (r == bits) {
+                    m_config = configs[i];
+                    qInfo("kinoteka: video surface EGL config: %d bits per channel%s, alpha %d", bits,
+                          bits == 16 ? " (float)" : "", a);
+                    return true;
+                }
+            }
+        }
+        qWarning("kinoteka: no suitable EGL config for the video surface");
+        return false;
+    }
+
+    void dropSurface()
+    {
+        if (m_surface != EGL_NO_SURFACE) {
+            eglMakeCurrent(m_display, EGL_NO_SURFACE, EGL_NO_SURFACE, m_context);
+            eglDestroySurface(m_display, m_surface);
+            m_surface = EGL_NO_SURFACE;
+        }
+        if (m_window) {
+            wl_egl_window_destroy(m_window);
+            m_window = nullptr;
+        }
+        if (m_frame) {
+            wl_callback_destroy(m_frame);
+            m_frame = nullptr;
+        }
+        if (m_frameSurface) {
+            wl_proxy_wrapper_destroy(m_frameSurface);
+            m_frameSurface = nullptr;
+        }
+    }
+
+    KinotekaVideoSurface* m_owner;
+    EGLDisplay m_display = EGL_NO_DISPLAY;
+    EGLConfig m_config = nullptr;
+    EGLContext m_context = EGL_NO_CONTEXT;
+    EGLSurface m_surface = EGL_NO_SURFACE;
+    wl_egl_window* m_window = nullptr;
+    mpv_render_context* m_render = nullptr;
+    wl_display* m_wlDisplay = nullptr;
+    wl_event_queue* m_queue = nullptr;
+    wl_surface* m_frameSurface = nullptr; // wrapper on m_queue
+    wl_callback* m_frame = nullptr;        // pending frame callback
+};
+
+KinotekaVideoSurface::KinotekaVideoSurface(QWindow* parent, mpv_handle* mpv)
+    : QWindow(parent)
+    , m_mpv(mpv)
+{
+    // Qt never draws into this window; Kinoteka's own EGL does.
+    setSurfaceType(QSurface::RasterSurface);
+    // Input goes to the Qt Quick window underneath (host-owned input).
+    setFlag(Qt::WindowTransparentForInput);
+}
+
+KinotekaVideoSurface::~KinotekaVideoSurface()
+{
+    // Runs before QWindow destroys the wl_surface, and before
+    // mpv_terminate_destroy (which waits for the render context to be freed).
+    if (m_thread.joinable()) {
+        {
+            std::lock_guard lock(m_mutex);
+            m_quit = true;
+        }
+        m_cv.notify_all();
+        m_thread.join();
+    }
+}
+
+bool KinotekaVideoSurface::start()
+{
+    std::promise<bool> ready;
+    auto started = ready.get_future();
+    m_thread = std::thread([this, &ready] {
+        VideoRenderer r(this);
+        const bool ok = r.init();
+        ready.set_value(ok);
+        if (ok)
+            renderLoop(r);
+        r.shutdown();
+    });
+    if (!started.get()) {
+        m_thread.join();
+        return false;
+    }
+    watchSurface();
+    updateSize();
+    return true;
+}
+
+void KinotekaVideoSurface::renderLoop(VideoRenderer& r)
+{
+    std::unique_lock lock(m_mutex);
+    for (;;) {
+        m_cv.wait(lock, [this] { return m_quit || m_dirty || m_resized || m_surfaceChanged; });
+        if (m_quit)
+            return;
+        const int w = m_width, h = m_height;
+        const bool surfaceChanged = m_surfaceChanged;
+        const bool resized = m_resized;
+        if (surfaceChanged) {
+            // Done under the lock: setSurface(nullptr) on the GUI thread
+            // waits for it before Qt destroys the wl_surface.
+            r.setSurface(m_surface, w, h);
+            m_surfaceChanged = false;
+            m_cv.notify_all();
+        }
+        m_dirty = m_resized = false;
+        lock.unlock();
+        if (resized && !surfaceChanged)
+            r.resize(w, h);
+        r.render(w, h, resized || surfaceChanged);
+        lock.lock();
+    }
+}
+
+void KinotekaVideoSurface::wake()
+{
+    {
+        std::lock_guard lock(m_mutex);
+        m_dirty = true;
+    }
+    m_cv.notify_all();
+}
+
+void KinotekaVideoSurface::watchSurface()
+{
+    auto* wl = nativeInterface<QNativeInterface::Private::QWaylandWindow>();
+    if (!wl) {
+        qWarning("kinoteka: the video window has no Wayland surface");
+        return;
+    }
+    QObject::connect(wl, &QNativeInterface::Private::QWaylandWindow::surfaceCreated, this,
+                     [this, wl] { setSurface(wl->surface()); }, Qt::DirectConnection);
+    QObject::connect(wl, &QNativeInterface::Private::QWaylandWindow::surfaceDestroyed, this,
+                     [this] { setSurface(nullptr); }, Qt::DirectConnection);
+    if (wl->surface())
+        setSurface(wl->surface());
+}
+
+void KinotekaVideoSurface::setSurface(wl_surface* s)
+{
+    if (debug())
+        qInfo() << "kinoteka: video wl_surface" << static_cast<void*>(s);
+    std::unique_lock lock(m_mutex);
+    m_surface = s;
+    m_surfaceChanged = true;
+    m_cv.notify_all();
+    if (!s) {
+        // Don't let Qt destroy the wl_surface while EGL still uses it.
+        m_cv.wait(lock, [this] { return !m_surfaceChanged || m_quit; });
+    }
+}
+
+void KinotekaVideoSurface::updateSize()
+{
+    const BufferSize size = kinoteka_buffer_size(width(), height(), devicePixelRatio());
+    {
+        std::lock_guard lock(m_mutex);
+        if (size.w == m_width && size.h == m_height)
+            return;
+        m_width = size.w;
+        m_height = size.h;
+        m_resized = true;
+    }
+    if (debug())
+        qInfo("kinoteka: video buffer %dx%d (dpr %g)", size.w, size.h, devicePixelRatio());
+    m_cv.notify_all();
+}
+
+bool KinotekaVideoSurface::event(QEvent* e)
+{
+    if (e->type() == QEvent::DevicePixelRatioChange)
+        updateSize();
+    return QWindow::event(e);
+}
+
+void KinotekaVideoSurface::resizeEvent(QResizeEvent*)
+{
+    updateSize();
+}
+
+bool KinotekaVideoSurface::setColor(const VideoColorSpec&)
+{
+    return false; // Task 4
+}
+
+std::unique_ptr<KinotekaVideoSurface> kinoteka_video_create(QQuickItem* item, std::size_t mpv_handle)
+{
+    if (!item || !item->window())
+        return nullptr;
+    auto surface = std::make_unique<KinotekaVideoSurface>(item->window(), reinterpret_cast<::mpv_handle*>(mpv_handle));
+    surface->setVisible(true);
+    if (!surface->start())
+        return nullptr;
+    return surface;
+}
+
+void kinoteka_video_set_geometry(KinotekaVideoSurface& s, double x, double y, double w, double h)
+{
+    s.setGeometry(qRound(x), qRound(y), qMax(1, qRound(w)), qMax(1, qRound(h)));
+}
+
+bool kinoteka_video_set_color(KinotekaVideoSurface& s, const VideoColorSpec& c)
+{
+    return s.setColor(c);
+}

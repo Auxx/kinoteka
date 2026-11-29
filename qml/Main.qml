@@ -116,6 +116,13 @@ ApplicationWindow {
         videoArea.syncVideoRect()
     }
 
+    // Testing aid: --quit-after=SECONDS closes the window like its X button.
+    Timer {
+        interval: mpvPlayer.quitAfter * 1000
+        running: mpvPlayer.quitAfter > 0
+        onTriggered: mainWindow.close()
+    }
+
     // Stop mpv before Qt destroys the native window (and mpv's child window
     // with it).
     onClosing: mpvPlayer.shutdown()
