@@ -23,6 +23,7 @@ pub mod qobject {
         #[qproperty(bool, has_file)]
         #[qproperty(bool, seekable)]
         #[qproperty(QString, time_text)]
+        #[qproperty(bool, fullscreen, READ, NOTIFY)]
         type Player = super::PlayerRust;
 
         /// Creates the video child window inside `item`'s window and starts mpv.
@@ -44,6 +45,14 @@ pub mod qobject {
         /// Seeks to `seconds`; `exact` on release, keyframe seeks while dragging.
         #[qinvokable]
         fn seek(self: Pin<&mut Player>, seconds: f64, exact: bool);
+
+        /// Double-click on the video, F11.
+        #[qinvokable]
+        fn toggle_fullscreen(self: Pin<&mut Player>);
+
+        /// Esc.
+        #[qinvokable]
+        fn exit_fullscreen(self: Pin<&mut Player>);
     }
 
     impl cxx_qt::Threading for Player {}
@@ -59,7 +68,7 @@ use crate::geometry::physical_rect;
 use crate::mpv::config::{mpv_keybindings, mpv_options};
 use crate::mpv::{Mpv, MpvEvent};
 use crate::paths::url_to_path;
-use crate::playback::{PlaybackState, seek_command};
+use crate::playback::{FsRequest, PlaybackState, fs_request, seek_command};
 use crate::video_host::VideoHost;
 
 /// Set `KINOTEKA_DEBUG=1` to log mpv commands and events to stderr.
@@ -77,6 +86,7 @@ pub struct PlayerRust {
     has_file: bool,
     seekable: bool,
     time_text: QString,
+    fullscreen: bool,
     state: PlaybackState,
     // Field order matters: mpv must shut down before its window goes away.
     mpv: Option<Mpv>,
@@ -95,6 +105,7 @@ impl Default for PlayerRust {
             has_file: false,
             seekable: false,
             time_text: QString::from(&PlaybackState::default().time_text()),
+            fullscreen: false,
             state: PlaybackState::default(),
             mpv: None,
             host: None,
@@ -184,6 +195,27 @@ impl qobject::Player {
         }
     }
 
+    fn toggle_fullscreen(self: Pin<&mut Self>) {
+        let on = !self.fullscreen;
+        self.apply_fullscreen(on);
+    }
+
+    fn exit_fullscreen(self: Pin<&mut Self>) {
+        self.apply_fullscreen(false);
+    }
+
+    fn apply_fullscreen(mut self: Pin<&mut Self>, on: bool) {
+        if self.fullscreen == on {
+            return;
+        }
+        self.as_mut().rust_mut().fullscreen = on;
+        if let Some(mpv) = &self.mpv {
+            // Hide the cursor over the video after 2 s, in full screen only.
+            let _ = mpv.set_property_string("cursor-autohide", if on { "2000" } else { "no" });
+        }
+        self.fullscreen_changed();
+    }
+
     fn load(&self, path: &str) {
         self.run(&["loadfile".to_string(), path.to_string(), "replace".to_string()]);
     }
@@ -206,6 +238,14 @@ impl qobject::Player {
         }
         if let MpvEvent::EndFile { error: Some(err) } = &e {
             eprintln!("kinoteka: playback failed: {err}");
+        }
+        if let MpvEvent::ClientMessage(args) = &e {
+            match fs_request(args) {
+                Some(FsRequest::Toggle) => self.as_mut().toggle_fullscreen(),
+                Some(FsRequest::Exit) => self.as_mut().exit_fullscreen(),
+                None => {}
+            }
+            return;
         }
         self.as_mut().rust_mut().state.apply(&e);
         let s = self.state.clone();

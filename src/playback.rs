@@ -1,6 +1,7 @@
 //! Playback state mirrored from mpv, and the commands the controls send.
 
 use crate::mpv::MpvEvent;
+use crate::mpv::config::{MSG_EXIT_FS, MSG_TOGGLE_FS};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PlaybackState {
@@ -67,6 +68,22 @@ fn fmt_time(seconds: f64, long: bool) -> String {
     let t = seconds.floor() as u64;
     let (h, m, s) = (t / 3600, t / 60 % 60, t % 60);
     if long { format!("{h}:{m:02}:{s:02}") } else { format!("{}:{s:02}", t / 60) }
+}
+
+/// What a client message from mpv's key bindings asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FsRequest {
+    Toggle,
+    Exit,
+}
+
+/// Maps a `script-message` sent by our mpv key bindings to a request.
+pub fn fs_request(args: &[String]) -> Option<FsRequest> {
+    match args.first().map(String::as_str) {
+        Some(MSG_TOGGLE_FS) => Some(FsRequest::Toggle),
+        Some(MSG_EXIT_FS) => Some(FsRequest::Exit),
+        _ => None,
+    }
 }
 
 /// Absolute seek; keyframe seeks while dragging, exact on release.
@@ -147,6 +164,15 @@ mod tests {
         let mut s = PlaybackState::default();
         s.apply(&MpvEvent::FileLoaded);
         assert!(s.has_file);
+    }
+
+    #[test]
+    fn fullscreen_message_mapping() {
+        let args = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(fs_request(&args(&["kinoteka-toggle-fullscreen"])), Some(FsRequest::Toggle));
+        assert_eq!(fs_request(&args(&["kinoteka-exit-fullscreen"])), Some(FsRequest::Exit));
+        assert_eq!(fs_request(&args(&["osc-visibility", "auto"])), None);
+        assert_eq!(fs_request(&[]), None);
     }
 
     #[test]

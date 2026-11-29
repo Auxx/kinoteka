@@ -18,6 +18,7 @@ ApplicationWindow {
     }
 
     menuBar: MenuBar {
+        visible: !mpvPlayer.fullscreen
         Menu {
             title: qsTr("&File")
             // A separate native window: popups drawn inside the main window's
@@ -71,8 +72,43 @@ ApplicationWindow {
         Controls {
             id: controls
             Layout.fillWidth: true
+            visible: !mpvPlayer.fullscreen
             player: mpvPlayer
         }
+    }
+
+    // Full screen follows the Player. Remember the windowed state (normal or
+    // maximised) so leaving full screen restores it.
+    property int windowedVisibility: Window.Windowed
+    Connections {
+        target: mpvPlayer
+        function onFullscreenChanged() {
+            if (mpvPlayer.fullscreen) {
+                mainWindow.windowedVisibility = mainWindow.visibility
+                mainWindow.showFullScreen()
+            } else if (mainWindow.windowedVisibility === Window.Maximized) {
+                mainWindow.showMaximized()
+            } else {
+                mainWindow.showNormal()
+            }
+        }
+    }
+
+    // Keys when a Qt window has the focus; mpv's own key bindings cover the
+    // case where its video window has it.
+    Shortcut {
+        sequence: "F11"
+        onActivated: mpvPlayer.toggleFullscreen()
+    }
+    Shortcut {
+        sequence: "Esc"
+        enabled: mpvPlayer.fullscreen
+        onActivated: mpvPlayer.exitFullscreen()
+    }
+
+    FsOverlay {
+        player: mpvPlayer
+        mainWindow: mainWindow
     }
 
     onScreenChanged: videoArea.syncVideoRect()

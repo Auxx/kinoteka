@@ -9,7 +9,7 @@ const MPV_DLL: &str = "libmpv-2.dll";
 
 fn main() {
     CxxQtBuilder::new_qml_module(
-        QmlModule::new("com.kinoteka.app").qml_files(["qml/Main.qml", "qml/Controls.qml"]),
+        QmlModule::new("com.kinoteka.app").qml_files(["qml/Main.qml", "qml/Controls.qml", "qml/FsOverlay.qml"]),
     )
     .qt_module("Quick")
     .qt_module("QuickControls2")
