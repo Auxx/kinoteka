@@ -73,7 +73,7 @@ pub const IGNORED: &[IgnoredOption] = &[
 pub struct Ignored {
     /// The line number in `mpv.conf`, from 1.
     pub line: usize,
-    /// The option's name as written, e.g. `no-osc`.
+    /// The option's name as written, e.g. `no-osc` or `--vo`.
     pub option: String,
 }
 
@@ -86,16 +86,22 @@ const IGNORED_MARK: &str = "# ignored by Kinoteka: ";
 pub fn filter_conf(text: &str) -> (String, Vec<Ignored>) {
     let mut out = String::with_capacity(text.len());
     let mut ignored = Vec::new();
+    // mpv skips a byte order mark at the start of the file; it stays first.
+    let (bom, text) = match text.strip_prefix(BOM) {
+        Some(rest) => (BOM, rest),
+        None => ("", text),
+    };
+    out.push_str(bom);
     for (i, raw) in text.split_inclusive('\n').enumerate() {
         let body = raw.strip_suffix('\n').unwrap_or(raw);
         let body = body.strip_suffix('\r').unwrap_or(body);
         let ending = &raw[body.len()..];
         match option_name(body) {
-            Some(name) if is_ignored(name) => {
+            Some((written, name)) if is_ignored(name) => {
                 out.push_str(IGNORED_MARK);
                 out.push_str(body);
                 out.push_str(ending);
-                ignored.push(Ignored { line: i + 1, option: name.to_owned() });
+                ignored.push(Ignored { line: i + 1, option: written.to_owned() });
             }
             _ => out.push_str(raw),
         }
@@ -103,15 +109,21 @@ pub fn filter_conf(text: &str) -> (String, Vec<Ignored>) {
     (out, ignored)
 }
 
-/// The name of the option on `line`, with one leading `--` removed, or `None`
-/// when the line is blank, a comment or a `[section]` header.
-fn option_name(line: &str) -> Option<&str> {
-    let line = line.trim();
-    if line.is_empty() || line.starts_with('#') || line.starts_with('[') {
+const BOM: &str = "\u{feff}";
+
+/// The option on `line`: its name as written (`--vo`) and without one leading
+/// `--` (`vo`). `None` when the line is blank, a comment or a `[section]`
+/// header. Like mpv, the name ends at the first character that can't be part
+/// of one, so `fs # comment` is `fs`.
+fn option_name(line: &str) -> Option<(&str, &str)> {
+    let line = line.trim_start();
+    let bare = line.strip_prefix("--").unwrap_or(line);
+    let len = bare.find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_')).unwrap_or(bare.len());
+    if len == 0 {
         return None;
     }
-    let name = line.split_once('=').map_or(line, |(name, _)| name).trim();
-    Some(name.strip_prefix("--").unwrap_or(name))
+    let dashes = line.len() - bare.len();
+    Some((&line[..dashes + len], &bare[..len]))
 }
 
 fn is_ignored(name: &str) -> bool {
@@ -154,7 +166,23 @@ mod tests {
 
     #[test]
     fn ac_conf_004_2_dash_prefix() {
-        assert_one_ignored("--keep-open=no\n", "keep-open");
+        assert_one_ignored("--keep-open=no\n", "--keep-open");
+    }
+
+    #[test]
+    fn inline_comments() {
+        assert_one_ignored("fs  # always full screen\n", "fs");
+        assert_one_ignored("no-osc# hide it\n", "no-osc");
+        assert_one_ignored("vo=gpu # the old one\n", "vo");
+    }
+
+    #[test]
+    fn byte_order_mark() {
+        let (out, found) = filter_conf("\u{feff}vo=gpu\nosc=no\n");
+        assert_eq!(out, "\u{feff}# ignored by Kinoteka: vo=gpu\n# ignored by Kinoteka: osc=no\n");
+        assert_eq!(found, vec![ignored(1, "vo"), ignored(2, "osc")]);
+        let text = "\u{feff}hwdec=nvdec\n";
+        assert_eq!(filter_conf(text), (text.to_owned(), vec![]));
     }
 
     #[test]
@@ -208,11 +236,13 @@ mod tests {
         let readme = include_str!("../../README.md");
         let mut lines = readme.lines().skip_while(|line| line.trim_end() != "## mpv.conf");
         assert!(lines.next().is_some(), "README has a `## mpv.conf` section");
-        let section: Vec<&str> = lines.take_while(|line| !line.starts_with("## ")).collect();
-        let section = section.join("\n");
+        let rows: Vec<&str> =
+            lines.take_while(|line| !line.starts_with("## ")).filter(|line| line.starts_with('|')).collect();
         for option in IGNORED {
             let listed = format!("`{}{}`", option.name, if option.prefix { "*" } else { "" });
-            assert!(section.contains(&listed), "README's mpv.conf section misses {listed}");
+            let row = rows.iter().find(|row| row.split(['|', ',']).any(|cell| cell.trim() == listed));
+            let row = row.unwrap_or_else(|| panic!("README's mpv.conf table misses {listed}"));
+            assert!(row.contains(option.reason), "README gives {listed} another reason than {:?}", option.reason);
         }
     }
 
