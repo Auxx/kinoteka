@@ -59,6 +59,35 @@ forbidden option, overridden option.
 comment, written to `mpv/mpv.conf` in the data folder at each start; it is
 the file libmpv actually loads. _Avoid_ sanitised config, generated config.
 
+## Playback
+
+**Folder list**
+: The video files directly in the folder of the file being played, in
+natural order; Previous, Next and auto-advance move through it
+(REQ-PLAY-001). _Avoid_ playlist, queue.
+
+**Natural order**
+: File names compared with numbers by value, so `9` comes before `10`, and
+text case-insensitively (REQ-PLAY-001). _Avoid_ alphabetical order, sort
+order (for this order).
+
+**Saved position**
+: Where Kinoteka stopped playing a file, kept in `state.json`; the file
+starts there when it is next opened (REQ-PLAY-004). _Avoid_ bookmark, watch
+later, resume point.
+
+**Finished file**
+: A file stopped within the last 5% of its duration or played to the end;
+it has no saved position (REQ-PLAY-004). _Avoid_ watched, completed.
+
+**Recent files**
+: The 20 files opened most recently, newest first, shown under **File →
+Recent files** (REQ-PLAY-005). _Avoid_ history, recently played.
+
+**Track**
+: One audio or subtitle stream of the current file, as mpv lists it in
+`track-list` (REQ-PLAY-006). _Avoid_ stream (in the UI), channel.
+
 ## Open questions
 
 None at the moment.

@@ -167,7 +167,7 @@ MVP in full unless marked _limited_.
   Notepad on Windows as the last fallback). _(My call.)_
 - Changes take effect the next time Kinoteka starts. _(My call.)_
 
-### 2. Playback (REQ-PLAY, to be written)
+### 2. Playback ([REQ-PLAY](../requirements/playback.md))
 
 **Folder list.**
 
@@ -432,7 +432,7 @@ packages), so packaging problems surface before the final check. _(My call.)_
 | Area                 | Status      | Notes |
 | -------------------- | ----------- | ----- |
 | 1. Configuration     | In progress | Built except REQ-CONF-005 (Edit mpv.conf, plan 17) |
-| 2. Playback          | Not started |       |
+| 2. Playback          | In progress | Requirements written |
 | 3. Main window       | Not started |       |
 | 4. Packages          | Not started |       |
 | 5. CI and releases   | In progress | Requirements written; PR checks built |

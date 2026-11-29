@@ -1,0 +1,247 @@
+# Playback
+
+> Status: **Draft**
+
+This file covers what Kinoteka does around playing a file: the folder list,
+Previous and Next, carrying on to the next file, resuming where a file was
+stopped, recent files, audio and subtitle tracks, volume and mute, and what
+happens when a file can't be played. It is MVP area 2,
+[Playback](../product/mvp.md#2-playback-req-play). The menus and buttons that
+reach these features are area 3 (main window); this file says what they do,
+not how they look. Kinoteka's state is stored in `state.json` in the data
+folder (REQ-CONF-001). Points marked _(My call.)_ come from the MVP with that
+mark, or were decided while writing this file.
+
+Throughout, a file is **opened** by any of these routes: **File → Open…**, an
+entry in **Recent files**, Previous, Next, auto-advance, or the command line.
+Two paths name the same file when they are equal after
+`std::path::absolute`, compared case-insensitively on Windows and exactly on
+Linux, so `C:\Films\A.mkv` and `c:\films\a.mkv` are one file. _(My call.)_
+
+## REQ-PLAY-001: Folder list
+
+The **folder list** is the video files directly in the folder of the file
+being played (no subfolders), in natural order by name. A **video file** is a
+regular file, or a symbolic link to one, whose extension is one of `mkv`,
+`mp4`, `m4v`, `webm`, `avi`, `mov`, `wmv`, `ts`, `m2ts`, `mts`, `mpg`,
+`mpeg`, `ogv`, `flv`, compared case-insensitively. _(My call.)_
+
+**Natural order** compares file names without their extension, as runs of
+digits and runs of other characters: text runs case-insensitively, digit runs
+by their numeric value whatever their length, so `08`, `09`, `10`, `11` and
+`Ep 2` before `Ep 10`. When two names are still equal, the shorter one comes
+first (`Ep` before `Ep 1`), then the one with fewer leading zeros (`1` before
+`01`), then they are ordered by extension, case-insensitively, and finally by
+their exact bytes, so no two files ever tie. _(My call.)_
+
+The folder is read again each time Previous, Next or auto-advance needs it,
+so files added or removed while watching are noticed. _(My call.)_ A file
+whose extension isn't on the list still plays when opened; it is not in the
+folder list, but its neighbours are the video files that sort just before and
+after its name. _(My call.)_
+
+**Acceptance criteria**
+
+- **AC-PLAY-001.1** The folder list is in natural order: numbers compare by
+  value (`9.mkv` before `10.mkv`, `Ep 2` before `Ep 10`), and the same number
+  written with more leading zeros comes after (`1` before `01`). _(My call.)_
+- **AC-PLAY-001.2** Text compares case-insensitively (`a 2` before `B 1`);
+  names that differ only by case or by extension are ordered by extension,
+  case-insensitively, then by their exact bytes (`Ep 1.mkv` before
+  `ep 1.mp4`). _(My call.)_
+- **AC-PLAY-001.3** Only video files directly in the folder are in the list:
+  subfolders and their contents, other files (`cover.jpg`, `ep1.srt`,
+  `.DS_Store`) and files with no extension are left out; `A.MKV` is in.
+- **AC-PLAY-001.4** A file added to or removed from the folder after the
+  current file was opened is taken into account by the next Previous, Next or
+  auto-advance.
+- **AC-PLAY-001.5** A file opened with an extension not on the list, or
+  deleted while it plays, still has neighbours: the video files whose names
+  sort just before and after its own.
+- **AC-PLAY-001.6** A folder that can't be read (a removed drive, no
+  permission) gives no neighbours; it never stops playback of the current
+  file.
+
+## REQ-PLAY-002: Previous and Next
+
+Previous plays the file before the current one in the folder list, Next the
+one after. Each is disabled when there is no such file or no file is loaded.
+A file opened by Previous or Next starts playing even if the one before was
+paused. _(My call.)_
+
+**Acceptance criteria**
+
+- **AC-PLAY-002.1** Previous opens the neighbour before the current file,
+  Next the neighbour after it (REQ-PLAY-001), and each starts it playing.
+- **AC-PLAY-002.2** Previous is disabled on the first file of the folder
+  list, Next on the last; both are disabled when no file is loaded, and when
+  the current file is the only video file in its folder.
+- **AC-PLAY-002.3** Whether Previous and Next are enabled is worked out when
+  a file loads and again when either is used; if the folder changed, the
+  action uses the folder as it is now.
+
+## REQ-PLAY-003: Auto-advance
+
+When a file plays to its end, Kinoteka opens the next file in the folder list
+and plays it. After the last file it stops at the end of that file, showing
+its last frame, as the prototypes do now; Play then plays it again from the
+start. A seek to the very end counts as reaching the end. If the next file
+can't be played, Kinoteka shows the error (REQ-PLAY-008) and goes no further.
+_(My call.)_
+
+**Acceptance criteria**
+
+- **AC-PLAY-003.1** When the current file reaches its end, by playing or by a
+  seek to the end, Kinoteka opens the next file in the folder list and plays
+  it, once per end: it never skips two files.
+- **AC-PLAY-003.2** At the end of the last file in the folder list, Kinoteka
+  stops on that file's last frame and opens nothing; Play restarts the file.
+- **AC-PLAY-003.3** If the file auto-advance opens can't be played, Kinoteka
+  shows the error (REQ-PLAY-008), stays on that file with nothing playing,
+  and doesn't try the file after it. Previous stays usable. _(My call.)_
+
+## REQ-PLAY-004: Resume
+
+Kinoteka remembers where each file was stopped and starts it there the next
+time it is opened, by any route, without asking. A file's position is saved
+when playback of it stops: another file is opened (including the same file
+again), auto-advance moves on, or Kinoteka exits. While a file plays, its
+position is also saved every 30 seconds, so a crash or a logout loses at most
+30 seconds. _(My call.)_
+
+A **finished file** is one stopped within the last 5% of its duration, or
+played to the end: its **saved position** is cleared, and it starts from the
+beginning next time. _(My call.)_ A file whose duration is unknown keeps its
+position. Positions are kept only for the files in Recent files
+(REQ-PLAY-005) and dropped when a file falls off that list. _(My call.)_
+
+**Acceptance criteria**
+
+- **AC-PLAY-004.1** A file opened by any route (Open…, Recent files,
+  Previous, Next, auto-advance, the command line) that has a saved position
+  starts at that position, with no prompt. Opening the file that is playing
+  restarts it at its current position. _(My call.)_
+- **AC-PLAY-004.2** The position is saved when another file is opened, when
+  auto-advance moves on, and when Kinoteka exits (also while paused), and
+  every 30 seconds while a file plays. After Kinoteka is killed, the next
+  start resumes the file within 30 seconds of where it was. _(My call.)_
+- **AC-PLAY-004.3** A file stopped in the last 5% of its duration, or that
+  reached its end (including by a seek to the end), is finished: its saved
+  position is cleared and it next opens at the beginning. _(My call.)_
+- **AC-PLAY-004.4** A file whose duration is unknown keeps its saved
+  position however far it was played.
+- **AC-PLAY-004.5** A file's saved position is dropped when the file falls
+  off Recent files or the list is cleared. _(My call.)_
+- **AC-PLAY-004.6** If `state.json` can't be written, playback goes on and
+  the error is logged. If it can't be read as Kinoteka's state, Kinoteka
+  renames it to `state.json.bad`, logs a warning and starts with no recent
+  files, positions or saved volume. _(My call.)_
+
+## REQ-PLAY-005: Recent files
+
+**Recent files** are the 20 files opened most recently, newest first,
+without duplicates (REQ-PLAY-001's path comparison). Opening a file by any
+route puts it at the top. Choosing an entry opens that file, at its saved
+position. The list and the positions survive restarts.
+
+**Acceptance criteria**
+
+- **AC-PLAY-005.1** Recent files holds at most 20 files, newest first;
+  opening a 21st drops the oldest, with its saved position.
+- **AC-PLAY-005.2** Opening a file already in the list moves it to the top;
+  it is never listed twice, also not under two spellings of one path on
+  Windows (`C:\A.mkv`, `c:\a.mkv`). _(My call.)_
+- **AC-PLAY-005.3** Choosing an entry opens its file, at its saved position
+  (REQ-PLAY-004).
+- **AC-PLAY-005.4** Choosing an entry whose file no longer exists shows an
+  error (REQ-PLAY-008) and removes the entry, with its saved position.
+  _(My call.)_
+- **AC-PLAY-005.5** The list can be cleared; clearing also drops every saved
+  position. _(My call.)_
+- **AC-PLAY-005.6** After Kinoteka is closed and started again, the list and
+  the saved positions are as they were.
+
+## REQ-PLAY-006: Audio and subtitle tracks
+
+**Play → Audio track** lists the current file's audio tracks, plus
+**No audio**; **Play → Subtitle track** lists its subtitle tracks, including
+external subtitle files mpv loads, plus **No subtitles**. A **track** here is
+one audio or subtitle stream as mpv reports it in `track-list`. The active
+entry is marked (radio style), and choosing an entry switches to it
+immediately.
+
+Each entry shows the track number, its title and/or language, and its codec,
+with the channel layout for audio, as mpv reports them
+(`1: eng (EAC3 5.1)`). _(My call.)_ The track mpv starts with is whatever mpv
+picks (`alang`, `slang` and similar options in `mpv.conf` apply). A choice is
+not remembered for the next file. _(My call.)_
+
+**Acceptance criteria**
+
+- **AC-PLAY-006.1** The audio list has one entry per audio track of the
+  current file and then No audio; the subtitle list one entry per subtitle
+  track and then No subtitles. Video tracks are not listed.
+- **AC-PLAY-006.2** The active track's entry is marked, and only it; when
+  mpv plays no track of a kind, No audio or No subtitles is marked.
+- **AC-PLAY-006.3** Choosing an entry switches to that track (or to none)
+  at once, without restarting the file; the mark follows, also when the
+  track changes some other way (mpv's own pick when a file loads).
+- **AC-PLAY-006.4** An entry reads `<number>: <title and/or language>` and,
+  where mpv reports them, ` (<codec> <channel layout>)` for audio or
+  ` (<codec>)` for subtitles. A track with no title or language still has an
+  entry. _(My call.)_
+- **AC-PLAY-006.5** With no file loaded, both lists are empty and their
+  submenus disabled.
+- **AC-PLAY-006.6** The tracks a file starts with are the ones mpv picks
+  with `mpv.conf` applied; a choice made in one file does not carry over to
+  the next. _(My call.)_
+
+## REQ-PLAY-007: Volume and mute
+
+The volume runs from 0 to 100. Mute silences mpv without changing the
+volume; while muted, the volume slider is disabled. The volume and the mute
+state are saved and restored on the next start. _(My call.)_ A saved volume
+wins over a `volume=` in `mpv.conf`; with nothing saved yet, `mpv.conf`
+decides. _(My call.)_
+
+**Acceptance criteria**
+
+- **AC-PLAY-007.1** The volume can be set from 0 to 100; a value outside is
+  clamped, and a higher mpv volume (from `mpv.conf`) shows as 100.
+- **AC-PLAY-007.2** Mute toggles mpv's mute and leaves the volume as it was;
+  unmuting plays at that volume again. While muted, the volume slider is
+  disabled.
+- **AC-PLAY-007.3** After Kinoteka is closed and started again, the volume
+  and the mute state are as they were when it closed, also when no file was
+  open, and they override a `volume=` or `mute=` in `mpv.conf`.
+  _(My call.)_
+- **AC-PLAY-007.4** On a start with no saved volume (the first start, or an
+  older `state.json`), the volume and mute come from `mpv.conf`, or mpv's
+  defaults.
+
+## REQ-PLAY-008: Playback errors
+
+When a file can't be played, or a recent file no longer exists, Kinoteka
+shows a non-modal message window with the file name and the reason (mpv's
+own reason for a file that can't be played); the prototypes only log it.
+_(My call.)_ The message is its own window above the video, in full screen
+too (D-1.2). Nothing skips on to the next file on its own. _(My call.)_
+
+**Acceptance criteria**
+
+- **AC-PLAY-008.1** A file that can't be played, opened by any route, shows
+  a non-modal message window with the file name and mpv's reason, and an OK
+  button. Kinoteka stays responsive and nothing else is opened.
+- **AC-PLAY-008.2** A recent file that no longer exists shows a message
+  window with the file name, saying it was removed from Recent files
+  (AC-PLAY-005.4).
+- **AC-PLAY-008.3** Each message is also logged at error level with the
+  file's full path.
+- **AC-PLAY-008.4** Another error while a message is showing replaces its
+  text; there is never more than one message window. _(My call.)_
+- **AC-PLAY-008.5** The file name is shown as plain text, as it is: a name
+  like `<b>.mkv` is not read as markup.
+
+## Open questions
+
+None at the moment.
