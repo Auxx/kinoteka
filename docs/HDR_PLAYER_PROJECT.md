@@ -1,6 +1,10 @@
 # HDR Video Player — Project Brief
 
-Working notes for a cross-platform (Linux + Windows) desktop video player with **correct HDR output**, built on **libmpv** with a **Rust + Qt/KDE (Kirigami)** front end.
+Working notes for a cross-platform (Linux + Windows) desktop video player with **correct HDR output**, built on **libmpv** with a **Rust + Qt Quick** front end.
+
+> **Update (2026-11-29):** the UI uses plain **Qt Quick / Qt Quick Controls**, not
+> Kirigami, so it looks native on both Windows and KDE. See D-1.1 in
+> [`architecture/decisions.md`](architecture/decisions.md).
 
 > Status: brainstorming / pre-prototype. Items marked **[verify]** are assumptions that need to be confirmed early.
 
@@ -20,7 +24,7 @@ On Fedora 45 + KDE Plasma (Wayland), almost no desktop player renders HDR correc
 
 **Root cause for libmpv players:** HDR only works when the *final on-screen surface* is HDR (10-bit / FP16 swapchain + colour-space info passed to the compositor). Standalone mpv owns its window and does this itself. With the libmpv **render API**, mpv draws into the toolkit's framebuffer, the toolkit owns an SDR swapchain, and the HDR signal is lost.
 
-**Goal:** a libmpv-based player with a native KDE/Kirigami UI that keeps mpv's HDR quality on both Linux (Wayland) and Windows.
+**Goal:** a libmpv-based player with a native Qt Quick UI (native-looking on KDE and Windows) that keeps mpv's HDR quality on both Linux (Wayland) and Windows.
 
 ---
 
@@ -56,7 +60,7 @@ On Fedora 45 + KDE Plasma (Wayland), almost no desktop player renders HDR correc
 **Core idea:** keep the video in its **own surface/window** with its own colour space, separate from the SDR UI. Hide the platform differences behind a single Rust trait.
 
 ```
-┌──────────────────────── Main window (Kirigami / QML, SDR sRGB) ────────────────────────┐
+┌──────────────────────── Main window (Qt Quick / QML, SDR sRGB) ────────────────────────┐
 │  Toolbar, playlist, settings …                                                         │
 │  ┌──────────────── Video child window / surface ────────────────┐                       │
 │  │  Linux:   child QWindow → wl_subsurface, OpenGL, tagged      │                       │
@@ -82,7 +86,7 @@ trait VideoSurface {
 ### Stack
 - **Rust** for core logic: playback state, playlist, history, settings, IPC.
 - **cxx-qt** (KDAB) for the Rust ↔ Qt/QML bridge.
-- **Kirigami** for the UI (also works on Windows).
+- **Qt Quick / Qt Quick Controls** for the UI, with the platform style (FluentWinUI3 on Windows, Breeze on KDE). Not Kirigami: it forces the KDE look (D-1.1).
 - **`libmpv2`** crate for libmpv bindings. **[verify: maintenance status, render-API coverage]**
 - Linux fallback if Qt can't tag the child surface: get the native `wl_surface` through `QNativeInterface` and call `color-management-v1` directly using the `wayland-client` + `wayland-protocols` crates.
 
@@ -120,7 +124,7 @@ With a separate video surface, **QML controls can't simply be drawn on top of th
 - Child HWND + `wid` embedding; check HDR passthrough matches standalone mpv on Windows 11.
 
 **Phase 2: Rust skeleton**
-- cxx-qt + Kirigami app shell, `VideoSurface` trait with both implementations, basic transport controls.
+- cxx-qt + Qt Quick app shell, `VideoSurface` trait with both implementations, basic transport controls.
 
 **Phase 3: Features**
 - See section 6.
@@ -185,6 +189,6 @@ App features:
 - Wayland `color-management-v1`: https://wayland.app/protocols/color-management-v1
 - Qt `QRhiSwapChainHdrInfo`: https://doc.qt.io/qt-6/qrhiswapchainhdrinfo.html
 - cxx-qt: https://github.com/KDAB/cxx-qt
-- Kirigami: https://develop.kde.org/frameworks/kirigami/
+- Qt Quick Controls styles: https://doc.qt.io/qt-6/qtquickcontrols-styles.html
 - libplacebo: https://code.videolan.org/videolan/libplacebo
 - Arch Wiki, HDR: https://wiki.archlinux.org/title/HDR
