@@ -336,7 +336,7 @@ release breaks updates and moves users' configuration, so it is fixed now.
   is a reviewed change. _(My call.)_
 - Each package carries the same version as `Cargo.toml` (area 5).
 
-### 5. CI and releases (REQ-REL, to be written)
+### 5. CI and releases ([REQ-REL](../requirements/releases.md))
 
 **PR checks** (GitHub Actions, on every pull request and every push to
 `master`), on both a Windows and a Linux runner: _(My call for the list.)_
@@ -436,7 +436,7 @@ packages), so packaging problems surface before the final check. _(My call.)_
 | 2. Playback          | Not started |       |
 | 3. Main window       | Not started |       |
 | 4. Packages          | Not started |       |
-| 5. CI and releases   | Not started |       |
+| 5. CI and releases   | In progress | Requirements written |
 
 ### Keeping it up to date
 
