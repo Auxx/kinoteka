@@ -14,7 +14,9 @@ pub enum MpvEvent {
     Pause(bool),
     EofReached(bool),
     FileLoaded,
-    EndFile { error: Option<String> },
+    EndFile {
+        error: Option<String>,
+    },
     ClientMessage(Vec<String>),
     /// The video output was (re)configured; mpv's window exists now.
     VideoReconfig,

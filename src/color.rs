@@ -195,10 +195,7 @@ mod tests {
         assert_eq!(c.mastering_luminance, Some((0.005, 1000.0)));
         assert_eq!(c.max_cll, Some(1000));
         assert_eq!(c.max_fall, Some(400));
-        assert_eq!(
-            targets(&c),
-            pairs(&[("target-prim", "bt.2020"), ("target-trc", "pq"), ("target-peak", "10000")])
-        );
+        assert_eq!(targets(&c), pairs(&[("target-prim", "bt.2020"), ("target-trc", "pq"), ("target-peak", "10000")]));
     }
 
     #[test]
@@ -305,10 +302,7 @@ mod tests {
         assert_eq!(v.gamma, "pq");
         assert_eq!(v.max_luma, Some(1000.0));
         assert_eq!(v.min_luma, None);
-        assert_eq!(
-            v.mastering_primaries,
-            Some([(0.708, 0.292), (0.170, 0.797), (0.131, 0.046), (0.3127, 0.3290)])
-        );
+        assert_eq!(v.mastering_primaries, Some([(0.708, 0.292), (0.170, 0.797), (0.131, 0.046), (0.3127, 0.3290)]));
         m.remove("video-params/prim-white-y");
         assert_eq!(get(&m).mastering_primaries, None);
     }

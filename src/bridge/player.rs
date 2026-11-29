@@ -9,7 +9,17 @@ pub mod qobject {
         include!("helpers.h");
         type QQuickItem;
         type QQuickWindow;
+        /// Returns the native window ID of `item`'s window, or 0 if it has none.
+        ///
+        /// # Safety
+        ///
+        /// `item` must be null or point to a live `QQuickItem`.
         unsafe fn kinoteka_window_id(item: *mut QQuickItem) -> u64;
+        /// Makes `child` a child window of `item`'s window.
+        ///
+        /// # Safety
+        ///
+        /// `child` and `item` must each be null or point to a live object.
         unsafe fn kinoteka_embed_window(child: *mut QQuickWindow, item: *mut QQuickItem);
     }
 
@@ -77,23 +87,23 @@ use std::pin::Pin;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
 
+#[cfg(target_os = "linux")]
+use crate::bridge::video::ffi::{
+    KinotekaVideoSurface, VideoColorSpec, kinoteka_video_create, kinoteka_video_set_color, kinoteka_video_set_geometry,
+};
 use crate::cli::options;
+#[cfg(target_os = "linux")]
+use crate::color::{SurfaceColor, VideoColor, mpv_targets, surface_color};
 #[cfg(windows)]
 use crate::geometry::physical_rect;
-use crate::mpv::config::mpv_options;
 #[cfg(windows)]
 use crate::mpv::config::mpv_keybindings;
+use crate::mpv::config::mpv_options;
 use crate::mpv::{Mpv, MpvEvent};
 use crate::paths::url_to_path;
 use crate::playback::{FsRequest, PlaybackState, fs_request, seek_command};
 #[cfg(windows)]
 use crate::video_host::VideoHost;
-#[cfg(target_os = "linux")]
-use crate::bridge::video::ffi::{
-    KinotekaVideoSurface, VideoColorSpec, kinoteka_video_create, kinoteka_video_set_color, kinoteka_video_set_geometry,
-};
-#[cfg(target_os = "linux")]
-use crate::color::{SurfaceColor, VideoColor, mpv_targets, surface_color};
 
 /// Set `KINOTEKA_DEBUG=1` to log mpv commands and events to stderr.
 fn debug() -> bool {
@@ -288,11 +298,22 @@ impl qobject::Player {
     }
 
     fn shutdown(mut self: Pin<&mut Self>) {
-        if debug() {
-            if let Some(mpv) = &self.mpv {
-                for p in ["display-sync-active", "display-fps", "estimated-display-fps", "video-sync", "interpolation", "frame-drop-count", "decoder-frame-drop-count", "vo-delayed-frame-count", "mistimed-frame-count", "vsync-jitter"] {
-                    eprintln!("kinoteka: {p} = {}", mpv.get_property_string(p).unwrap_or_default());
-                }
+        if debug()
+            && let Some(mpv) = &self.mpv
+        {
+            for p in [
+                "display-sync-active",
+                "display-fps",
+                "estimated-display-fps",
+                "video-sync",
+                "interpolation",
+                "frame-drop-count",
+                "decoder-frame-drop-count",
+                "vo-delayed-frame-count",
+                "mistimed-frame-count",
+                "vsync-jitter",
+            ] {
+                eprintln!("kinoteka: {p} = {}", mpv.get_property_string(p).unwrap_or_default());
             }
         }
         let mut rust = self.as_mut().rust_mut();
@@ -375,10 +396,11 @@ impl qobject::Player {
         if let MpvEvent::EndFile { error: Some(err) } = &e {
             eprintln!("kinoteka: playback failed: {err}");
         }
-        if e == MpvEvent::VideoReconfig && debug() {
-            if let Some(mpv) = &self.mpv {
-                eprintln!("kinoteka: hwdec-current = {}", mpv.get_property_string("hwdec-current").unwrap_or_default());
-            }
+        if e == MpvEvent::VideoReconfig
+            && debug()
+            && let Some(mpv) = &self.mpv
+        {
+            eprintln!("kinoteka: hwdec-current = {}", mpv.get_property_string("hwdec-current").unwrap_or_default());
         }
         #[cfg(target_os = "linux")]
         if e == MpvEvent::VideoReconfig {

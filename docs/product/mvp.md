@@ -436,7 +436,7 @@ packages), so packaging problems surface before the final check. _(My call.)_
 | 2. Playback          | Not started |       |
 | 3. Main window       | Not started |       |
 | 4. Packages          | Not started |       |
-| 5. CI and releases   | In progress | Requirements written |
+| 5. CI and releases   | In progress | Requirements written; PR checks built |
 
 ### Keeping it up to date
 

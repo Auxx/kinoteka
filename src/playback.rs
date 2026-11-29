@@ -147,10 +147,7 @@ mod tests {
         let mut s = playing(10.0, 10.0);
         s.apply(&MpvEvent::Pause(true));
         s.apply(&MpvEvent::EofReached(true));
-        assert_eq!(
-            s.toggle_commands(),
-            cmds(&[&["seek", "0", "absolute+exact"], &["set", "pause", "no"]])
-        );
+        assert_eq!(s.toggle_commands(), cmds(&[&["seek", "0", "absolute+exact"], &["set", "pause", "no"]]));
     }
 
     #[test]

@@ -1,0 +1,103 @@
+# PR checks (REQ-REL-001): formatting, Clippy and the tests on Windows and
+# Linux, for every pull request and every push to master.
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its superseded run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # build.rs runs dumpbin and lib to make mpv.lib. The runner's Visual
+      # Studio may be newer than 2022; MSVC stays binary compatible with Qt's
+      # msvc2022 build.
+      - name: MSVC environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.12.1
+          arch: win64_msvc2022_64
+          cache: true
+          # Qt 6.11+ keeps each Windows arch in its own repository, which aqt
+          # 3.3.0 can't read. Pinned to the merge of aqtinstall PR #1048 until a
+          # release includes it.
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@8e4ea786f8a4f9dc578516738a137dec80a0362c
+
+      - name: Point QMAKE at Qt
+        run: echo "QMAKE=$env:QT_ROOT_DIR\bin\qmake.exe" >> $env:GITHUB_ENV
+
+      - name: Fetch libmpv
+        run: ./scripts/fetch-libmpv.ps1
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          # A libmpv upgrade starts from a clean target/.
+          key: ${{ hashFiles('third_party/libmpv.toml') }}
+
+      - name: cargo fmt --check
+        run: cargo fmt --check
+
+      - name: cargo clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: cargo test
+        run: cargo test
+
+  linux:
+    runs-on: ubuntu-latest
+    # Ubuntu's Qt and wayland-protocols are too old for the Linux build; plan
+    # 24 moves this job to Ubuntu 24.04 with the pinned libraries.
+    container: registry.fedoraproject.org/fedora:45
+    env:
+      QMAKE: qmake6
+    steps:
+      # The packages from README "Prerequisites", plus a C++ compiler and git
+      # (for actions/checkout).
+      - name: Install packages
+        run: >
+          dnf install -y rustup gcc-c++ git
+          qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtdeclarative-devel qt6-qtwayland-devel
+          mpv-devel wayland-protocols-devel wayland-utils vulkan-headers
+
+      # The toolchain pinned in rust-toolchain.toml installs on first use.
+      - name: Install rustup
+        run: |
+          rustup-init -y --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - uses: actions/checkout@v5
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ hashFiles('third_party/libmpv.toml') }}
+
+      - name: cargo fmt --check
+        run: cargo fmt --check
+
+      - name: cargo clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: cargo test
+        run: cargo test

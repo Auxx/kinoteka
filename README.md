@@ -106,6 +106,19 @@ a newer Visual Studio install without the x64 C++ libraries would otherwise be
 picked and linking fails with `LNK1104: cannot open file 'msvcrt.lib'`. It
 also sets `QMAKE` to the MSVC build of Qt.
 
+## Checks
+
+Every pull request and every push to `master` runs the PR checks
+(`.github/workflows/checks.yml`) on a Windows and a Linux runner. Run the same
+three commands locally before pushing (on Windows, after
+`. ./scripts/dev-env.ps1`):
+
+```sh
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
+
 ## Debugging
 
 Set `KINOTEKA_DEBUG=1` to log every mpv command and event to stderr:
