@@ -22,10 +22,54 @@ explicitly confirmed; they can be revisited cheaply.
   Qt content drawn inside the main window's scene ends up underneath the
   native video window (the "airspace" problem). (Found in the Windows
   prototype, 2026-11-29; see `docs/prototype/windows-prototype-report.md`.)
+  **On Wayland** the rule is the same, but "own native window" means a
+  surface the compositor stacks above the video: menus and popups become
+  `xdg_popup`s (`Popup.Window`), and the full-screen controls are a **child
+  window** of the main window (a `wl_subsurface` above the video subsurface).
+  A separate top-level window doesn't work there, because Wayland clients
+  can't position top-level windows. (Linux prototype, 2026-11-29; see
+  `docs/prototype/linux-prototype-report.md`.)
+
+## D-2: Video output
+
+- **D-2.1** On Linux, the video is a **child window (`wl_subsurface`) that
+  Kinoteka owns**, and libmpv draws into it through the **OpenGL render
+  API** (`vo=libmpv`); libmpv can't embed its own window on Wayland. On
+  Windows, libmpv keeps its own window and swapchain (`wid`). (Linux
+  prototype, 2026-11-29.)
+- **D-2.2** On Linux, Kinoteka **tags the video surface with each file's own
+  colour space and HDR metadata** (color-management-v1) and has mpv output
+  that colour space untouched (`target-peak=10000` for PQ), so KWin does the
+  tone mapping. This copies what `target-colorspace-hint=yes` does in
+  standalone mpv; colours matched the owner's mpv. The Qt UI surface stays
+  SDR and untagged. (Linux prototype, 2026-11-29.)
+- **D-2.3** On Linux, the video surface drives **its own EGL** (FP16 float
+  config, non-blocking swaps paced by its own frame callbacks, on a render
+  thread) instead of a `QOpenGLContext`. NVIDIA's Wayland EGL has no 10-bit
+  window configs, Qt can't select FP16 ones, and vsync-blocking swaps
+  deadlock against Qt's own EGL use. (Linux prototype, 2026-11-29.)
+- **D-2.4** **Shutdown order** with the render API: free mpv's render
+  context (and the video surface) **before** `mpv_terminate_destroy`, which
+  waits for it. On Windows (`wid`) the order is the reverse: mpv stops before
+  its window goes away. (Linux prototype, 2026-11-29.)
+
+## D-3: Input
+
+- **D-3.1** On Linux, **Qt handles all input over the video**: the video
+  surface ignores input, so double-click, cursor hiding and shortcuts are
+  QML, and mpv only receives commands. The Windows prototype instead lets
+  mpv's window handle the mouse; the real app should move Windows to host
+  input too, so both platforms share one input path. _(My call.)_ (Linux
+  prototype, 2026-11-29.)
 
 ## Consequences for the architecture
 
 - The UI layer is Qt Quick with the platform's Qt Quick Controls style
-  (FluentWinUI3 on Windows), selected through `QQuickStyle` before QML loads.
+  (FluentWinUI3 on Windows, `org.kde.desktop` on KDE), selected through
+  `QQuickStyle` before QML loads.
 - Overlays over the video (full-screen controls, menus, future OSD-like UI)
-  are designed as separate windows from the start (D-1.2).
+  are designed as separate windows from the start (D-1.2): top-level owned
+  windows on Windows, child windows (subsurfaces) on Wayland.
+- The video output is platform-specific (D-2.1): a `VideoSurface` with a
+  Windows implementation (child HWND, `wid`) and a Wayland one (child
+  `QWindow`, render API, own EGL, colour tagging).
