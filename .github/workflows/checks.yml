@@ -38,6 +38,10 @@ jobs:
           version: 6.12.1
           arch: win64_msvc2022_64
           cache: true
+          # Qt 6.11+ keeps each Windows arch in its own repository, which aqt
+          # 3.3.0 can't read. Pinned to the merge of aqtinstall PR #1048 until a
+          # release includes it.
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@8e4ea786f8a4f9dc578516738a137dec80a0362c
 
       - name: Point QMAKE at Qt
         run: echo "QMAKE=$env:QT_ROOT_DIR\bin\qmake.exe" >> $env:GITHUB_ENV
