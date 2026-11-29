@@ -11,9 +11,10 @@ pub enum Gpu {
 /// Detects the display GPUs. Always `Other` on Windows.
 pub fn detect() -> Gpu {
     #[cfg(target_os = "linux")]
-    return detect_in(std::path::Path::new("/sys/class/drm"));
+    let gpu = detect_in(std::path::Path::new("/sys/class/drm"));
     #[cfg(not(target_os = "linux"))]
-    Gpu::Other
+    let gpu = Gpu::Other;
+    gpu
 }
 
 /// Reads `{drm}/card*/device/vendor` (cards only, not connectors such as
@@ -45,12 +46,10 @@ pub fn detect_in(drm: &std::path::Path) -> Gpu {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[cfg(windows)]
     #[test]
     fn windows_is_always_other() {
-        assert_eq!(detect(), Gpu::Other);
+        assert_eq!(super::detect(), super::Gpu::Other);
     }
 
     #[cfg(target_os = "linux")]
