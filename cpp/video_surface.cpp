@@ -1,5 +1,7 @@
 #include "video_surface.h"
 
+#include "color_surface.h"
+
 #include "kinoteka/src/bridge/video.cxx.h"
 
 #include <QtCore/QDebug>
@@ -337,12 +339,13 @@ void KinotekaVideoSurface::renderLoop(VideoRenderer& r)
 {
     std::unique_lock lock(m_mutex);
     for (;;) {
-        m_cv.wait(lock, [this] { return m_quit || m_dirty || m_resized || m_surfaceChanged; });
+        m_cv.wait(lock, [this] { return m_quit || m_dirty || m_resized || m_redraw || m_surfaceChanged; });
         if (m_quit)
             return;
         const int w = m_width, h = m_height;
         const bool surfaceChanged = m_surfaceChanged;
         const bool resized = m_resized;
+        const bool redraw = m_redraw;
         if (surfaceChanged) {
             // Done under the lock: setSurface(nullptr) on the GUI thread
             // waits for it before Qt destroys the wl_surface.
@@ -350,11 +353,11 @@ void KinotekaVideoSurface::renderLoop(VideoRenderer& r)
             m_surfaceChanged = false;
             m_cv.notify_all();
         }
-        m_dirty = m_resized = false;
+        m_dirty = m_resized = m_redraw = false;
         lock.unlock();
         if (resized && !surfaceChanged)
             r.resize(w, h);
-        r.render(w, h, resized || surfaceChanged);
+        r.render(w, h, resized || redraw || surfaceChanged);
         lock.lock();
     }
 }
@@ -387,6 +390,14 @@ void KinotekaVideoSurface::setSurface(wl_surface* s)
 {
     if (debug())
         qInfo() << "kinoteka: video wl_surface" << static_cast<void*>(s);
+    // The colour-management object belongs to the old wl_surface.
+    m_color.reset();
+    if (s) {
+        if (auto* wl = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>())
+            m_color = ColorSurface::create(wl->display(), s);
+        if (m_color && m_lastColor)
+            m_color->set(*m_lastColor);
+    }
     std::unique_lock lock(m_mutex);
     m_surface = s;
     m_surfaceChanged = true;
@@ -425,9 +436,19 @@ void KinotekaVideoSurface::resizeEvent(QResizeEvent*)
     updateSize();
 }
 
-bool KinotekaVideoSurface::setColor(const VideoColorSpec&)
+bool KinotekaVideoSurface::setColor(const VideoColorSpec& c)
 {
-    return false; // Task 4
+    m_lastColor = std::make_unique<VideoColorSpec>(c);
+    if (!m_color)
+        return false;
+    const bool ok = m_color->set(c);
+    // The tag applies on the next commit: draw a frame even when paused.
+    {
+        std::lock_guard lock(m_mutex);
+        m_redraw = true;
+    }
+    m_cv.notify_all();
+    return ok;
 }
 
 std::unique_ptr<KinotekaVideoSurface> kinoteka_video_create(QQuickItem* item, std::size_t mpv_handle)

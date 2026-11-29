@@ -82,7 +82,11 @@ use crate::playback::{FsRequest, PlaybackState, fs_request, seek_command};
 #[cfg(windows)]
 use crate::video_host::VideoHost;
 #[cfg(target_os = "linux")]
-use crate::bridge::video::ffi::{KinotekaVideoSurface, kinoteka_video_create, kinoteka_video_set_geometry};
+use crate::bridge::video::ffi::{
+    KinotekaVideoSurface, VideoColorSpec, kinoteka_video_create, kinoteka_video_set_color, kinoteka_video_set_geometry,
+};
+#[cfg(target_os = "linux")]
+use crate::color::{VideoColor, mpv_targets, surface_color};
 
 /// Set `KINOTEKA_DEBUG=1` to log mpv commands and events to stderr.
 fn debug() -> bool {
@@ -295,6 +299,29 @@ impl qobject::Player {
         self.fullscreen_changed();
     }
 
+    /// Linux: tags the video surface with the file's colour space and sets
+    /// mpv's output targets to match (what `target-colorspace-hint` does in
+    /// standalone mpv).
+    #[cfg(target_os = "linux")]
+    fn apply_video_color(mut self: Pin<&mut Self>) {
+        let Some(mpv) = &self.mpv else { return };
+        let color = surface_color(&VideoColor::from_mpv(|k| mpv.get_property_string(k)));
+        if debug() {
+            eprintln!("kinoteka: video colour {color:?}");
+        }
+        for (name, value) in mpv_targets(&color) {
+            if let Err(e) = mpv.set_property_string(name, &value) {
+                eprintln!("kinoteka: {e}");
+            }
+        }
+        let spec = VideoColorSpec::from(&color);
+        if let Some(video) = self.as_mut().rust_mut().video.as_mut() {
+            if !kinoteka_video_set_color(video.pin_mut(), &spec) {
+                eprintln!("kinoteka: could not tag the video surface's colour space");
+            }
+        }
+    }
+
     fn load(&self, path: &str) {
         self.run(&["loadfile".to_string(), path.to_string(), "replace".to_string()]);
     }
@@ -322,6 +349,10 @@ impl qobject::Player {
             if let Some(mpv) = &self.mpv {
                 eprintln!("kinoteka: hwdec-current = {}", mpv.get_property_string("hwdec-current").unwrap_or_default());
             }
+        }
+        #[cfg(target_os = "linux")]
+        if e == MpvEvent::VideoReconfig {
+            self.as_mut().apply_video_color();
         }
         #[cfg(windows)]
         if e == MpvEvent::VideoReconfig {

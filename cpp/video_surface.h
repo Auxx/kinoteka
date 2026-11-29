@@ -24,6 +24,7 @@ struct mpv_handle;
 struct wl_surface;
 struct VideoColorSpec; // cxx shared struct, src/bridge/video.rs
 class VideoRenderer;   // render-thread state, video_surface.cpp
+class ColorSurface;    // color_surface.h
 
 class KinotekaVideoSurface : public QWindow {
 public:
@@ -34,7 +35,8 @@ public:
     // so files can be loaded right after. False if it couldn't be created.
     bool start();
 
-    // Tags the surface's colour space (Task 4). False if not supported.
+    // Tags the surface's colour space (color-management-v1); reapplied if
+    // Qt recreates the wl_surface. False if not supported.
     bool setColor(const VideoColorSpec& c);
 
     // Called from mpv's update callback (any thread).
@@ -60,6 +62,7 @@ private:
     bool m_quit = false;
     bool m_dirty = false;
     bool m_resized = false;
+    bool m_redraw = false;
     bool m_surfaceChanged = false;
     bool m_rendering = false;
     wl_surface* m_surface = nullptr;
@@ -67,6 +70,10 @@ private:
     int m_height = 1;
 
     std::thread m_thread;
+
+    // GUI thread only.
+    std::unique_ptr<ColorSurface> m_color;
+    std::unique_ptr<VideoColorSpec> m_lastColor;
 };
 
 // Creates the surface as a child of `item`'s window, or null if it has none

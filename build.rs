@@ -27,12 +27,14 @@ fn main() {
     };
     if !windows {
         let gui_private = qt_gui_private_includes();
-        // SAFETY: only adds include directories.
+        let protocols = generate_wayland_protocols();
+        // SAFETY: only adds include directories and the generated protocol code.
         builder = unsafe {
             builder.cc_builder(move |cc| {
                 for dir in &gui_private {
                     cc.include(dir);
                 }
+                cc.include(&protocols.include_dir);
             })
         };
         // QApplication: the org.kde.desktop style draws through QStyle.
@@ -40,7 +42,8 @@ fn main() {
             .qt_module("Widgets")
             .files(["src/bridge/linux_app.rs", "src/bridge/video.rs"])
             .cpp_file("cpp/app.cpp")
-            .cpp_file("cpp/video_surface.cpp");
+            .cpp_file("cpp/video_surface.cpp")
+            .cpp_file("cpp/color_surface.cpp");
     }
     builder.build();
 
@@ -57,6 +60,35 @@ fn main() {
     }
     println!("cargo::rerun-if-changed=qml");
     println!("cargo::rerun-if-changed=cpp");
+}
+
+struct WaylandProtocols {
+    include_dir: PathBuf,
+}
+
+/// Generates the color-management-v1 client header and glue code with
+/// `wayland-scanner` (protocol XML from wayland-protocols-devel).
+fn generate_wayland_protocols() -> WaylandProtocols {
+    let out = PathBuf::from(env::var("OUT_DIR").unwrap()).join("wayland");
+    fs::create_dir_all(&out).unwrap();
+    let pkgdatadir = pkg_config::get_variable("wayland-protocols", "pkgdatadir")
+        .expect("wayland-protocols not found; install wayland-protocols-devel");
+    let xml = PathBuf::from(pkgdatadir).join("staging/color-management/color-management-v1.xml");
+    let header = out.join("color-management-v1-client-protocol.h");
+    let code = out.join("color-management-v1-protocol.c");
+    for (mode, dest) in [("client-header", &header), ("private-code", &code)] {
+        let status = Command::new("wayland-scanner")
+            .arg(mode)
+            .arg(&xml)
+            .arg(dest)
+            .status()
+            .expect("wayland-scanner not found; install wayland-devel");
+        assert!(status.success(), "wayland-scanner {mode} failed");
+    }
+    println!("cargo::rerun-if-changed={}", xml.display());
+    // The glue code is C (C linkage for the interface symbols).
+    cc::Build::new().file(&code).compile("kinoteka_wayland_protocols");
+    WaylandProtocols { include_dir: out }
 }
 
 /// Include directories for QtCore's and QtGui's private headers (`qpa/qplatformwindow_p.h`

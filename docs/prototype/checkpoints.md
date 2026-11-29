@@ -93,3 +93,46 @@ monitor.
     does the latter. Clicking the video then gives mpv's window the keyboard
     focus, so key bindings must exist both in mpv (`keybind`) and in Qt
     (`Shortcut`).
+
+## Linux prototype
+
+Findings at each owner checkpoint of the
+[Linux prototype plan](../superpowers/plans/2026-11-29-linux-prototype.md).
+Input for the Linux report.
+
+### Checkpoint 1: HDR video in the window (2026-11-29)
+
+**Builder's own check.** Played the owner's HDR episode and mpv's
+`av://lavfi:testsrc2` on DP-3 (1.49167× scaling).
+
+- The video is a `wl_subsurface` of the main window, placed exactly over the
+  video area and letterboxed. Its buffer is 1909×1074 at 1.49167× (sharp,
+  no compositor scaling).
+- `hwdec-current = nvdec`. libmpv `v0.41.0` (Fedora), FFmpeg `9.0.2`.
+- Surface format: **FP16** (16 bits per channel, float).
+- Colour tags sent to KWin (color-management-v1), accepted (`ready2`):
+  - HDR episode: PQ, BT.2020, mastering primaries P3-D65, mastering
+    luminance 0.0001–1000 cd/m², MaxCLL 1000, MaxFALL 233. mpv outputs PQ
+    with `target-peak=10000`, so it doesn't tone-map; KWin does.
+  - SDR test source: gamma 2.2, sRGB primaries.
+- **Renderer:** the render API uses mpv's older `gpu` renderer (gl_video),
+  not `gpu-next` (libplacebo).
+- Closing the window during playback: the process exits about 0.8 s later.
+
+**Found while building.**
+
+- **No 10-bit window configs** on NVIDIA's Wayland EGL, only 8-bit and FP16,
+  and Qt's EGL config chooser can't select FP16. The video surface therefore
+  drives its own EGL on the child window's `wl_surface` (Qt still owns the
+  window and the subsurface).
+- **Deadlock with vsync swaps.** With swap interval 1, NVIDIA's
+  `eglSwapBuffers` waits for the compositor's frame callback while holding a
+  global lock that Qt's own EGL setup on the GUI thread needs, and the main
+  window can't commit its first frame. The video surface now swaps without
+  blocking and paces itself with its own frame callbacks.
+- **mpv needs `LC_NUMERIC=C`.** `QApplication` sets the locale from the
+  environment and `mpv_create` then fails ("Non-C locale detected").
+- **Render context before the first file.** Created at startup (the context
+  made current without a surface, then `glDrawBuffer(GL_BACK)` once the
+  window surface is bound), otherwise mpv's video output fails with
+  "No render context set".
