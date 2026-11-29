@@ -4,7 +4,7 @@
 
 The requirement files in this folder are the source of truth for the
 product's behaviour: where a requirement and any other document disagree, the
-requirement wins. Each file covers one area. Requirements are numbered
+requirement wins. Each file belongs to one area. Requirements are numbered
 `REQ-<AREA>-NNN` and their acceptance criteria `AC-<AREA>-NNN.N`,
 so that plans, tests and pull requests can cite them; a test that proves a
 criterion starts its name with the criterion's ID (`ac_rel_002_1_...`). Points

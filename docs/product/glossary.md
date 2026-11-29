@@ -17,9 +17,8 @@ rather than alphabetically.
 the version check. _Avoid_ CI checks, pipeline, build checks.
 
 **Version check**
-: The release tool's command that fails when the files carrying the version
-(`Cargo.toml`, `Cargo.lock`, the package manifests) disagree. _Avoid_ version
-lint, version validation.
+: The release tool's command that fails when the files it lists as
+carrying the version disagree. _Avoid_ version lint, version validation.
 
 **Release tool**
 : The command the owner runs to start a release (`cargo xtask release
@@ -38,4 +37,4 @@ release. _Avoid_ release pipeline, release job, deploy.
 
 ## Open questions
 
-<!-- Terms that are not settled yet. Write "None at the moment." when empty. -->
+None at the moment.

@@ -10,8 +10,8 @@ the packages that the release build produces are specified by area 4
 (packages). Points marked _(My call.)_ come from the MVP with that mark.
 
 Throughout, nothing is committed or pushed to `master` directly: every change,
-the version bump included, goes through a pull request, and `master` is
-protected. The only thing CI writes to the repository is a release tag.
+the version bump included, goes through a pull request, and `master` will be
+protected (a repository setting, made in plan 32; no criterion here checks it). The only thing CI writes to the repository is a release tag.
 (Owner decision, 2026-11-29.)
 
 ## REQ-REL-001: PR checks
@@ -51,6 +51,7 @@ non-draft release.)_
 - **AC-REL-002.3** The release build creates a published (not draft) GitHub
   release named after the tag, with all four packages attached.
 - **AC-REL-002.4** If any package fails to build, no release is created.
+  _(My call: the MVP's release always has all four packages attached.)_
 
 ## REQ-REL-003: Preparing a release
 
@@ -63,8 +64,9 @@ commits or pushes to `master`.
 **Acceptance criteria**
 
 - **AC-REL-003.1** The tool fetches from `origin` and refuses, changing
-  nothing, unless the current branch is `master`, the working tree is clean,
-  and local `master` is identical to `origin/master`.
+  nothing, unless the current branch is `master`, the working tree is clean
+  (no staged, unstaged or untracked changes), and local `master` is identical
+  to `origin/master`.
 - **AC-REL-003.2** The tool refuses an argument other than `major`, `minor`
   or `patch`, changing nothing.
 - **AC-REL-003.3** The new version is the next SemVer version of the one in
@@ -80,6 +82,7 @@ commits or pushes to `master`.
   it to `master` with `gh`. _(My call.)_
 - **AC-REL-003.6** The tool pushes no commit to `master` and creates no tag.
 - **AC-REL-003.7** The README describes how to cut a release with the tool.
+- **AC-REL-003.8** The tool runs on Windows and on Linux. _(My call.)_
 
 ## REQ-REL-004: Tagging a release
 
