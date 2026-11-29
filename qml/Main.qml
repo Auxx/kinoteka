@@ -145,7 +145,7 @@ ApplicationWindow {
         id: windowsOverlay
         FsOverlay {
             player: mpvPlayer
-            mainWindow: mainWindow
+            ownerWindow: mainWindow
         }
     }
     Component {
