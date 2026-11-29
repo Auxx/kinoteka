@@ -10,14 +10,12 @@ const MPV_DLL: &str = "libmpv-2.dll";
 fn main() {
     let windows = env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows");
 
-    let mut builder = CxxQtBuilder::new_qml_module(
-        QmlModule::new("com.kinoteka.app").qml_files([
-            "qml/Main.qml",
-            "qml/Controls.qml",
-            "qml/FsOverlay.qml",
-            "qml/FsOverlayWayland.qml",
-        ]),
-    )
+    let mut builder = CxxQtBuilder::new_qml_module(QmlModule::new("com.kinoteka.app").qml_files([
+        "qml/Main.qml",
+        "qml/Controls.qml",
+        "qml/FsOverlay.qml",
+        "qml/FsOverlayWayland.qml",
+    ]))
     .qt_module("Quick")
     .qt_module("QuickControls2")
     .files(["src/bridge/player.rs", "src/bridge/app.rs"])
@@ -120,11 +118,7 @@ fn link_mpv() {
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     let mpv = manifest.join(MPV_DIR);
     let dll = mpv.join("bin").join(MPV_DLL);
-    assert!(
-        dll.exists(),
-        "{} not found; run ./scripts/fetch-libmpv.ps1 (see README.md)",
-        dll.display()
-    );
+    assert!(dll.exists(), "{} not found; run ./scripts/fetch-libmpv.ps1 (see README.md)", dll.display());
 
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());
     let lib = out.join("mpv.lib");

@@ -23,10 +23,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn url_to_path_decodes_non_ascii() {
-        assert_eq!(
-            url_to_path("file:///C:/%D0%9A%D0%B8%D0%BD%D0%BE/x.mkv").unwrap(),
-            r"C:\Кино\x.mkv"
-        );
+        assert_eq!(url_to_path("file:///C:/%D0%9A%D0%B8%D0%BD%D0%BE/x.mkv").unwrap(), r"C:\Кино\x.mkv");
     }
 
     #[cfg(windows)]
