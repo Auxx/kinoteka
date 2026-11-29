@@ -26,7 +26,7 @@ impl PlaybackState {
                 let paused = self.paused;
                 *self = PlaybackState { paused, ..Default::default() };
             }
-            MpvEvent::ClientMessage(_) | MpvEvent::VideoReconfig | MpvEvent::Shutdown => {}
+            MpvEvent::ClientMessage(_) | MpvEvent::VideoReconfig | MpvEvent::Log { .. } | MpvEvent::Shutdown => {}
         }
     }
 

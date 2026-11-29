@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 
 use kinoteka::conf::filter::is_ignored;
-use kinoteka::mpv::Mpv;
-use kinoteka::mpv::config::{mpv_options, pinned_after_init, reapply_after_init, start_mpv};
+use kinoteka::mpv::config::{guarded_options, mpv_options, pinned_after_init, reapply_after_init, start_mpv};
+use kinoteka::mpv::{Mpv, MpvEvent};
 
 /// A folder with a non-ASCII name and a space, holding `mpv.conf` = `text`.
 fn conf_dir(t: &tempfile::TempDir, text: &str) -> PathBuf {
@@ -105,4 +105,62 @@ profile=encoding
 fn start_mpv_without_a_copy_loads_nothing() {
     let mpv = start_mpv(&[("vo", "null"), ("ao", "null")], None).unwrap();
     assert_eq!(get(&mpv, "config"), "no");
+}
+
+/// Waits up to two seconds for an event from `rx` that `pred` accepts.
+fn wait_for(rx: &std::sync::mpsc::Receiver<MpvEvent>, pred: impl Fn(&MpvEvent) -> bool) -> bool {
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    while let Some(left) = end.checked_duration_since(std::time::Instant::now()) {
+        match rx.recv_timeout(left) {
+            Ok(e) if pred(&e) => return true,
+            Ok(_) => {}
+            Err(_) => return false,
+        }
+    }
+    false
+}
+
+#[test]
+fn ac_conf_003_2_bad_lines_are_reported() {
+    let t = tempfile::tempdir().unwrap();
+    let dir = conf_dir(&t, "no-such-option=1\ninterpolation=yes\n");
+    let mpv = start_mpv(&[("vo", "null"), ("ao", "null")], Some(&dir)).unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    mpv.start_events(&[], move |e| {
+        let _ = tx.send(e);
+    });
+    let reported = wait_for(&rx, |e| matches!(e, MpvEvent::Log { text, .. } if text.contains("no-such-option")));
+    mpv.shutdown();
+    assert!(reported, "mpv reported no message about the bad line");
+}
+
+#[test]
+fn ac_conf_004_6_builtin_profiles_applied_later_change_nothing() {
+    // As `profile-cond` does it: a profile applied while mpv runs.
+    let t = tempfile::tempdir().unwrap();
+    let dir = conf_dir(&t, "");
+    let own = [("vo", "null"), ("ao", "null"), ("keep-open", "yes"), ("osc", "no")];
+    let mpv = start_mpv(&own, Some(&dir)).unwrap();
+    mpv.start_events(&guarded_options(&own), |_| {});
+    mpv.command(&["apply-profile", "encoding"]).unwrap();
+    mpv.command(&["apply-profile", "pseudo-gui"]).unwrap();
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    let settled = || get(&mpv, "keep-open") == "yes" && get(&mpv, "vo") == "null" && get(&mpv, "force-window") == "no";
+    while !settled() && std::time::Instant::now() < end {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let (keep_open, vo, force_window) = (get(&mpv, "keep-open"), get(&mpv, "vo"), get(&mpv, "force-window"));
+    mpv.shutdown();
+    assert_eq!((keep_open.as_str(), vo.as_str(), force_window.as_str()), ("yes", "null", "no"));
+}
+
+#[test]
+fn guarded_options_skip_what_kinoteka_changes_itself() {
+    let own = [("vo", "gpu-next"), ("cursor-autohide", "no"), ("wid", "1"), ("log-file", "x")];
+    let guarded = guarded_options(&own);
+    assert!(guarded.contains(&"vo"));
+    assert!(guarded.contains(&"force-window"));
+    for name in ["cursor-autohide", "wid", "log-file"] {
+        assert!(!guarded.contains(&name), "{name}");
+    }
 }

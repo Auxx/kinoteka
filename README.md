@@ -173,7 +173,8 @@ with its line number in `mpv.conf`.
 Kinoteka logs to `kinoteka.log` in its data folder (`%LOCALAPPDATA%\Kinoteka`
 on Windows, `$XDG_DATA_HOME/Kinoteka` on Linux) and to stderr. The file holds
 the current run only: the version, the folders, the libmpv and FFmpeg
-builds, and the hardware decoder in use.
+builds, the hardware decoder in use, and mpv's own warnings and errors, such
+as a line in `mpv.conf` it could not use.
 
 Set `KINOTEKA_DEBUG=1` to also log every mpv command and event:
 

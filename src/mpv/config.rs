@@ -78,12 +78,28 @@ pub fn pinned_after_init() -> Vec<(&'static str, &'static str)> {
 /// profile in `mpv.conf` changed, they have Kinoteka's values (REQ-CONF-004).
 /// A property that can't be set is logged and skipped.
 pub fn reapply_after_init(mpv: &super::Mpv, own: &[(&str, &str)]) {
-    let own = own.iter().filter(|(k, _)| is_ignored(k) && !BEFORE_INIT_ONLY.contains(k));
+    let own = own.iter().filter(|(k, _)| is_reapplied(k));
     for (name, value) in own.chain(pinned_after_init().iter()) {
         if let Err(e) = mpv.set_property_string(name, value) {
             log::warn!("{e}");
         }
     }
+}
+
+/// Own options Kinoteka changes itself while playing, so they aren't kept.
+const SET_AT_RUNTIME: &[&str] = &["cursor-autohide"];
+
+/// The options to keep at their values once mpv has started (see
+/// `Mpv::start_events`): those [`reapply_after_init`] sets, except the ones
+/// Kinoteka changes itself. A profile applied through `profile-cond` while a
+/// file plays can't change them either (AC-CONF-004.6).
+pub fn guarded_options<'a>(own: &[(&'a str, &'a str)]) -> Vec<&'a str> {
+    let own = own.iter().map(|(k, _)| *k).filter(|k| is_reapplied(k) && !SET_AT_RUNTIME.contains(k));
+    own.chain(pinned_after_init().into_iter().map(|(k, _)| k)).collect()
+}
+
+fn is_reapplied(name: &str) -> bool {
+    is_ignored(name) && !BEFORE_INIT_ONLY.contains(&name)
 }
 
 /// Starts mpv with `own` (Kinoteka's options plus any extra, such as `wid`)

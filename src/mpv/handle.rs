@@ -20,8 +20,29 @@ pub enum MpvEvent {
     ClientMessage(Vec<String>),
     /// The video output was (re)configured; mpv's window exists now.
     VideoReconfig,
+    /// A message from mpv's own log at warning level or above, such as a bad
+    /// line in `mpv.conf` (AC-CONF-003.2). `level` is mpv's name for it.
+    Log {
+        level: String,
+        prefix: String,
+        text: String,
+    },
     Shutdown,
 }
+
+/// The `log` level for one of mpv's log levels (`fatal`, `error`, `warn`,
+/// ...).
+pub fn log_level(mpv_level: &str) -> log::Level {
+    match mpv_level {
+        "fatal" | "error" => log::Level::Error,
+        "warn" => log::Level::Warn,
+        "info" => log::Level::Info,
+        _ => log::Level::Debug,
+    }
+}
+
+/// The level of mpv's own log messages passed on as [`MpvEvent::Log`].
+const LOG_LEVEL: &str = "warn";
 
 struct RawHandle(*mut mpv_handle);
 // SAFETY: the mpv client API is thread-safe for a single handle.
@@ -48,6 +69,8 @@ fn check(code: i32, what: &str) -> Result<(), String> {
 
 impl Mpv {
     /// Creates a handle, sets `options` before initialisation, initialises it.
+    /// mpv's messages at warning level and above, from initialisation on,
+    /// arrive as [`MpvEvent::Log`] once [`Mpv::start_events`] runs.
     pub fn new(options: &[(&str, &str)]) -> Result<Mpv, String> {
         // SAFETY: plain constructor; null means failure.
         let ctx = unsafe { mpv_create() };
@@ -60,6 +83,8 @@ impl Mpv {
             let rc = unsafe { mpv_set_option_string(ctx, cstr(k).as_ptr(), cstr(v).as_ptr()) };
             check(rc, &format!("option {k}={v}"))?;
         }
+        // SAFETY: valid handle and NUL-terminated string.
+        check(unsafe { mpv_request_log_messages(ctx, cstr(LOG_LEVEL).as_ptr()) }, "mpv_request_log_messages")?;
         // SAFETY: valid, not yet initialised handle.
         check(unsafe { mpv_initialize(ctx) }, "mpv_initialize")?;
         Ok(mpv)
@@ -99,7 +124,11 @@ impl Mpv {
 
     /// Observes the playback properties and starts a thread that decodes
     /// events and passes them to `on_event` until mpv shuts down.
-    pub fn start_events(&self, mut on_event: impl FnMut(MpvEvent) + Send + 'static) {
+    ///
+    /// Each property in `guarded` keeps the value it has now: when something
+    /// inside mpv changes it (a profile applied through `profile-cond`), the
+    /// thread sets it back and logs a warning (AC-CONF-004.6).
+    pub fn start_events(&self, guarded: &[&str], mut on_event: impl FnMut(MpvEvent) + Send + 'static) {
         for (id, name, fmt) in [
             (1, "time-pos", MPV_FORMAT_DOUBLE),
             (2, "duration", MPV_FORMAT_DOUBLE),
@@ -109,12 +138,27 @@ impl Mpv {
             // SAFETY: valid handle and name.
             unsafe { mpv_observe_property(self.ctx.0, id, cstr(name).as_ptr(), fmt) };
         }
+        let mut kept = Vec::new();
+        for name in guarded {
+            let Some(value) = self.get_property_string(name) else {
+                log::warn!("can't read {name}; it isn't kept");
+                continue;
+            };
+            let id = GUARD_ID + kept.len() as u64;
+            // SAFETY: valid handle and name.
+            unsafe { mpv_observe_property(self.ctx.0, id, cstr(name).as_ptr(), MPV_FORMAT_STRING) };
+            kept.push((cstr(name), value));
+        }
         let ctx = RawHandle(self.ctx.0);
         let thread = std::thread::spawn(move || {
             let ctx = ctx;
             loop {
                 // SAFETY: the handle stays alive until this thread is joined.
                 let ev = unsafe { &*mpv_wait_event(ctx.0, -1.0) };
+                // SAFETY: `ev` was just returned by mpv_wait_event on `ctx`.
+                if unsafe { keep_guarded(ctx.0, ev, &kept) } {
+                    continue;
+                }
                 if let Some(e) = unsafe { decode(ev) } {
                     let done = e == MpvEvent::Shutdown;
                     on_event(e);
@@ -148,6 +192,38 @@ impl Drop for Mpv {
     }
 }
 
+/// The first `reply_userdata` of guarded properties; lower ones are the
+/// playback properties.
+const GUARD_ID: u64 = 100;
+
+/// If `ev` is a change of a guarded property in `kept` (name, value) away from
+/// its value, sets it back. Returns true when `ev` was a guarded property's.
+///
+/// # Safety
+/// `ctx` must be a live handle and `ev` come from `mpv_wait_event` on it.
+unsafe fn keep_guarded(ctx: *mut mpv_handle, ev: &mpv_event, kept: &[(CString, String)]) -> bool {
+    if ev.event_id != MPV_EVENT_PROPERTY_CHANGE || ev.reply_userdata < GUARD_ID {
+        return false;
+    }
+    let Some((name, value)) = kept.get((ev.reply_userdata - GUARD_ID) as usize) else { return false };
+    unsafe {
+        let p = &*(ev.data as *const mpv_event_property);
+        if p.format != MPV_FORMAT_STRING {
+            return true;
+        }
+        let now = CStr::from_ptr(*(p.data as *const *const c_char)).to_string_lossy();
+        if now != *value {
+            let name_str = name.to_string_lossy();
+            log::warn!("{name_str} was changed to {now} by a profile; Kinoteka sets it back to {value}");
+            let rc = mpv_set_property_string(ctx, name.as_ptr(), cstr(value).as_ptr());
+            if let Err(e) = check(rc, &format!("set {name_str}={value}")) {
+                log::warn!("{e}");
+            }
+        }
+    }
+    true
+}
+
 /// Decodes one raw event. Returns `None` for events the app ignores.
 ///
 /// # Safety
@@ -158,6 +234,11 @@ unsafe fn decode(ev: &mpv_event) -> Option<MpvEvent> {
             MPV_EVENT_SHUTDOWN => Some(MpvEvent::Shutdown),
             MPV_EVENT_FILE_LOADED => Some(MpvEvent::FileLoaded),
             MPV_EVENT_VIDEO_RECONFIG => Some(MpvEvent::VideoReconfig),
+            MPV_EVENT_LOG_MESSAGE => {
+                let m = &*(ev.data as *const mpv_event_log_message);
+                let s = |p: *const c_char| CStr::from_ptr(p).to_string_lossy().into_owned();
+                Some(MpvEvent::Log { level: s(m.level), prefix: s(m.prefix), text: s(m.text).trim_end().to_owned() })
+            }
             MPV_EVENT_END_FILE => {
                 let ef = &*(ev.data as *const mpv_event_end_file);
                 let error = (ef.reason == MPV_END_FILE_REASON_ERROR).then(|| err_str(ef.error));
@@ -185,5 +266,19 @@ unsafe fn decode(ev: &mpv_event) -> Option<MpvEvent> {
             }
             _ => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn log_levels() {
+        assert_eq!(log_level("fatal"), log::Level::Error);
+        assert_eq!(log_level("error"), log::Level::Error);
+        assert_eq!(log_level("warn"), log::Level::Warn);
+        assert_eq!(log_level("info"), log::Level::Info);
+        assert_eq!(log_level("v"), log::Level::Debug);
     }
 }

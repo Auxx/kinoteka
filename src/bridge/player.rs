@@ -100,8 +100,8 @@ use crate::conf;
 use crate::geometry::physical_rect;
 #[cfg(windows)]
 use crate::mpv::config::mpv_keybindings;
-use crate::mpv::config::{mpv_options, start_mpv};
-use crate::mpv::{Mpv, MpvEvent};
+use crate::mpv::config::{guarded_options, mpv_options, start_mpv};
+use crate::mpv::{Mpv, MpvEvent, log_level};
 use crate::paths::url_to_path;
 use crate::playback::{FsRequest, PlaybackState, fs_request, seek_command};
 #[cfg(windows)]
@@ -232,7 +232,7 @@ impl qobject::Player {
         }
 
         let qt_thread = self.qt_thread();
-        mpv.start_events(move |e| {
+        mpv.start_events(&guarded_options(&opts), move |e| {
             let _ = qt_thread.queue(move |player| player.handle_event(e));
         });
 
@@ -396,6 +396,9 @@ impl qobject::Player {
     }
 
     fn handle_event(mut self: Pin<&mut Self>, e: MpvEvent) {
+        if let MpvEvent::Log { level, prefix, text } = &e {
+            return log::log!(log_level(level), "mpv [{prefix}] {text}");
+        }
         log::debug!("event {e:?}");
         if let MpvEvent::EndFile { error: Some(err) } = &e {
             log::error!("playback failed: {err}");

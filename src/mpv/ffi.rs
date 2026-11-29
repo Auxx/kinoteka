@@ -10,11 +10,13 @@ pub struct mpv_handle {
 
 pub type mpv_format = c_int;
 pub const MPV_FORMAT_NONE: mpv_format = 0;
+pub const MPV_FORMAT_STRING: mpv_format = 1;
 pub const MPV_FORMAT_FLAG: mpv_format = 3;
 pub const MPV_FORMAT_DOUBLE: mpv_format = 5;
 
 pub type mpv_event_id = c_int;
 pub const MPV_EVENT_SHUTDOWN: mpv_event_id = 1;
+pub const MPV_EVENT_LOG_MESSAGE: mpv_event_id = 2;
 pub const MPV_EVENT_END_FILE: mpv_event_id = 7;
 pub const MPV_EVENT_FILE_LOADED: mpv_event_id = 8;
 pub const MPV_EVENT_CLIENT_MESSAGE: mpv_event_id = 16;
@@ -54,6 +56,14 @@ pub struct mpv_event_client_message {
     pub args: *mut *const c_char,
 }
 
+#[repr(C)]
+pub struct mpv_event_log_message {
+    pub prefix: *const c_char,
+    pub level: *const c_char,
+    pub text: *const c_char,
+    pub log_level: c_int,
+}
+
 #[link(name = "mpv")]
 unsafe extern "C" {
     pub fn mpv_create() -> *mut mpv_handle;
@@ -69,6 +79,7 @@ unsafe extern "C" {
         name: *const c_char,
         format: mpv_format,
     ) -> c_int;
+    pub fn mpv_request_log_messages(ctx: *mut mpv_handle, min_level: *const c_char) -> c_int;
     pub fn mpv_wait_event(ctx: *mut mpv_handle, timeout: f64) -> *mut mpv_event;
     pub fn mpv_wakeup(ctx: *mut mpv_handle);
     pub fn mpv_terminate_destroy(ctx: *mut mpv_handle);
