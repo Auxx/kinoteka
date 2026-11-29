@@ -12,8 +12,15 @@ pub mod ffi {
     }
 }
 
-/// Uses `QT_QUICK_CONTROLS_STYLE` if the user set it, else FluentWinUI3.
+/// The platform's default Qt Quick Controls style.
+pub const DEFAULT_STYLE: &str = if cfg!(windows) { "FluentWinUI3" } else { "org.kde.desktop" };
+
+/// `QT_QUICK_CONTROLS_STYLE` if the user set it, else `DEFAULT_STYLE`.
+pub fn quick_style() -> String {
+    std::env::var("QT_QUICK_CONTROLS_STYLE").unwrap_or_else(|_| DEFAULT_STYLE.into())
+}
+
+/// Selects the style from `quick_style()`; call before loading QML.
 pub fn set_quick_style() {
-    let style = std::env::var("QT_QUICK_CONTROLS_STYLE").unwrap_or_else(|_| "FluentWinUI3".into());
-    ffi::kinoteka_set_quick_style(&cxx_qt_lib::QString::from(&style));
+    ffi::kinoteka_set_quick_style(&cxx_qt_lib::QString::from(&quick_style()));
 }

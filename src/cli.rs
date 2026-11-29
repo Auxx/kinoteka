@@ -8,6 +8,11 @@ pub struct CliOptions {
     pub screen: Option<usize>,
     /// File to open on start.
     pub file: Option<String>,
+    /// Testing aid: close the main window after this many seconds, the same
+    /// way the window's close button does.
+    pub quit_after: Option<u32>,
+    /// Testing aid: start in full screen.
+    pub fullscreen: bool,
 }
 
 /// Parses process arguments; the first item is the executable and is skipped.
@@ -16,6 +21,10 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<CliOptions,
     for arg in args.into_iter().skip(1) {
         if let Some(v) = arg.strip_prefix("--screen=") {
             o.screen = Some(v.parse().map_err(|_| format!("invalid --screen value '{v}'"))?);
+        } else if arg == "--fullscreen" {
+            o.fullscreen = true;
+        } else if let Some(v) = arg.strip_prefix("--quit-after=") {
+            o.quit_after = Some(v.parse().map_err(|_| format!("invalid --quit-after value '{v}'"))?);
         } else if arg.starts_with("--") {
             return Err(format!("unknown option '{arg}'"));
         } else if o.file.is_none() {
@@ -70,6 +79,19 @@ mod tests {
     fn positional_file() {
         let o = parse(&["kinoteka", r"C:\v\a b.mkv"]).unwrap();
         assert_eq!(o.file.as_deref(), Some(r"C:\v\a b.mkv"));
+    }
+
+    #[test]
+    fn quit_after_seconds() {
+        assert_eq!(parse(&["kinoteka", "--quit-after=8"]).unwrap().quit_after, Some(8));
+        assert_eq!(parse(&["kinoteka"]).unwrap().quit_after, None);
+        assert!(parse(&["kinoteka", "--quit-after=x"]).is_err());
+    }
+
+    #[test]
+    fn fullscreen_flag() {
+        assert!(parse(&["kinoteka", "--fullscreen"]).unwrap().fullscreen);
+        assert!(!parse(&["kinoteka"]).unwrap().fullscreen);
     }
 
     #[test]

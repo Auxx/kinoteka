@@ -2,10 +2,16 @@
 
 #include <QtCore/QString>
 #include <QtQuick/QQuickItem>
+#include <QtQuick/QQuickWindow>
 #include <cstdint>
 
 // Native handle (HWND) of the window that contains `item`, or 0.
 std::uint64_t kinoteka_window_id(QQuickItem* item);
+
+// Makes `child` a child window of `item`'s window (on Wayland: a
+// wl_subsurface). Its x/y become relative to that window.
+
+void kinoteka_embed_window(QQuickWindow* child, QQuickItem* item);
 
 // Selects the Qt Quick Controls style. Must run before the QML engine loads.
 // (Setting QT_QUICK_CONTROLS_STYLE from Rust doesn't reach Qt on Windows:

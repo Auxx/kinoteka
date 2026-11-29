@@ -8,7 +8,9 @@ pub mod qobject {
 
         include!("helpers.h");
         type QQuickItem;
+        type QQuickWindow;
         unsafe fn kinoteka_window_id(item: *mut QQuickItem) -> u64;
+        unsafe fn kinoteka_embed_window(child: *mut QQuickWindow, item: *mut QQuickItem);
     }
 
     #[auto_cxx_name]
@@ -16,6 +18,8 @@ pub mod qobject {
         #[qobject]
         #[qml_element]
         #[qproperty(i32, initial_screen, READ, CONSTANT)]
+        /// Testing aid (`--quit-after`): seconds until the window closes, or 0.
+        #[qproperty(i32, quit_after, READ, CONSTANT)]
         #[qproperty(f64, position)]
         #[qproperty(f64, duration)]
         #[qproperty(bool, paused)]
@@ -28,6 +32,11 @@ pub mod qobject {
         /// Creates the video child window inside `item`'s window and starts mpv.
         #[qinvokable]
         unsafe fn attach_video(self: Pin<&mut Player>, item: *mut QQuickItem);
+
+        /// Makes `window` a child window of `item`'s window (Wayland
+        /// full-screen overlay: a subsurface above the video).
+        #[qinvokable]
+        unsafe fn embed_window(self: &Player, window: *mut QQuickWindow, item: *mut QQuickItem);
 
         /// Places the video window, in logical coordinates of the main window.
         #[qinvokable]
@@ -69,12 +78,22 @@ use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
 
 use crate::cli::options;
+#[cfg(windows)]
 use crate::geometry::physical_rect;
-use crate::mpv::config::{mpv_keybindings, mpv_options};
+use crate::mpv::config::mpv_options;
+#[cfg(windows)]
+use crate::mpv::config::mpv_keybindings;
 use crate::mpv::{Mpv, MpvEvent};
 use crate::paths::url_to_path;
 use crate::playback::{FsRequest, PlaybackState, fs_request, seek_command};
+#[cfg(windows)]
 use crate::video_host::VideoHost;
+#[cfg(target_os = "linux")]
+use crate::bridge::video::ffi::{
+    KinotekaVideoSurface, VideoColorSpec, kinoteka_video_create, kinoteka_video_set_color, kinoteka_video_set_geometry,
+};
+#[cfg(target_os = "linux")]
+use crate::color::{SurfaceColor, VideoColor, mpv_targets, surface_color};
 
 /// Set `KINOTEKA_DEBUG=1` to log mpv commands and events to stderr.
 fn debug() -> bool {
@@ -84,6 +103,7 @@ fn debug() -> bool {
 
 pub struct PlayerRust {
     initial_screen: i32,
+    quit_after: i32,
     position: f64,
     duration: f64,
     paused: bool,
@@ -92,9 +112,14 @@ pub struct PlayerRust {
     time_text: QString,
     fullscreen: bool,
     state: PlaybackState,
-    // Field order matters: mpv must shut down before its window goes away.
+    // Windows: mpv must shut down before its window goes away. Linux: the
+    // video surface (and its render context) must go before mpv, because
+    // mpv_terminate_destroy waits for the render context to be freed.
     mpv: Option<Mpv>,
+    #[cfg(windows)]
     host: Option<VideoHost>,
+    #[cfg(target_os = "linux")]
+    video: Option<cxx::UniquePtr<KinotekaVideoSurface>>,
 }
 
 impl Default for PlayerRust {
@@ -102,6 +127,7 @@ impl Default for PlayerRust {
         let o = options();
         Self {
             initial_screen: o.screen.map_or(-1, |s| s as i32),
+            quit_after: o.quit_after.map_or(0, |s| s as i32),
             position: 0.0,
             duration: 0.0,
             paused: false,
@@ -111,17 +137,27 @@ impl Default for PlayerRust {
             fullscreen: false,
             state: PlaybackState::default(),
             mpv: None,
+            #[cfg(windows)]
             host: None,
+            #[cfg(target_os = "linux")]
+            video: None,
         }
     }
 }
 
 impl Drop for PlayerRust {
     fn drop(&mut self) {
+        #[cfg(target_os = "linux")]
+        {
+            self.video = None;
+        }
         if let Some(mpv) = self.mpv.take() {
             mpv.shutdown();
         }
-        self.host = None;
+        #[cfg(windows)]
+        {
+            self.host = None;
+        }
     }
 }
 
@@ -130,20 +166,26 @@ impl qobject::Player {
         if self.mpv.is_some() {
             return;
         }
-        // SAFETY: QML passes a live item.
-        let parent = unsafe { qobject::kinoteka_window_id(item) };
-        if parent == 0 {
-            eprintln!("kinoteka: video item has no window");
-            return;
-        }
-        let host = match VideoHost::new(parent) {
-            Ok(h) => h,
-            Err(e) => return eprintln!("kinoteka: {e}"),
-        };
-
-        let wid = host.hwnd().to_string();
         let mut opts = mpv_options();
+
+        #[cfg(windows)]
+        let host = {
+            // SAFETY: QML passes a live item.
+            let parent = unsafe { qobject::kinoteka_window_id(item) };
+            if parent == 0 {
+                eprintln!("kinoteka: video item has no window");
+                return;
+            }
+            match VideoHost::new(parent) {
+                Ok(h) => h,
+                Err(e) => return eprintln!("kinoteka: {e}"),
+            }
+        };
+        #[cfg(windows)]
+        let wid = host.hwnd().to_string();
+        #[cfg(windows)]
         opts.push(("wid", &wid));
+
         // Diagnostics: KINOTEKA_MPV_LOG=<file> writes mpv's log with input tracing.
         let log_file = std::env::var("KINOTEKA_MPV_LOG").ok();
         if let Some(f) = &log_file {
@@ -154,6 +196,13 @@ impl qobject::Player {
             Ok(m) => m,
             Err(e) => return eprintln!("kinoteka: {e}"),
         };
+        #[cfg(target_os = "linux")]
+        // SAFETY: QML passes a live item; mpv outlives the surface (dropped first).
+        let video = match unsafe { kinoteka_video_create(item.cast(), mpv.raw()) } {
+            v if v.is_null() => return eprintln!("kinoteka: video item has no window"),
+            v => v,
+        };
+        #[cfg(windows)]
         for (key, cmd) in mpv_keybindings() {
             if let Err(e) = mpv.command(&["keybind", key, cmd]) {
                 eprintln!("kinoteka: {e}");
@@ -169,9 +218,19 @@ impl qobject::Player {
         });
 
         let file = options().file.clone();
+        if options().fullscreen {
+            self.as_mut().apply_fullscreen(true);
+        }
         {
             let mut rust = self.as_mut().rust_mut();
-            rust.host = Some(host);
+            #[cfg(windows)]
+            {
+                rust.host = Some(host);
+            }
+            #[cfg(target_os = "linux")]
+            {
+                rust.video = Some(video);
+            }
             rust.mpv = Some(mpv);
         }
         if let Some(f) = file {
@@ -179,9 +238,24 @@ impl qobject::Player {
         }
     }
 
-    fn set_video_rect(self: Pin<&mut Self>, x: f64, y: f64, w: f64, h: f64, dpr: f64) {
+    unsafe fn embed_window(&self, window: *mut qobject::QQuickWindow, item: *mut qobject::QQuickItem) {
+        // SAFETY: QML passes live objects.
+        unsafe { qobject::kinoteka_embed_window(window, item) };
+    }
+
+    #[allow(unused_mut)]
+    fn set_video_rect(mut self: Pin<&mut Self>, x: f64, y: f64, w: f64, h: f64, dpr: f64) {
+        #[cfg(windows)]
         if let Some(host) = &self.host {
             host.set_rect(physical_rect(x, y, w, h, dpr));
+        }
+        // Qt scales child windows itself (fractional scales included).
+        #[cfg(target_os = "linux")]
+        {
+            let _ = dpr;
+            if let Some(video) = self.as_mut().rust_mut().video.as_mut() {
+                kinoteka_video_set_geometry(video.pin_mut(), x, y, w, h);
+            }
         }
     }
 
@@ -214,11 +288,25 @@ impl qobject::Player {
     }
 
     fn shutdown(mut self: Pin<&mut Self>) {
+        if debug() {
+            if let Some(mpv) = &self.mpv {
+                for p in ["display-sync-active", "display-fps", "estimated-display-fps", "video-sync", "interpolation", "frame-drop-count", "decoder-frame-drop-count", "vo-delayed-frame-count", "mistimed-frame-count", "vsync-jitter"] {
+                    eprintln!("kinoteka: {p} = {}", mpv.get_property_string(p).unwrap_or_default());
+                }
+            }
+        }
         let mut rust = self.as_mut().rust_mut();
+        #[cfg(target_os = "linux")]
+        {
+            rust.video = None;
+        }
         if let Some(mpv) = rust.mpv.take() {
             mpv.shutdown();
         }
-        rust.host = None;
+        #[cfg(windows)]
+        {
+            rust.host = None;
+        }
     }
 
     fn apply_fullscreen(mut self: Pin<&mut Self>, on: bool) {
@@ -231,6 +319,37 @@ impl qobject::Player {
             let _ = mpv.set_property_string("cursor-autohide", if on { "2000" } else { "no" });
         }
         self.fullscreen_changed();
+    }
+
+    /// Linux: tags the video surface with the file's colour space and sets
+    /// mpv's output targets to match (what `target-colorspace-hint` does in
+    /// standalone mpv).
+    #[cfg(target_os = "linux")]
+    fn apply_video_color(mut self: Pin<&mut Self>) {
+        let Some(mpv) = &self.mpv else { return };
+        let mut color = surface_color(&VideoColor::from_mpv(|k| mpv.get_property_string(k)));
+        if debug() {
+            eprintln!("kinoteka: video colour {color:?}");
+        }
+        // Tag first: if the compositor rejects the tag, the surface is left
+        // untagged and mpv must output what that means (SDR), or the two
+        // would disagree and colours would be badly wrong.
+        let spec = VideoColorSpec::from(&color);
+        let tagged = match self.as_mut().rust_mut().video.as_mut() {
+            Some(video) => kinoteka_video_set_color(video.pin_mut(), &spec),
+            None => false,
+        };
+        if !tagged {
+            eprintln!("kinoteka: could not tag the video surface's colour space; falling back to SDR output");
+            color = SurfaceColor::untagged();
+        }
+        if let Some(mpv) = &self.mpv {
+            for (name, value) in mpv_targets(&color) {
+                if let Err(e) = mpv.set_property_string(name, &value) {
+                    eprintln!("kinoteka: {e}");
+                }
+            }
+        }
     }
 
     fn load(&self, path: &str) {
@@ -256,6 +375,16 @@ impl qobject::Player {
         if let MpvEvent::EndFile { error: Some(err) } = &e {
             eprintln!("kinoteka: playback failed: {err}");
         }
+        if e == MpvEvent::VideoReconfig && debug() {
+            if let Some(mpv) = &self.mpv {
+                eprintln!("kinoteka: hwdec-current = {}", mpv.get_property_string("hwdec-current").unwrap_or_default());
+            }
+        }
+        #[cfg(target_os = "linux")]
+        if e == MpvEvent::VideoReconfig {
+            self.as_mut().apply_video_color();
+        }
+        #[cfg(windows)]
         if e == MpvEvent::VideoReconfig {
             // mpv (re)created its window, disabled; give it the mouse back.
             if let Some(host) = &self.host {

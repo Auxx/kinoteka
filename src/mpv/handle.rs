@@ -63,6 +63,11 @@ impl Mpv {
         Ok(mpv)
     }
 
+    /// The raw `mpv_handle*`, for the C++ render context (Linux).
+    pub fn raw(&self) -> usize {
+        self.ctx.0 as usize
+    }
+
     pub fn command(&self, args: &[&str]) -> Result<(), String> {
         let owned: Vec<CString> = args.iter().map(|a| cstr(a)).collect();
         let mut ptrs: Vec<*const c_char> = owned.iter().map(|c| c.as_ptr()).collect();

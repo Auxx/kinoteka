@@ -7,6 +7,7 @@ pub const MSG_EXIT_FS: &str = "kinoteka-exit-fullscreen";
 
 /// Options set before `mpv_initialize`. The first six mirror the owner's
 /// mpv.net `mpv.conf` so the colour comparison is fair.
+#[cfg(windows)]
 pub fn mpv_options() -> Vec<(&'static str, &'static str)> {
     vec![
         ("vo", "gpu-next"),
@@ -25,8 +26,30 @@ pub fn mpv_options() -> Vec<(&'static str, &'static str)> {
     ]
 }
 
+/// Options set before `mpv_initialize` on Linux, where mpv renders through
+/// the render API into Kinoteka's own surface. Mirrors the owner's
+/// `~/.config/mpv/mpv.conf` where it applies. The output colour space
+/// (`target-*`) is set per file, see `crate::color`.
+#[cfg(not(windows))]
+pub fn mpv_options() -> Vec<(&'static str, &'static str)> {
+    vec![
+        ("vo", "libmpv"),
+        ("profile", "high-quality"),
+        // Required on the owner's machine: mpv crashes without it.
+        ("hwdec", "nvdec"),
+        ("video-sync", "display-resample"),
+        ("interpolation", "yes"),
+        ("tscale", "oversample"),
+        ("keep-open", "yes"),
+        // Input is handled by Qt; mpv has no window of its own.
+        ("input-default-bindings", "no"),
+        ("osc", "no"),
+    ]
+}
+
 /// Key bindings installed with mpv's `keybind` command, as (key, command).
 /// They fire when mpv's video window has the focus.
+#[cfg(windows)]
 pub fn mpv_keybindings() -> Vec<(&'static str, &'static str)> {
     vec![
         ("MBTN_LEFT_DBL", "script-message kinoteka-toggle-fullscreen"),
@@ -43,6 +66,7 @@ mod tests {
         opts.iter().find(|(k, _)| *k == key).map(|(_, v)| *v)
     }
 
+    #[cfg(windows)]
     #[test]
     fn options_match_spec() {
         let o = mpv_options();
@@ -63,6 +87,7 @@ mod tests {
         assert_eq!(get(&o, "script-opts"), None);
     }
 
+    #[cfg(windows)]
     #[test]
     fn keybindings() {
         let k = mpv_keybindings();
@@ -72,5 +97,25 @@ mod tests {
         assert_eq!(get("ESC"), Some("script-message kinoteka-exit-fullscreen"));
         assert_eq!(MSG_TOGGLE_FS, "kinoteka-toggle-fullscreen");
         assert_eq!(MSG_EXIT_FS, "kinoteka-exit-fullscreen");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_options_pin_nvdec() {
+        let o = mpv_options();
+        for (k, v) in [
+            ("vo", "libmpv"),
+            ("profile", "high-quality"),
+            ("hwdec", "nvdec"),
+            ("video-sync", "display-resample"),
+            ("interpolation", "yes"),
+            ("tscale", "oversample"),
+            ("keep-open", "yes"),
+            ("input-default-bindings", "no"),
+            ("osc", "no"),
+        ] {
+            assert_eq!(get(&o, k), Some(v), "{k}");
+        }
+        assert!(!o.contains(&("hwdec", "auto")));
     }
 }

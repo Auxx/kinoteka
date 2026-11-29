@@ -2,6 +2,14 @@
 
 Working notes for a cross-platform (Linux + Windows) desktop video player with **correct HDR output**, built on **libmpv** with a **Rust + Qt Quick** front end.
 
+> **Superseded in part (2026-11-29):** both prototypes are done. Where this
+> brief differs from them, the prototype specs and reports win:
+> [Windows report](prototype/windows-prototype-report.md),
+> [Linux report](prototype/linux-prototype-report.md), and
+> [`architecture/decisions.md`](architecture/decisions.md). In particular the
+> phase plan in section 5 (an HDR-only Linux spike) and the "child `QWindow`
+> with Qt's OpenGL" approach for Linux are out of date.
+
 > **Update (2026-11-29):** the UI uses plain **Qt Quick / Qt Quick Controls**, not
 > Kirigami, so it looks native on both Windows and KDE. See D-1.1 in
 > [`architecture/decisions.md`](architecture/decisions.md).

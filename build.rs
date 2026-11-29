@@ -8,20 +8,111 @@ const MPV_DIR: &str = "third_party/mpv/windows-x86_64";
 const MPV_DLL: &str = "libmpv-2.dll";
 
 fn main() {
-    CxxQtBuilder::new_qml_module(
-        QmlModule::new("com.kinoteka.app").qml_files(["qml/Main.qml", "qml/Controls.qml", "qml/FsOverlay.qml"]),
+    let windows = env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows");
+
+    let mut builder = CxxQtBuilder::new_qml_module(
+        QmlModule::new("com.kinoteka.app").qml_files([
+            "qml/Main.qml",
+            "qml/Controls.qml",
+            "qml/FsOverlay.qml",
+            "qml/FsOverlayWayland.qml",
+        ]),
     )
     .qt_module("Quick")
     .qt_module("QuickControls2")
     .files(["src/bridge/player.rs", "src/bridge/app.rs"])
     .include_dir("cpp")
-    .cpp_file("cpp/helpers.cpp")
-    .build();
+    .cpp_file("cpp/helpers.cpp");
+    // SAFETY: only adds a warning flag.
+    builder = unsafe {
+        // GCC 16 warns about Qt 6.11's own headers (QChar); not our code.
+        builder.cc_builder(|cc| {
+            cc.flag_if_supported("-Wno-sfinae-incomplete");
+        })
+    };
+    if !windows {
+        let gui_private = qt_gui_private_includes();
+        let protocols = generate_wayland_protocols();
+        // SAFETY: only adds include directories and the generated protocol code.
+        builder = unsafe {
+            builder.cc_builder(move |cc| {
+                for dir in &gui_private {
+                    cc.include(dir);
+                }
+                cc.include(&protocols.include_dir);
+            })
+        };
+        // QApplication: the org.kde.desktop style draws through QStyle.
+        builder = builder
+            .qt_module("Widgets")
+            .files(["src/bridge/linux_app.rs", "src/bridge/video.rs"])
+            .cpp_file("cpp/app.cpp")
+            .cpp_file("cpp/video_surface.cpp")
+            .cpp_file("cpp/color_surface.cpp");
+    }
+    builder.build();
 
-    link_mpv();
+    if windows {
+        link_mpv();
+        println!("cargo::rerun-if-changed={MPV_DIR}");
+    } else {
+        // System libmpv (Fedora's mpv-devel).
+        pkg_config::probe_library("mpv").expect("libmpv not found; install mpv-devel (see README.md)");
+        // The video surface drives its own EGL on the Wayland surface.
+        for lib in ["egl", "wayland-egl", "wayland-client"] {
+            pkg_config::probe_library(lib).unwrap_or_else(|e| panic!("{lib} not found: {e}"));
+        }
+    }
     println!("cargo::rerun-if-changed=qml");
     println!("cargo::rerun-if-changed=cpp");
-    println!("cargo::rerun-if-changed={MPV_DIR}");
+}
+
+struct WaylandProtocols {
+    include_dir: PathBuf,
+}
+
+/// Generates the color-management-v1 client header and glue code with
+/// `wayland-scanner` (protocol XML from wayland-protocols-devel).
+fn generate_wayland_protocols() -> WaylandProtocols {
+    let out = PathBuf::from(env::var("OUT_DIR").unwrap()).join("wayland");
+    fs::create_dir_all(&out).unwrap();
+    let pkgdatadir = pkg_config::get_variable("wayland-protocols", "pkgdatadir")
+        .expect("wayland-protocols not found; install wayland-protocols-devel");
+    let xml = PathBuf::from(pkgdatadir).join("staging/color-management/color-management-v1.xml");
+    let header = out.join("color-management-v1-client-protocol.h");
+    let code = out.join("color-management-v1-protocol.c");
+    for (mode, dest) in [("client-header", &header), ("private-code", &code)] {
+        let status = Command::new("wayland-scanner")
+            .arg(mode)
+            .arg(&xml)
+            .arg(dest)
+            .status()
+            .expect("wayland-scanner not found; install wayland-devel");
+        assert!(status.success(), "wayland-scanner {mode} failed");
+    }
+    println!("cargo::rerun-if-changed={}", xml.display());
+    // The glue code is C (C linkage for the interface symbols).
+    cc::Build::new().file(&code).compile("kinoteka_wayland_protocols");
+    WaylandProtocols { include_dir: out }
+}
+
+/// Include directories for QtCore's and QtGui's private headers (`qpa/qplatformwindow_p.h`
+/// for the video window's `wl_surface`), from `qmake6 -query`.
+fn qt_gui_private_includes() -> Vec<PathBuf> {
+    let qmake = env::var("QMAKE").unwrap_or_else(|_| "qmake6".into());
+    let query = |key: &str| {
+        let out = Command::new(&qmake).args(["-query", key]).output().expect("qmake6 not found");
+        String::from_utf8(out.stdout).unwrap().trim().to_string()
+    };
+    let (headers, version) = (PathBuf::from(query("QT_INSTALL_HEADERS")), query("QT_VERSION"));
+    let mut dirs = Vec::new();
+    for module in ["QtCore", "QtGui"] {
+        let base = headers.join(module).join(&version);
+        assert!(base.exists(), "{} not found; install qt6-qtbase-private-devel", base.display());
+        dirs.push(base.join(module));
+        dirs.push(base);
+    }
+    dirs
 }
 
 /// Links libmpv and copies its DLL next to the binaries (and test binaries).
