@@ -11,17 +11,17 @@ Window {
     id: overlay
 
     required property var player
-    required property Window mainWindow
+    required property Window ownerWindow
 
     readonly property int stripHeight: 12
     readonly property int expandedHeight: controls.implicitHeight + 16
     property bool expanded: false
 
     // Owned by the main window, so it stays above it (and only above it).
-    transientParent: mainWindow
+    transientParent: ownerWindow
     flags: Qt.FramelessWindowHint | Qt.Tool | Qt.WindowDoesNotAcceptFocus
     visible: player.fullscreen
-    screen: mainWindow.screen
+    screen: ownerWindow.screen
 
     x: screen.virtualX
     width: screen.width
