@@ -13,7 +13,11 @@ pub struct PlaybackState {
 }
 
 impl PlaybackState {
-    pub fn apply(&mut self, e: &MpvEvent) {
+    /// Updates the state from an mpv event. Returns true when this event
+    /// reached the end of the file: `eof` turned from false to true, which
+    /// happens once per end (REQ-PLAY-003).
+    pub fn apply(&mut self, e: &MpvEvent) -> bool {
+        let was_eof = self.eof;
         match e {
             MpvEvent::TimePos(p) => self.position = *p,
             MpvEvent::Duration(d) => self.duration = *d,
@@ -28,6 +32,7 @@ impl PlaybackState {
             }
             MpvEvent::ClientMessage(_) | MpvEvent::VideoReconfig | MpvEvent::Log { .. } | MpvEvent::Shutdown => {}
         }
+        !was_eof && self.eof
     }
 
     fn known_duration(&self) -> Option<f64> {
@@ -178,6 +183,35 @@ mod tests {
         assert_eq!(fs_request(&args(&["kinoteka-exit-fullscreen"])), Some(FsRequest::Exit));
         assert_eq!(fs_request(&args(&["osc-visibility", "auto"])), None);
         assert_eq!(fs_request(&[]), None);
+    }
+
+    #[test]
+    fn advances_when_eof_turns_true() {
+        let mut s = playing(9.9, 10.0);
+        assert!(s.apply(&MpvEvent::EofReached(true)));
+    }
+
+    #[test]
+    fn advances_once_per_end() {
+        let mut s = playing(9.9, 10.0);
+        assert!(s.apply(&MpvEvent::EofReached(true)));
+        assert!(!s.apply(&MpvEvent::EofReached(true)));
+    }
+
+    #[test]
+    fn eof_false_does_not_advance() {
+        let mut s = playing(1.0, 10.0);
+        assert!(!s.apply(&MpvEvent::EofReached(false)));
+        assert!(!s.apply(&MpvEvent::TimePos(Some(2.0))));
+    }
+
+    #[test]
+    fn new_file_resets_eof() {
+        let mut s = playing(9.9, 10.0);
+        assert!(s.apply(&MpvEvent::EofReached(true)));
+        s.apply(&MpvEvent::EndFile { error: None });
+        s.apply(&MpvEvent::FileLoaded);
+        assert!(s.apply(&MpvEvent::EofReached(true)));
     }
 
     #[test]
