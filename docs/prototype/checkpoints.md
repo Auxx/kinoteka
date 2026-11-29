@@ -184,6 +184,7 @@ monitors.
 - **Display sync was off** during checkpoints 1–3: mpv can't measure the
   refresh rate through the render API. Now set from the monitor
   (`display-fps-override`), so `display-resample` and interpolation work.
-  **The owner should recheck smoothness.**
+  **Owner rechecked** with multiple videos after the fixes: "everything
+  works exceptionally well".
 - **8-bit dithering** of mpv's output removed (`dither-depth=no` on the FP16
   surface).

@@ -19,6 +19,9 @@ separate HDR-tagged subsurface that libmpv renders into.
 | UI visible and usable with the mouse | **Pass** | **Pass** | Owner, checkpoints 2+3: "everything works". |
 | No stutter or flicker while the controls show or hide | n/a | **Pass** | Owner, checkpoint 3. |
 
+After the final-review fixes (display sync on, no 8-bit dithering), the
+owner tested multiple videos again: "everything works exceptionally well".
+
 Reference: the owner's own `mpv` 0.41 with `~/.config/mpv/mpv.conf`
 (`vo=gpu-next`, `gpu-api=vulkan`, `target-colorspace-hint=yes`), side by
 side on the same monitor.
