@@ -126,7 +126,8 @@ fn option_name(line: &str) -> Option<(&str, &str)> {
     Some((&line[..dashes + len], &bare[..len]))
 }
 
-fn is_ignored(name: &str) -> bool {
+/// Whether the option `name` (without `--`) is on [`IGNORED`], in any form.
+pub fn is_ignored(name: &str) -> bool {
     let listed = |name: &str| IGNORED.iter().any(|o| if o.prefix { name.starts_with(o.name) } else { name == o.name });
     listed(name) || name.strip_prefix("no-").is_some_and(listed)
 }
