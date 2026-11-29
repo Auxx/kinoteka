@@ -108,7 +108,14 @@ mpv.net's DLL for a like-for-like comparison; it wasn't needed.
      `windeployqt` must run with `--release`.
    - *Import library:* `mpv.lib` is generated from the DLL's exports, instead
      of using the MinGW `libmpv.dll.a`.
-5. **The hot strip receiving mouse events.** As expected, a fully transparent
+5. **Shutdown order** (found in the final code review).
+   - *Cause:* closing the window makes Qt destroy the native window tree,
+     including mpv's child window, before Rust stopped mpv in `Drop`. A
+     diagnostic confirmed the video window no longer existed at that point.
+   - *Fix:* `Player.shutdown()` is called from `onClosing`, so mpv stops while
+     its window still exists.
+   - *Rule:* with `wid`, always stop mpv before its parent window goes away.
+6. **The hot strip receiving mouse events.** As expected, a fully transparent
    pixel in a layered window lets the mouse through. An alpha of `#01` was
    enough; no hit-test hook was needed.
 
