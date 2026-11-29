@@ -23,7 +23,7 @@ equal, compared case-insensitively on Windows (Unicode lower case, as
 (`FILMS~1`) are not resolved: the same file reached by two such paths counts
 as two files. _(My call: resolving links would need the file to exist, and a
 missing recent file still has to be matched.)_ A kept path keeps the
-spelling it was first opened with: opening `c:ilms.mkv` again doesn't
+spelling it was first opened with: opening `c:\films\a.mkv` again doesn't
 change a kept `C:\Films\A.mkv`. (Owner decision, 2026-11-29.)
 
 ## REQ-PLAY-001: Folder list
