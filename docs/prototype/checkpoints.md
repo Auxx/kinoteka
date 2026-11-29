@@ -144,3 +144,33 @@ Asked why the embedded mpv uses the `gpu` renderer: libmpv's render API
 contexts mpv creates itself. For PQ it makes no difference here, because mpv
 passes PQ through and KWin tone-maps. Whether a newer libmpv offers
 `gpu-next` through the render API is a question for the bundled libmpv.
+
+### Checkpoints 2 and 3: windowed controls, full screen with the hot strip (2026-11-29)
+
+Merged into one stop: the builder has no way to drive the mouse on Wayland,
+and the owner had already used the menu over the video at checkpoint 1.
+
+**Builder's own check.** With `--fullscreen` on DP-3:
+
+- `xdg_toplevel.set_fullscreen` on DP-3, video buffer 3840×2160.
+- The overlay is a second `wl_subsurface`, created after the video one and
+  therefore stacked above it. Forced open, its controls draw over the HDR
+  video.
+- The video `wl_surface` isn't recreated when entering full screen, so its
+  HDR tag stays.
+- Closing (windowed or full screen) exits about 1 s later, 4 of 4 runs.
+
+**Found while building.**
+
+- Qt 6.11's QML `Window` has no `parent` property, so the overlay is made a
+  child window from C++ (`QWindow::setParent`).
+- That also makes it a QObject child of the main window, so closing crashed
+  (double delete by the main window and the `Loader`). The overlay is now
+  unloaded in `onClosing`.
+- Qt's `surfaceDestroyed` signal reached the video surface after its own
+  destructor had run (crash or hang at shutdown). The surface now destroys
+  its platform window itself.
+
+**Owner's findings.** Everything works: seek bar, Play/Pause, double-click,
+F11/Esc, the hot strip, cursor hiding, colours in full screen, on both
+monitors.
