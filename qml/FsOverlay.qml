@@ -20,7 +20,7 @@ Window {
     // Owned by the main window, so it stays above it (and only above it).
     transientParent: mainWindow
     flags: Qt.FramelessWindowHint | Qt.Tool | Qt.WindowDoesNotAcceptFocus
-    visible: player.fullscreen && !player.fsControlsOsc
+    visible: player.fullscreen
     screen: mainWindow.screen
 
     x: screen.virtualX

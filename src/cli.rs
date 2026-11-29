@@ -2,19 +2,8 @@
 
 use std::sync::OnceLock;
 
-/// Which controls to show in full screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum FsControls {
-    /// Qt hot-strip overlay window.
-    #[default]
-    Qt,
-    /// mpv's built-in on-screen controller.
-    Osc,
-}
-
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CliOptions {
-    pub fs_controls: FsControls,
     /// Index into the list of screens to open the window on.
     pub screen: Option<usize>,
     /// File to open on start.
@@ -25,13 +14,7 @@ pub struct CliOptions {
 pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<CliOptions, String> {
     let mut o = CliOptions::default();
     for arg in args.into_iter().skip(1) {
-        if let Some(v) = arg.strip_prefix("--fs-controls=") {
-            o.fs_controls = match v {
-                "qt" => FsControls::Qt,
-                "osc" => FsControls::Osc,
-                _ => return Err(format!("invalid --fs-controls value '{v}' (expected qt or osc)")),
-            };
-        } else if let Some(v) = arg.strip_prefix("--screen=") {
+        if let Some(v) = arg.strip_prefix("--screen=") {
             o.screen = Some(v.parse().map_err(|_| format!("invalid --screen value '{v}'"))?);
         } else if arg.starts_with("--") {
             return Err(format!("unknown option '{arg}'"));
@@ -67,16 +50,14 @@ mod tests {
     #[test]
     fn defaults() {
         let o = parse(&["kinoteka"]).unwrap();
-        assert_eq!(o.fs_controls, FsControls::Qt);
         assert_eq!(o.screen, None);
         assert_eq!(o.file, None);
     }
 
     #[test]
-    fn fs_controls_osc() {
-        assert_eq!(parse(&["kinoteka", "--fs-controls=osc"]).unwrap().fs_controls, FsControls::Osc);
-        assert_eq!(parse(&["kinoteka", "--fs-controls=qt"]).unwrap().fs_controls, FsControls::Qt);
-        assert!(parse(&["kinoteka", "--fs-controls=x"]).is_err());
+    fn fs_controls_flag_removed() {
+        // The mpv OSC variant was dropped; the flag no longer exists.
+        assert!(parse(&["kinoteka", "--fs-controls=qt"]).is_err());
     }
 
     #[test]

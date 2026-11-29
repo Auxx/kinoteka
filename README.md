@@ -36,7 +36,6 @@ From PowerShell in the repository root:
 ```powershell
 ./scripts/run.ps1                       # opens on monitor 1 (the secondary one)
 ./scripts/run.ps1 -File D:\video\hdr.mkv
-./scripts/run.ps1 -FsControls osc       # mpv's OSC for full-screen controls
 ./scripts/run.ps1 -MpvDll C:\soft\mpv.net\libmpv-2.dll   # compare another libmpv
 ```
 

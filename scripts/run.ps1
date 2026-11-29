@@ -1,16 +1,14 @@
 # Builds Kinoteka, deploys Qt next to the binary and runs it.
 #
-#   ./scripts/run.ps1 [-Screen 1] [-FsControls qt|osc] [-File <video>] [-MpvDll <path>] [-Release]
+#   ./scripts/run.ps1 [-Screen 1] [-File <video>] [-MpvDll <path>] [-Release]
 #
 # -Screen      index of the monitor to open on (default 1, the secondary monitor)
-# -FsControls  full-screen controls: qt (hot-strip overlay, default) or osc (mpv's OSC)
 # -File        video to open on start
 # -MpvDll      use another libmpv-2.dll (e.g. C:\soft\mpv.net\libmpv-2.dll) for comparison
 # -Release     build and run the release profile
 
 param(
     [int]$Screen = 1,
-    [ValidateSet('qt', 'osc')][string]$FsControls = 'qt',
     [string]$File,
     [string]$MpvDll,
     [switch]$Release
@@ -45,7 +43,7 @@ try {
     Copy-Item -Force $dll (Join-Path $outDir 'libmpv-2.dll')
     Write-Host "libmpv: $dll"
 
-    $appArgs = @("--screen=$Screen", "--fs-controls=$FsControls")
+    $appArgs = @("--screen=$Screen")
     if ($File) { $appArgs += (Resolve-Path $File).Path }
     & $exe @appArgs
 }

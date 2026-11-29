@@ -7,7 +7,7 @@ fn main() {
         Ok(o) => cli::set_options(o),
         Err(e) => {
             eprintln!("kinoteka: {e}");
-            eprintln!("usage: kinoteka [--fs-controls=qt|osc] [--screen=N] [FILE]");
+            eprintln!("usage: kinoteka [--screen=N] [FILE]");
             std::process::exit(2);
         }
     }

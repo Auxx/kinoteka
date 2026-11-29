@@ -16,7 +16,6 @@ pub mod qobject {
         #[qobject]
         #[qml_element]
         #[qproperty(i32, initial_screen, READ, CONSTANT)]
-        #[qproperty(bool, fs_controls_osc, READ, CONSTANT)]
         #[qproperty(f64, position)]
         #[qproperty(f64, duration)]
         #[qproperty(bool, paused)]
@@ -63,7 +62,7 @@ use std::pin::Pin;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
 
-use crate::cli::{FsControls, options};
+use crate::cli::options;
 use crate::geometry::physical_rect;
 use crate::mpv::config::{mpv_keybindings, mpv_options};
 use crate::mpv::{Mpv, MpvEvent};
@@ -79,7 +78,6 @@ fn debug() -> bool {
 
 pub struct PlayerRust {
     initial_screen: i32,
-    fs_controls_osc: bool,
     position: f64,
     duration: f64,
     paused: bool,
@@ -98,7 +96,6 @@ impl Default for PlayerRust {
         let o = options();
         Self {
             initial_screen: o.screen.map_or(-1, |s| s as i32),
-            fs_controls_osc: o.fs_controls == FsControls::Osc,
             position: 0.0,
             duration: 0.0,
             paused: false,
@@ -139,7 +136,7 @@ impl qobject::Player {
         };
 
         let wid = host.hwnd().to_string();
-        let mut opts = mpv_options(options().fs_controls);
+        let mut opts = mpv_options();
         opts.push(("wid", &wid));
         // Diagnostics: KINOTEKA_MPV_LOG=<file> writes mpv's log with input tracing.
         let log_file = std::env::var("KINOTEKA_MPV_LOG").ok();
