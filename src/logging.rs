@@ -45,16 +45,27 @@ pub fn open_log_file(data_dir: &Path) -> Option<File> {
 }
 
 /// Writes each record to stderr (prefixed `kinoteka: `) and to the log file.
+/// Write errors are ignored: a closed terminal must not stop the player.
 pub struct Logger {
     start: Instant,
     level: LevelFilter,
     // Locked: mpv's event thread may log too.
-    file: Mutex<Option<File>>,
+    out: Mutex<Outputs>,
+}
+
+struct Outputs {
+    file: Option<File>,
+    stderr: Box<dyn Write + Send>,
 }
 
 impl Logger {
     pub fn new(file: Option<File>, level: LevelFilter) -> Self {
-        Self { start: Instant::now(), level, file: Mutex::new(file) }
+        Self::with_stderr(file, level, Box::new(std::io::stderr()))
+    }
+
+    /// As `new`, with another writer in place of stderr.
+    pub fn with_stderr(file: Option<File>, level: LevelFilter, stderr: Box<dyn Write + Send>) -> Self {
+        Self { start: Instant::now(), level, out: Mutex::new(Outputs { file, stderr }) }
     }
 }
 
@@ -68,15 +79,17 @@ impl Log for Logger {
             return;
         }
         let line = format_line(self.start.elapsed(), record.level(), &record.args().to_string());
-        let mut file = self.file.lock().unwrap_or_else(|e| e.into_inner());
-        eprintln!("kinoteka: {line}");
-        if let Some(f) = file.as_mut() {
+        let mut out = self.out.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = writeln!(out.stderr, "kinoteka: {line}");
+        if let Some(f) = out.file.as_mut() {
             let _ = writeln!(f, "{line}");
         }
     }
 
     fn flush(&self) {
-        if let Some(f) = self.file.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        let mut out = self.out.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = out.stderr.flush();
+        if let Some(f) = out.file.as_mut() {
             let _ = f.flush();
         }
     }
@@ -135,6 +148,25 @@ mod tests {
         let lines = lines(&tmp);
         assert_eq!(lines.len(), 1, "{lines:?}");
         assert!(lines[0].ends_with("] WARN  shown"));
+    }
+
+    struct BrokenPipe;
+
+    impl Write for BrokenPipe {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::BrokenPipe.into())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Err(std::io::ErrorKind::BrokenPipe.into())
+        }
+    }
+
+    #[test]
+    fn a_broken_stderr_does_not_panic() {
+        let tmp = tempfile::NamedTempFile::new().unwrap();
+        let logger = Logger::with_stderr(Some(tmp.reopen().unwrap()), LevelFilter::Info, Box::new(BrokenPipe));
+        log_to(&logger, Level::Info, "still logged");
+        assert!(lines(&tmp)[0].ends_with("] INFO  still logged"));
     }
 
     #[test]
