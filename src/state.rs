@@ -1,7 +1,7 @@
 //! Kinoteka's own state: recent files with their saved positions, and the
 //! volume and mute (REQ-PLAY-004, REQ-PLAY-005, REQ-PLAY-007).
 
-use std::io;
+use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -78,18 +78,30 @@ impl AppState {
     }
 
     /// Writes `state.json` in `data_dir` (created if needed) through a
-    /// temporary file renamed over it.
+    /// temporary file, flushed to disk and then renamed over it. Recent files
+    /// whose path isn't valid Unicode stay in memory but aren't written: JSON
+    /// can't hold them, and they must not stop the rest from being saved.
     pub fn save(&self, data_dir: &Path) -> io::Result<()> {
         if self.read_only {
             return Ok(());
         }
+        let mut saved = self.clone();
+        saved.recent.retain(|r| {
+            let ok = r.path.to_str().is_some();
+            if !ok {
+                log::warn!("Not saving {} in Recent files: its path isn't valid Unicode", r.path.display());
+            }
+            ok
+        });
+        let text = serde_json::to_string_pretty(&saved).map_err(io::Error::other)?;
         std::fs::create_dir_all(data_dir)?;
-        let text = serde_json::to_string_pretty(self).map_err(io::Error::other)?;
-        let tmp = data_dir.join(format!("{STATE_FILE}.tmp"));
-        std::fs::write(&tmp, text)?;
-        std::fs::rename(&tmp, data_dir.join(STATE_FILE)).inspect_err(|_| {
-            let _ = std::fs::remove_file(&tmp);
-        })
+        // A unique name, so two running instances never write the same file.
+        let mut tmp =
+            tempfile::Builder::new().prefix(&format!("{STATE_FILE}.")).suffix(".tmp").tempfile_in(data_dir)?;
+        tmp.write_all(text.as_bytes())?;
+        tmp.as_file().sync_all()?;
+        tmp.persist(data_dir.join(STATE_FILE)).map_err(|e| e.error)?;
+        Ok(())
     }
 
     /// Records that `path` was opened: it moves (or is added) to the front of
@@ -190,6 +202,13 @@ mod tests {
         state
     }
 
+    fn entries(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> =
+            std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        names.sort();
+        names
+    }
+
     fn write_state(dir: &Path, text: &str) {
         std::fs::write(dir.join(STATE_FILE), text).unwrap();
     }
@@ -240,7 +259,7 @@ mod tests {
         state.opened(Path::new("a.mkv"));
         state.save(t.path()).unwrap();
         assert!(t.path().join(STATE_FILE).is_dir());
-        assert!(!t.path().join("state.json.tmp").exists());
+        assert_eq!(entries(t.path()), vec![STATE_FILE.to_string()], "no temporary file left");
     }
 
     #[test]
@@ -268,8 +287,38 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         write_state(t.path(), "old");
         sample().save(t.path()).unwrap();
-        assert!(!t.path().join("state.json.tmp").exists());
+        assert_eq!(entries(t.path()), vec![STATE_FILE.to_string()], "no temporary file left");
         assert_eq!(AppState::load(t.path()), sample());
+    }
+
+    /// A path serde can't write as a string must not stop the rest from
+    /// being saved.
+    fn assert_saves_without(bad: PathBuf) {
+        let t = tempfile::tempdir().unwrap();
+        let mut state = AppState::default();
+        state.opened(Path::new("good.mkv"));
+        state.opened(&bad);
+        state.volume = Some(30.0);
+        state.save(t.path()).unwrap();
+        let loaded = AppState::load(t.path());
+        assert_eq!(loaded.recent_paths(), vec![p("good.mkv")]);
+        assert_eq!(loaded.volume, Some(30.0));
+        assert_eq!(state.recent.len(), 2, "kept in memory for this run");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn non_unicode_path_is_not_saved_windows() {
+        use std::os::windows::ffi::OsStringExt;
+        let name = std::ffi::OsString::from_wide(&[0xD800, u16::from(b'a'), u16::from(b'.'), u16::from(b'm')]);
+        assert_saves_without(std::env::temp_dir().join(name));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn non_unicode_path_is_not_saved_linux() {
+        use std::os::unix::ffi::OsStrExt;
+        assert_saves_without(Path::new("/films").join(std::ffi::OsStr::from_bytes(b"\xff.mkv")));
     }
 
     #[test]
