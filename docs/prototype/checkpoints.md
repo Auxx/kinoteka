@@ -30,3 +30,27 @@ cleanly.
     video (menus, tooltips, context menus, dialogs drawn in the scene) must use
     `Popup.Window` or `Popup.Native`, or be a separate window. The same rule
     is why the full-screen controls are a separate window.
+
+## Checkpoint 2: windowed controls (2026-11-29)
+
+**Builder's own check.** Used UI Automation on the owner's HDR episode
+(50:57) and on a generated clip. Play/Pause works, Play at the end of a file
+restarts it, and an unplayable file returns the UI to idle. Mouse seeking
+couldn't be automated without taking over the owner's cursor.
+
+**Found while building.** The FluentWinUI3 style wasn't applied: setting
+`QT_QUICK_CONTROLS_STYLE` from Rust doesn't reach Qt, because Qt reads the C
+runtime's copy of the environment. Qt fell back to the classic Windows style,
+which gave a white-on-white Pause button in dark mode. It's now set with
+`QQuickStyle::setStyle`.
+
+**Owner's findings.**
+
+- Seek bar, Play/Pause and the menu all work.
+- **Issue: the menu's open animation.** With `Popup.Window`, the menu's window
+  appears at full size for one frame, then hides and plays the style's slow
+  open animation. **Fix:** no enter/exit transitions; the menu opens
+  instantly, which the owner accepted as an option.
+  - **Consequence:** popups in their own window (`Popup.Window`) don't
+    animate cleanly in Qt 6.12. Keep them unanimated, or test the animation
+    carefully.
