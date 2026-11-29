@@ -14,10 +14,13 @@ fn main() {
     .qt_module("Quick")
     .qt_module("QuickControls2")
     .files(["src/bridge/player.rs"])
+    .include_dir("cpp")
+    .cpp_file("cpp/window_id.cpp")
     .build();
 
     link_mpv();
     println!("cargo::rerun-if-changed=qml");
+    println!("cargo::rerun-if-changed=cpp");
     println!("cargo::rerun-if-changed={MPV_DIR}");
 }
 

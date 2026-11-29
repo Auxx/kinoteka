@@ -1,5 +1,5 @@
 //! The subset of libmpv's `client.h` (API 2.x) the prototype uses.
-#![allow(non_camel_case_types)]
+#![allow(non_camel_case_types, dead_code)]
 
 use std::ffi::{c_char, c_int, c_void};
 

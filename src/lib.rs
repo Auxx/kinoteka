@@ -4,4 +4,7 @@ extern crate cxx_qt_lib;
 
 pub mod bridge;
 pub mod cli;
+pub mod geometry;
 pub mod mpv;
+pub mod paths;
+pub mod video_host;
