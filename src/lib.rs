@@ -4,3 +4,4 @@ extern crate cxx_qt_lib;
 
 pub mod bridge;
 pub mod cli;
+pub mod mpv;
