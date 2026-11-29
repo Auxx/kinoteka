@@ -44,6 +44,8 @@ side on the same monitor.
   - HLG: HLG, BT.2020 (unit-tested mapping; not tried with an HLG file).
   - SDR: gamma 2.2 with the file's primaries (sRGB/BT.709, P3).
   - This copies what `target-colorspace-hint=yes` does in standalone mpv.
+  - If KWin rejects a tag, the surface is left untagged and mpv outputs SDR
+    to match, so the two never disagree.
 - **Full screen:** double-click, F11, Esc. The controls are a second child
   window (subsurface) stacked above the video: a transparent 12 px strip that
   expands on hover and collapses on leave, no time-out. The cursor hides
@@ -66,7 +68,7 @@ side on the same monitor.
 | FFmpeg | `9.0.2` |
 | Qt | 6.11.2 (Fedora) |
 | `hwdec-current` | `nvdec` |
-| Video surface | FP16 (16 bits per channel, float) |
+| Video surface | FP16 (16 bits per channel, float), `dither-depth=no` |
 | Renderer | mpv's `gpu` renderer (gl_video), **not** `gpu-next` |
 
 Option differences from the owner's `mpv.conf`:
@@ -79,6 +81,17 @@ Option differences from the owner's `mpv.conf`:
 - Set the same: `profile=high-quality`, `hwdec=nvdec`,
   `video-sync=display-resample`, `interpolation=yes`, `tscale=oversample`,
   `keep-open=yes`.
+- Set in addition:
+  - **`display-fps-override`**, from the monitor's refresh rate (160 Hz
+    here), updated when the window changes monitor. mpv can't measure the
+    refresh rate through the render API; without it, display sync and
+    interpolation stay off.
+  - **`dither-depth=no`** for the FP16 surface. Otherwise
+    `profile=high-quality`'s `dither-depth=auto` quantises to 8 bits,
+    because mpv doesn't learn the default framebuffer's depth.
+- Measured over 20 s of 4K HDR at 160 Hz with display sync on: at most 1
+  dropped frame, 3–5 mistimed frames, vsync jitter about 4.5%; mpv estimates
+  the display at 159.99 Hz (our frame-callback pacing).
 
 **Renderer.** libmpv's render API in 0.41 is built on the `gpu` renderer;
 `gpu-next` only drives graphics contexts mpv creates itself. For PQ content
@@ -127,7 +140,16 @@ tone mapping in cases KWin leaves to the app.
      window itself.
    - *Rule:* with the render API, free the render context before
      `mpv_terminate_destroy` (D-2.4).
-7. **Qt logs went to the journal.** Qt logs to journald when stderr isn't a
+7. **Found in the final review, fixed after the checkpoints:**
+   - mpv dithered its output to 8 bits ("Dither to 8") despite the FP16
+     surface. Fixed with `dither-depth=no` and the real framebuffer format.
+   - Display sync was off (`display-sync-active=no`), so
+     `display-resample` and interpolation weren't active during the owner's
+     checkpoints. Fixed with `display-fps-override`.
+   - A rejected tag would have left the previous file's tag on the surface
+     while mpv already rendered the new file. Fixed: the surface is untagged
+     and mpv falls back to SDR.
+8. **Qt logs went to the journal.** Qt logs to journald when stderr isn't a
    terminal; `run.sh` sets `QT_FORCE_STDERR_LOGGING=1`.
 
 ## What this means for the architecture

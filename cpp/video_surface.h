@@ -50,6 +50,7 @@ private:
     friend class VideoRenderer;
 
     void updateSize();
+    void updateDisplayFps();
     void watchSurface();
     void setSurface(wl_surface* s);
     void renderLoop(VideoRenderer& r);

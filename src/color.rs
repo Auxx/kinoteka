@@ -71,6 +71,22 @@ impl VideoColor {
     }
 }
 
+impl SurfaceColor {
+    /// What an untagged surface means to KWin: SDR, sRGB primaries, gamma
+    /// 2.2. Used when the compositor rejects a file's tag, so that mpv's
+    /// output and the surface still agree.
+    pub fn untagged() -> SurfaceColor {
+        SurfaceColor {
+            primaries: Primaries::Srgb,
+            transfer: Transfer::Gamma22,
+            mastering_luminance: None,
+            mastering_primaries: None,
+            max_cll: None,
+            max_fall: None,
+        }
+    }
+}
+
 impl Primaries {
     /// mpv's name for these primaries (`--target-prim`).
     pub fn mpv_name(self) -> &'static str {
@@ -248,6 +264,21 @@ mod tests {
     fn sdr_drops_hdr_metadata() {
         let v = VideoColor { max_luma: Some(100.0), min_luma: Some(0.1), ..color("bt.709", "bt.1886") };
         assert_eq!(surface_color(&v).mastering_luminance, None);
+    }
+
+    #[test]
+    fn untagged_fallback_is_sdr() {
+        // If the compositor rejects a tag, the surface is left untagged (KWin
+        // assumes sRGB / gamma 2.2), so mpv must output exactly that.
+        let c = SurfaceColor::untagged();
+        assert_eq!(c.primaries, Primaries::Srgb);
+        assert_eq!(c.transfer, Transfer::Gamma22);
+        assert_eq!(c.mastering_luminance, None);
+        assert_eq!(c.max_cll, None);
+        assert_eq!(
+            mpv_targets(&c),
+            pairs(&[("target-prim", "bt.709"), ("target-trc", "gamma2.2"), ("target-peak", "auto")])
+        );
     }
 
     #[test]

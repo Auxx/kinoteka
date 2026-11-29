@@ -132,6 +132,17 @@ ColorSurface::~ColorSurface()
 
 bool ColorSurface::set(const VideoColorSpec& c)
 {
+    const bool ok = apply(c);
+    // On failure, leave the surface untagged (KWin then assumes sRGB with
+    // gamma 2.2) rather than keeping the previous file's tag; the caller
+    // makes mpv output SDR to match.
+    if (!ok)
+        wp_color_management_surface_v1_unset_image_description(m_surface);
+    return ok;
+}
+
+bool ColorSurface::apply(const VideoColorSpec& c)
+{
     if (!features.count(WP_COLOR_MANAGER_V1_FEATURE_PARAMETRIC)) {
         qWarning("kinoteka: the compositor has no parametric image descriptions");
         return false;

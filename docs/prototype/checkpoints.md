@@ -174,3 +174,16 @@ and the owner had already used the menu over the video at checkpoint 1.
 **Owner's findings.** Everything works: seek bar, Play/Pause, double-click,
 F11/Esc, the hot strip, cursor hiding, colours in full screen, on both
 monitors.
+
+### After the final review (2026-11-29)
+
+- **HDR → SDR → HDR in one session** (Review Focus 3), builder check: a
+  playlist of 3 s of the HDR episode, an SDR test source, then the episode
+  again. The surface is retagged each time: PQ/BT.2020, then gamma 2.2/sRGB,
+  then PQ/BT.2020 (`WAYLAND_DEBUG`).
+- **Display sync was off** during checkpoints 1–3: mpv can't measure the
+  refresh rate through the render API. Now set from the monitor
+  (`display-fps-override`), so `display-resample` and interpolation work.
+  **The owner should recheck smoothness.**
+- **8-bit dithering** of mpv's output removed (`dither-depth=no` on the FP16
+  surface).

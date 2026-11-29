@@ -24,7 +24,8 @@ public:
     ~ColorSurface();
 
     // Sets the surface's image description; it takes effect on the surface's
-    // next commit. False (and logged) if the compositor can't do it.
+    // next commit. False (and logged) if the compositor can't do it; the
+    // surface is then left untagged.
     bool set(const VideoColorSpec& c);
 
     // Filled by the manager's events.
@@ -33,6 +34,7 @@ public:
 
 private:
     ColorSurface() = default;
+    bool apply(const VideoColorSpec& c);
 
     wl_display* m_display = nullptr;
     wl_event_queue* m_queue = nullptr;

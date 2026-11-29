@@ -6,6 +6,7 @@
 
 #include <QtCore/QDebug>
 #include <QtGui/QGuiApplication>
+#include <QtGui/QScreen>
 #include <QtGui/qguiapplication_platform.h>
 #include <QtGui/qpa/qplatformwindow_p.h>
 #include <QtQuick/QQuickItem>
@@ -107,6 +108,11 @@ public:
             return false;
         }
         mpv_render_context_set_update_callback(m_render, on_mpv_update, m_owner);
+        // mpv doesn't learn the default framebuffer's depth, and
+        // profile=high-quality's dither-depth=auto then quantises to 8 bits.
+        // FP16 needs no dithering; 10-bit dithers to 10.
+        const char* dither = m_internalFormat == 0x881A ? "no" : m_internalFormat == 0x8059 ? "10" : "auto";
+        mpv_set_property_string(m_owner->m_mpv, "dither-depth", dither);
         return true;
     }
 
@@ -154,7 +160,9 @@ public:
         const uint64_t flags = mpv_render_context_update(m_render);
         if (m_surface == EGL_NO_SURFACE || (!(flags & MPV_RENDER_UPDATE_FRAME) && !force))
             return;
-        mpv_opengl_fbo fbo {0, w, h, 0};
+        // Tell mpv the real format of the window's framebuffer, or it assumes
+        // 8-bit RGBA and dithers its output down to 8 bits.
+        mpv_opengl_fbo fbo {0, w, h, m_internalFormat};
         int flip_y = 1;
         mpv_render_param params[] = {
             {MPV_RENDER_PARAM_OPENGL_FBO, &fbo},
@@ -246,6 +254,8 @@ private:
                 eglGetConfigAttrib(m_display, configs[i], EGL_ALPHA_SIZE, &a);
                 if (r == bits) {
                     m_config = configs[i];
+                    // GL_RGBA16F, GL_RGB10_A2, GL_RGBA8
+                    m_internalFormat = bits == 16 ? 0x881A : bits == 10 ? 0x8059 : 0x8058;
                     qInfo("kinoteka: video surface EGL config: %d bits per channel%s, alpha %d", bits,
                           bits == 16 ? " (float)" : "", a);
                     return true;
@@ -280,6 +290,7 @@ private:
     KinotekaVideoSurface* m_owner;
     EGLDisplay m_display = EGL_NO_DISPLAY;
     EGLConfig m_config = nullptr;
+    int m_internalFormat = 0;
     EGLContext m_context = EGL_NO_CONTEXT;
     EGLSurface m_surface = EGL_NO_SURFACE;
     wl_egl_window* m_window = nullptr;
@@ -339,6 +350,11 @@ bool KinotekaVideoSurface::start()
     }
     watchSurface();
     updateSize();
+    // mpv can't measure the refresh rate through the render API; without it
+    // display sync (video-sync=display-resample, interpolation) stays off.
+    QWindow* top = parent() ? parent() : this;
+    QObject::connect(top, &QWindow::screenChanged, this, [this] { updateDisplayFps(); });
+    updateDisplayFps();
     return true;
 }
 
@@ -414,6 +430,18 @@ void KinotekaVideoSurface::setSurface(wl_surface* s)
         // Don't let Qt destroy the wl_surface while EGL still uses it.
         m_cv.wait(lock, [this] { return !m_surfaceChanged || m_quit; });
     }
+}
+
+void KinotekaVideoSurface::updateDisplayFps()
+{
+    QWindow* top = parent() ? parent() : this;
+    QScreen* s = top->screen();
+    if (!s || s->refreshRate() <= 0)
+        return;
+    const QByteArray fps = QByteArray::number(s->refreshRate(), 'f', 3);
+    mpv_set_property_string(m_mpv, "display-fps-override", fps.constData());
+    if (debug())
+        qInfo("kinoteka: display-fps-override = %s (%s)", fps.constData(), qPrintable(s->name()));
 }
 
 void KinotekaVideoSurface::updateSize()

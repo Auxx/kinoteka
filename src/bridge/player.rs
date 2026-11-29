@@ -93,7 +93,7 @@ use crate::bridge::video::ffi::{
     KinotekaVideoSurface, VideoColorSpec, kinoteka_video_create, kinoteka_video_set_color, kinoteka_video_set_geometry,
 };
 #[cfg(target_os = "linux")]
-use crate::color::{VideoColor, mpv_targets, surface_color};
+use crate::color::{SurfaceColor, VideoColor, mpv_targets, surface_color};
 
 /// Set `KINOTEKA_DEBUG=1` to log mpv commands and events to stderr.
 fn debug() -> bool {
@@ -288,6 +288,13 @@ impl qobject::Player {
     }
 
     fn shutdown(mut self: Pin<&mut Self>) {
+        if debug() {
+            if let Some(mpv) = &self.mpv {
+                for p in ["display-sync-active", "display-fps", "estimated-display-fps", "video-sync", "interpolation", "frame-drop-count", "decoder-frame-drop-count", "vo-delayed-frame-count", "mistimed-frame-count", "vsync-jitter"] {
+                    eprintln!("kinoteka: {p} = {}", mpv.get_property_string(p).unwrap_or_default());
+                }
+            }
+        }
         let mut rust = self.as_mut().rust_mut();
         #[cfg(target_os = "linux")]
         {
@@ -320,19 +327,27 @@ impl qobject::Player {
     #[cfg(target_os = "linux")]
     fn apply_video_color(mut self: Pin<&mut Self>) {
         let Some(mpv) = &self.mpv else { return };
-        let color = surface_color(&VideoColor::from_mpv(|k| mpv.get_property_string(k)));
+        let mut color = surface_color(&VideoColor::from_mpv(|k| mpv.get_property_string(k)));
         if debug() {
             eprintln!("kinoteka: video colour {color:?}");
         }
-        for (name, value) in mpv_targets(&color) {
-            if let Err(e) = mpv.set_property_string(name, &value) {
-                eprintln!("kinoteka: {e}");
-            }
-        }
+        // Tag first: if the compositor rejects the tag, the surface is left
+        // untagged and mpv must output what that means (SDR), or the two
+        // would disagree and colours would be badly wrong.
         let spec = VideoColorSpec::from(&color);
-        if let Some(video) = self.as_mut().rust_mut().video.as_mut() {
-            if !kinoteka_video_set_color(video.pin_mut(), &spec) {
-                eprintln!("kinoteka: could not tag the video surface's colour space");
+        let tagged = match self.as_mut().rust_mut().video.as_mut() {
+            Some(video) => kinoteka_video_set_color(video.pin_mut(), &spec),
+            None => false,
+        };
+        if !tagged {
+            eprintln!("kinoteka: could not tag the video surface's colour space; falling back to SDR output");
+            color = SurfaceColor::untagged();
+        }
+        if let Some(mpv) = &self.mpv {
+            for (name, value) in mpv_targets(&color) {
+                if let Err(e) = mpv.set_property_string(name, &value) {
+                    eprintln!("kinoteka: {e}");
+                }
             }
         }
     }
