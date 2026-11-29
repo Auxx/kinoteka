@@ -113,7 +113,7 @@ fn qt_gui_private_includes() -> Vec<PathBuf> {
     dirs
 }
 
-/// Links libmpv and copies its DLL next to the binaries (and test binaries).
+/// Links libmpv and copies its DLL where the binaries and test binaries find it.
 fn link_mpv() {
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     let mpv = manifest.join(MPV_DIR);
@@ -134,9 +134,14 @@ fn link_mpv() {
     println!("cargo::rustc-link-search=native={}", out.display());
     println!("cargo::rustc-link-lib=dylib=mpv");
 
-    // OUT_DIR is target/<profile>/build/<pkg>-<hash>/out
-    let profile_dir = out.ancestors().nth(3).unwrap();
-    for dir in [profile_dir.to_path_buf(), profile_dir.join("deps")] {
+    // OUT_DIR is target/<profile>/build/<pkg>-<hash>/out, or
+    // target/<profile>/build/<pkg>/<hash>/out in Cargo's newer build-dir layout,
+    // where test binaries also run from their OUT_DIR. OUT_DIR is a link-search
+    // path inside target/, so Cargo puts it on PATH for `cargo test` and `cargo
+    // run`; the profile directory is for starting target/<profile>/kinoteka.exe
+    // directly.
+    let profile_dir = out.ancestors().find(|d| d.file_name().is_some_and(|n| n == "build")).unwrap().parent().unwrap();
+    for dir in [out.clone(), profile_dir.to_path_buf(), profile_dir.join("deps")] {
         fs::create_dir_all(&dir).unwrap();
         let dest = dir.join(MPV_DLL);
         // Copy if missing or different (e.g. after a libmpv upgrade). `run.ps1`
