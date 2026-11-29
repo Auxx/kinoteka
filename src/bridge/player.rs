@@ -95,11 +95,12 @@ use crate::bridge::video::ffi::{
 use crate::cli::options;
 #[cfg(target_os = "linux")]
 use crate::color::{SurfaceColor, VideoColor, mpv_targets, surface_color};
+use crate::conf;
 #[cfg(windows)]
 use crate::geometry::physical_rect;
 #[cfg(windows)]
 use crate::mpv::config::mpv_keybindings;
-use crate::mpv::config::mpv_options;
+use crate::mpv::config::{mpv_options, start_mpv};
 use crate::mpv::{Mpv, MpvEvent};
 use crate::paths::url_to_path;
 use crate::playback::{FsRequest, PlaybackState, fs_request, seek_command};
@@ -197,7 +198,17 @@ impl qobject::Player {
             opts.push(("log-file", f));
             opts.push(("msg-level", "all=v,input=trace"));
         }
-        let mpv = match Mpv::new(&opts) {
+        let prepared = match conf::prepare(&app_dirs::config_dir(), &app_dirs::data_dir()) {
+            Ok(p) => Some(p),
+            Err(e) => {
+                log::error!("can't write the filtered copy of mpv.conf: {e}; starting without it");
+                None
+            }
+        };
+        for i in prepared.iter().flat_map(|p| &p.ignored) {
+            log::warn!("{}", conf::ignored_message(i));
+        }
+        let mpv = match start_mpv(&opts, prepared.as_ref().map(|p| p.mpv_dir.as_path())) {
             Ok(m) => m,
             Err(e) => return log::error!("{e}"),
         };

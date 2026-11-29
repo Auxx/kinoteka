@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use kinoteka::conf::filter::is_ignored;
 use kinoteka::mpv::Mpv;
-use kinoteka::mpv::config::{mpv_options, pinned_after_init, reapply_after_init};
+use kinoteka::mpv::config::{mpv_options, pinned_after_init, reapply_after_init, start_mpv};
 
 /// A folder with a non-ASCII name and a space, holding `mpv.conf` = `text`.
 fn conf_dir(t: &tempfile::TempDir, text: &str) -> PathBuf {
@@ -84,4 +84,25 @@ fn plain_with(opts: &[(&str, &str)]) -> Mpv {
 fn ac_conf_004_6_builtin_profiles_change_nothing() {
     assert_builtin_profiles_change_nothing("profile=pseudo-gui\nprofile=encoding\nprofile=libmpv\n");
     assert_builtin_profiles_change_nothing("profile=p\n[p]\nprofile=pseudo-gui\nprofile=encoding\nprofile=libmpv\n");
+}
+
+#[test]
+fn start_mpv_loads_the_copy_and_pins_options() {
+    let t = tempfile::tempdir().unwrap();
+    let dir = conf_dir(
+        &t,
+        "interpolation=yes
+profile=encoding
+",
+    );
+    let mpv = start_mpv(&[("vo", "null"), ("ao", "null"), ("keep-open", "yes")], Some(&dir)).unwrap();
+    assert_eq!(get(&mpv, "interpolation"), "yes");
+    assert_eq!(get(&mpv, "keep-open"), "yes");
+    assert_eq!(get(&mpv, "vo"), "null");
+}
+
+#[test]
+fn start_mpv_without_a_copy_loads_nothing() {
+    let mpv = start_mpv(&[("vo", "null"), ("ao", "null")], None).unwrap();
+    assert_eq!(get(&mpv, "config"), "no");
 }

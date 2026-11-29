@@ -431,7 +431,7 @@ packages), so packaging problems surface before the final check. _(My call.)_
 
 | Area                 | Status      | Notes |
 | -------------------- | ----------- | ----- |
-| 1. Configuration     | In progress | Requirements written; folders and log built; default mpv.conf built; ignored options built |
+| 1. Configuration     | In progress | Built except REQ-CONF-005 (Edit mpv.conf, plan 17) |
 | 2. Playback          | Not started |       |
 | 3. Main window       | Not started |       |
 | 4. Packages          | Not started |       |

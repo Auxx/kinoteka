@@ -1,4 +1,6 @@
-//! mpv options and key bindings for the prototype.
+//! mpv options and key bindings.
+
+use std::path::Path;
 
 use crate::conf::filter::is_ignored;
 
@@ -7,16 +9,14 @@ pub const MSG_TOGGLE_FS: &str = "kinoteka-toggle-fullscreen";
 /// Client message sent by mpv when the user asks to leave full screen.
 pub const MSG_EXIT_FS: &str = "kinoteka-exit-fullscreen";
 
-/// Options set before `mpv_initialize`. The first six mirror the owner's
-/// mpv.net `mpv.conf` so the colour comparison is fair.
+/// Kinoteka's own options, set before `mpv_initialize` (and again after it,
+/// see [`reapply_after_init`]). Playback options such as `profile` and
+/// `hwdec` come from `mpv.conf` (REQ-CONF-002).
 #[cfg(windows)]
 pub fn mpv_options() -> Vec<(&'static str, &'static str)> {
     vec![
         ("vo", "gpu-next"),
-        ("profile", "high-quality"),
         ("target-colorspace-hint", "yes"),
-        ("video-sync", "display-resample"),
-        ("hwdec", "auto"),
         ("keep-open", "yes"),
         // Only our own bindings; mpv's defaults (q = quit, etc.) are off.
         ("input-default-bindings", "no"),
@@ -28,25 +28,24 @@ pub fn mpv_options() -> Vec<(&'static str, &'static str)> {
     ]
 }
 
-/// Options set before `mpv_initialize` on Linux, where mpv renders through
-/// the render API into Kinoteka's own surface. Mirrors the owner's
-/// `~/.config/mpv/mpv.conf` where it applies. The output colour space
-/// (`target-*`) is set per file, see `crate::color`.
+/// Kinoteka's own options on Linux, where mpv renders through the render API
+/// into Kinoteka's own surface. The output colour space (`target-*`) is set
+/// per file, see `crate::color`.
 #[cfg(not(windows))]
 pub fn mpv_options() -> Vec<(&'static str, &'static str)> {
     vec![
         ("vo", "libmpv"),
-        ("profile", "high-quality"),
-        // Required on the owner's machine: mpv crashes without it.
-        ("hwdec", "nvdec"),
-        ("video-sync", "display-resample"),
-        ("interpolation", "yes"),
-        ("tscale", "oversample"),
         ("keep-open", "yes"),
         // Input is handled by Qt; mpv has no window of its own.
         ("input-default-bindings", "no"),
         ("osc", "no"),
     ]
+}
+
+/// The options that make mpv load the filtered copy in `mpv_dir` and nothing
+/// else: never `~/.config/mpv` or `portable_config` (REQ-CONF-003).
+pub fn conf_options(mpv_dir: &Path) -> Vec<(&'static str, String)> {
+    vec![("config", "yes".into()), ("config-dir", mpv_dir.to_string_lossy().into_owned())]
 }
 
 /// Options that only take effect before `mpv_initialize`, so they aren't set
@@ -87,6 +86,34 @@ pub fn reapply_after_init(mpv: &super::Mpv, own: &[(&str, &str)]) {
     }
 }
 
+/// Starts mpv with `own` (Kinoteka's options plus any extra, such as `wid`)
+/// and the filtered copy in `mpv_dir`, then sets the ignored options again
+/// ([`reapply_after_init`]). If mpv won't start with the copy, the error is
+/// logged and mpv starts without it (AC-CONF-003.2). With no `mpv_dir`, mpv
+/// loads no configuration at all.
+pub fn start_mpv(own: &[(&str, &str)], mpv_dir: Option<&Path>) -> Result<super::Mpv, String> {
+    let mpv = match mpv_dir {
+        Some(dir) => {
+            let conf = conf_options(dir);
+            let mut opts = own.to_vec();
+            opts.extend(conf.iter().map(|(k, v)| (*k, v.as_str())));
+            super::Mpv::new(&opts).or_else(|e| {
+                log::error!("mpv won't start with mpv.conf ({e}); starting without it");
+                super::Mpv::new(&with_no_config(own))
+            })?
+        }
+        None => super::Mpv::new(&with_no_config(own))?,
+    };
+    reapply_after_init(&mpv, own);
+    Ok(mpv)
+}
+
+fn with_no_config<'a>(own: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
+    let mut opts = own.to_vec();
+    opts.push(("config", "no"));
+    opts
+}
+
 /// Key bindings installed with mpv's `keybind` command, as (key, command).
 /// They fire when mpv's video window has the focus.
 #[cfg(windows)]
@@ -106,25 +133,36 @@ mod tests {
         opts.iter().find(|(k, _)| *k == key).map(|(_, v)| *v)
     }
 
+    /// Options that `mpv.conf` sets now; the code must not.
+    const FROM_MPV_CONF: [&str; 5] = ["profile", "hwdec", "video-sync", "interpolation", "tscale"];
+
     #[cfg(windows)]
     #[test]
-    fn options_match_spec() {
-        let o = mpv_options();
-        for (k, v) in [
-            ("vo", "gpu-next"),
-            ("profile", "high-quality"),
-            ("target-colorspace-hint", "yes"),
-            ("video-sync", "display-resample"),
-            ("hwdec", "auto"),
-            ("keep-open", "yes"),
-            ("input-default-bindings", "no"),
-            ("input-vo-keyboard", "yes"),
-            ("cursor-autohide", "no"),
-            ("osc", "no"),
-        ] {
-            assert_eq!(get(&o, k), Some(v), "{k}");
+    fn windows_options() {
+        assert_eq!(
+            mpv_options(),
+            [
+                ("vo", "gpu-next"),
+                ("target-colorspace-hint", "yes"),
+                ("keep-open", "yes"),
+                ("input-default-bindings", "no"),
+                ("input-vo-keyboard", "yes"),
+                ("cursor-autohide", "no"),
+                ("osc", "no"),
+            ]
+        );
+        for k in FROM_MPV_CONF {
+            assert_eq!(get(&mpv_options(), k), None, "{k}");
         }
-        assert_eq!(get(&o, "script-opts"), None);
+    }
+
+    #[test]
+    fn conf_options_point_at_the_folder() {
+        let dir = std::path::Path::new("data").join("Кинотека dir").join("mpv");
+        assert_eq!(
+            conf_options(&dir),
+            [("config", "yes".to_string()), ("config-dir", dir.to_str().unwrap().to_string())]
+        );
     }
 
     #[cfg(windows)]
@@ -173,21 +211,13 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
-    fn linux_options_pin_nvdec() {
-        let o = mpv_options();
-        for (k, v) in [
-            ("vo", "libmpv"),
-            ("profile", "high-quality"),
-            ("hwdec", "nvdec"),
-            ("video-sync", "display-resample"),
-            ("interpolation", "yes"),
-            ("tscale", "oversample"),
-            ("keep-open", "yes"),
-            ("input-default-bindings", "no"),
-            ("osc", "no"),
-        ] {
-            assert_eq!(get(&o, k), Some(v), "{k}");
+    fn linux_options() {
+        assert_eq!(
+            mpv_options(),
+            [("vo", "libmpv"), ("keep-open", "yes"), ("input-default-bindings", "no"), ("osc", "no")]
+        );
+        for k in FROM_MPV_CONF {
+            assert_eq!(get(&mpv_options(), k), None, "{k}");
         }
-        assert!(!o.contains(&("hwdec", "auto")));
     }
 }

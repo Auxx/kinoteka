@@ -45,6 +45,11 @@ pub fn prepare(config_dir: &Path, data_dir: &Path) -> io::Result<PreparedConf> {
     Ok(PreparedConf { mpv_dir, ignored })
 }
 
+/// The warning logged for an ignored option (AC-CONF-004.4).
+pub fn ignored_message(ignored: &Ignored) -> String {
+    format!("mpv.conf line {}: {} is ignored (Kinoteka sets it)", ignored.line, ignored.option)
+}
+
 #[cfg(test)]
 mod tests {
     use super::defaults::MPV_CONF;
@@ -54,6 +59,12 @@ mod tests {
 
     fn copy(prepared: &PreparedConf) -> String {
         fs::read_to_string(prepared.mpv_dir.join(MPV_CONF)).unwrap()
+    }
+
+    #[test]
+    fn ac_conf_004_4_warning_text() {
+        let i = Ignored { line: 7, option: "no-osc".into() };
+        assert_eq!(ignored_message(&i), "mpv.conf line 7: no-osc is ignored (Kinoteka sets it)");
     }
 
     #[test]

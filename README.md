@@ -136,7 +136,15 @@ When there is no `mpv.conf`, Kinoteka creates one with its defaults:
 NVIDIA, otherwise `auto-safe`), `video-sync=display-resample`,
 `interpolation=yes` and `tscale=oversample`. After that the file is yours:
 Kinoteka never changes it. Delete it to get the defaults back. Changes apply
-the next time Kinoteka starts.
+the next time Kinoteka starts. These defaults are the playback options the
+prototypes had built in; Kinoteka itself only sets the options listed below.
+
+This is the only file Kinoteka loads: mpv's own configuration
+(`~/.config/mpv`, `%APPDATA%\mpv`, `portable_config`), with its
+`input.conf`, scripts and `watch_later`, has no effect. At each start Kinoteka
+writes a filtered copy, with the ignored options commented out, to
+`mpv/mpv.conf` in its data folder, and gives that to libmpv. If libmpv refuses
+to start with it, Kinoteka logs why and plays without it.
 
 Kinoteka ignores the options that would break it or that it sets itself,
 whatever their value, in every form (`--vo=gpu`, `no-osc`) and inside
@@ -151,6 +159,11 @@ profiles too. `*` marks a prefix: `autofit*` also covers `autofit-larger`.
 | `keep-open`, `idle`                                                                                | Kinoteka needs mpv to stay open to play the next file. |
 | `save-position-on-quit`, `resume-playback`, `watch-later*`, `write-filename-in-watch-later-config`, `ignore-path-in-watch-later-config` | Kinoteka remembers positions itself. |
 | `include`, `config`, `config-dir`                                                                  | Kinoteka loads `mpv.conf` itself.                      |
+
+mpv's built-in profiles can't change these either: after loading the file,
+Kinoteka sets its own options again, and puts back mpv's default for any
+other listed option that `profile=pseudo-gui`, `profile=encoding` and the
+like set.
 
 Each ignored option is named in `kinoteka.log` (see [Debugging](#debugging))
 with its line number in `mpv.conf`.
