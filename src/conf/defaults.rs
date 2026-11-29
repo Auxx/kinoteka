@@ -1,6 +1,5 @@
 //! The `mpv.conf` Kinoteka creates when there is none (REQ-CONF-002).
 
-use std::fs::OpenOptions;
 use std::io::{self, Write};
 use std::path::Path;
 
@@ -38,26 +37,29 @@ tscale=oversample
 /// Creates `config_dir` and `mpv.conf` in it with the default text, unless
 /// the file already exists: then nothing is written (AC-CONF-002.3). `gpu`
 /// is only called when the file is created. `Ok(true)` when it was created.
+///
+/// The text goes to a temporary file first, which is moved into place only
+/// if no `mpv.conf` has appeared meanwhile: a crash mid-write never leaves a
+/// partial `mpv.conf` that later starts would keep, and two instances
+/// starting at once can't both write it.
 pub fn ensure_mpv_conf(config_dir: &Path, gpu: impl FnOnce() -> Gpu) -> io::Result<bool> {
     let path = config_dir.join(MPV_CONF);
-    if path.exists() {
+    let exists =
+        path.try_exists().map_err(|e| io::Error::new(e.kind(), format!("can't tell whether it exists: {e}")))?;
+    if exists {
         return Ok(false);
     }
-    std::fs::create_dir_all(config_dir)?;
-    // `create_new`: two instances starting at once can't both write it.
-    let mut file = match OpenOptions::new().write(true).create_new(true).open(&path) {
-        Ok(f) => f,
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => return Ok(false),
-        Err(e) => return Err(e),
-    };
     let text = default_mpv_conf(default_hwdec(gpu()));
-    if let Err(e) = file.write_all(text.as_bytes()) {
-        // Don't leave a half-written file that later starts would keep.
-        drop(file);
-        let _ = std::fs::remove_file(&path);
-        return Err(e);
+    std::fs::create_dir_all(config_dir)?;
+    let mut tmp = tempfile::Builder::new().prefix(".mpv.conf.").tempfile_in(config_dir)?;
+    tmp.write_all(text.as_bytes())?;
+    tmp.as_file().sync_all()?;
+    // On failure the temporary file is removed when dropped.
+    match tmp.persist_noclobber(&path) {
+        Ok(_) => Ok(true),
+        Err(e) if e.error.kind() == io::ErrorKind::AlreadyExists => Ok(false),
+        Err(e) => Err(e.error),
     }
-    Ok(true)
 }
 
 #[cfg(test)]
@@ -113,10 +115,52 @@ tscale=oversample
     }
 
     #[test]
-    fn reports_a_write_failure() {
+    fn reports_a_folder_failure() {
         let t = tempfile::tempdir().unwrap();
         let file = t.path().join("file");
         fs::write(&file, "x").unwrap();
         assert!(ensure_mpv_conf(&file.join("Kinoteka"), || Gpu::Other).is_err());
+    }
+
+    #[test]
+    fn never_shows_a_partial_file_under_its_name() {
+        // A crash mid-write must not leave an empty `mpv.conf` that later
+        // starts would keep: the file appears only once it is complete.
+        let t = tempfile::tempdir().unwrap();
+        let path = t.path().join(MPV_CONF);
+        let created = ensure_mpv_conf(t.path(), || {
+            assert!(!path.exists(), "mpv.conf exists before its text is written");
+            Gpu::Other
+        });
+        assert!(created.unwrap());
+        assert_eq!(fs::read_to_string(&path).unwrap(), default_mpv_conf("auto-safe"));
+    }
+
+    #[test]
+    fn a_file_made_meanwhile_wins() {
+        // Another instance creates `mpv.conf` while this one is working.
+        let t = tempfile::tempdir().unwrap();
+        let path = t.path().join(MPV_CONF);
+        let created = ensure_mpv_conf(t.path(), || {
+            fs::write(&path, "mine").unwrap();
+            Gpu::Other
+        });
+        assert!(!created.unwrap());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "mine");
+    }
+
+    #[test]
+    fn leaves_nothing_else_in_the_folder() {
+        let t = tempfile::tempdir().unwrap();
+        ensure_mpv_conf(t.path(), || Gpu::Other).unwrap();
+        let names: Vec<_> = fs::read_dir(t.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(names, [MPV_CONF]);
+    }
+
+    #[test]
+    fn reports_when_it_cant_tell_whether_the_file_exists() {
+        // A NUL in the path makes every file-system call fail.
+        let err = ensure_mpv_conf(Path::new("bad\0dir"), || panic!("GPU detected")).unwrap_err();
+        assert!(err.to_string().contains("can't tell whether it exists"), "{err}");
     }
 }
