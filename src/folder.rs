@@ -4,7 +4,65 @@
 
 use std::cmp::Ordering;
 use std::ffi::OsStr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+/// The video files directly in `dir`, in natural order; empty when the folder
+/// can't be read (REQ-PLAY-001). The folder is read on every call.
+pub fn folder_list(dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut list: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        // `fs::metadata` follows symbolic links, so a link to a file counts.
+        .filter(|path| is_video(path) && std::fs::metadata(path).is_ok_and(|m| m.is_file()))
+        .collect();
+    list.sort_by(|a, b| natural_cmp(file_name(a), file_name(b)));
+    list
+}
+
+fn file_name(path: &Path) -> &OsStr {
+    path.file_name().unwrap_or(path.as_os_str())
+}
+
+/// Whether two names in one folder name the same file: on Windows names are
+/// case-insensitive, so `EP 1.MKV` is `Ep 1.mkv`.
+fn same_name(a: &OsStr, b: &OsStr) -> bool {
+    if cfg!(windows) { a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase() } else { a == b }
+}
+
+/// The files Previous and Next move to from the current file.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Neighbours {
+    pub previous: Option<PathBuf>,
+    pub next: Option<PathBuf>,
+}
+
+/// The video files sorting just before and after `current` in its folder's
+/// list, read now (REQ-PLAY-001, REQ-PLAY-002). `current` need not be on the
+/// list, nor exist.
+pub fn neighbours(current: &Path) -> Neighbours {
+    let (Some(dir), Some(name)) = (current.parent(), current.file_name()) else {
+        return Neighbours::default();
+    };
+    if dir.as_os_str().is_empty() {
+        return Neighbours::default();
+    }
+    let mut result = Neighbours::default();
+    for path in folder_list(dir) {
+        let other = file_name(&path);
+        if same_name(other, name) {
+            continue;
+        }
+        if natural_cmp(other, name).is_lt() {
+            result.previous = Some(path);
+        } else if result.next.is_none() {
+            result.next = Some(path);
+        }
+    }
+    result
+}
 
 /// Extensions of the files that are in a folder list, lower case; compared
 /// case-insensitively (REQ-PLAY-001).
@@ -199,7 +257,7 @@ mod tests {
         before("Серия 2.mkv", "Серия 10.mkv");
         before("серия 1.mkv", "СЕРИЯ 2.mkv");
         before("Épisode 9.mkv", "épisode 10.mkv");
-        assert_eq!(natural_cmp(OsStr::new("Серия"), OsStr::new("серия")).is_ne(), true);
+        assert!(natural_cmp(OsStr::new("Серия"), OsStr::new("серия")).is_ne());
     }
 
     #[test]
@@ -216,5 +274,118 @@ mod tests {
         assert!(!is_video(Path::new("mkv")));
         assert!(!is_video(Path::new(".mkv")));
         assert!(!is_video(Path::new(".DS_Store")));
+    }
+
+    /// A fresh folder holding empty files with these names.
+    fn folder_with(names: &[&str]) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        for name in names {
+            std::fs::write(dir.path().join(name), b"").unwrap();
+        }
+        dir
+    }
+
+    fn names(paths: &[PathBuf]) -> Vec<String> {
+        paths.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect()
+    }
+
+    fn neighbour_names(current: &Path) -> (Option<String>, Option<String>) {
+        let n = neighbours(current);
+        let name = |p: Option<PathBuf>| p.map(|p| p.file_name().unwrap().to_string_lossy().into_owned());
+        (name(n.previous), name(n.next))
+    }
+
+    #[test]
+    fn lists_videos_in_order() {
+        let dir = folder_with(&["10.mkv", "9.mp4", "Ep 2.webm", "1.MKV"]);
+        let list = folder_list(dir.path());
+        // Text before a number in the same place, so `Ep 2` comes first.
+        assert_eq!(names(&list), ["Ep 2.webm", "1.MKV", "9.mp4", "10.mkv"]);
+        assert!(list.iter().all(|p| p.parent() == Some(dir.path())));
+    }
+
+    #[test]
+    fn ac_play_001_3_skips_non_video_files() {
+        let dir = folder_with(&["ep1.mkv", "cover.jpg", "ep1.srt", ".DS_Store", "mkv", "A.MKV"]);
+        assert_eq!(names(&folder_list(dir.path())), ["A.MKV", "ep1.mkv"]);
+    }
+
+    #[test]
+    fn ac_play_001_3_skips_subfolders() {
+        let dir = folder_with(&["a.mkv"]);
+        std::fs::create_dir(dir.path().join("x.mkv")).unwrap();
+        std::fs::create_dir(dir.path().join("sub")).unwrap();
+        std::fs::write(dir.path().join("sub").join("b.mkv"), b"").unwrap();
+        assert_eq!(names(&folder_list(dir.path())), ["a.mkv"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ac_play_001_3_symlink_to_a_file_counts() {
+        let dir = folder_with(&["a.mkv"]);
+        std::os::unix::fs::symlink(dir.path().join("a.mkv"), dir.path().join("b.mkv")).unwrap();
+        std::os::unix::fs::symlink(dir.path().join("gone.mkv"), dir.path().join("c.mkv")).unwrap();
+        assert_eq!(names(&folder_list(dir.path())), ["a.mkv", "b.mkv"]);
+    }
+
+    #[test]
+    fn ac_play_002_1_middle_file() {
+        let dir = folder_with(&["08.mkv", "09.mkv", "10.mkv", "11.mkv"]);
+        assert_eq!(neighbour_names(&dir.path().join("09.mkv")), (Some("08.mkv".into()), Some("10.mkv".into())));
+    }
+
+    #[test]
+    fn ac_play_002_2_first_and_last() {
+        let dir = folder_with(&["08.mkv", "09.mkv", "10.mkv"]);
+        assert_eq!(neighbour_names(&dir.path().join("08.mkv")), (None, Some("09.mkv".into())));
+        assert_eq!(neighbour_names(&dir.path().join("10.mkv")), (Some("09.mkv".into()), None));
+    }
+
+    #[test]
+    fn ac_play_002_2_single_file_has_none() {
+        let dir = folder_with(&["only.mkv", "cover.jpg"]);
+        assert_eq!(neighbours(&dir.path().join("only.mkv")), Neighbours::default());
+    }
+
+    #[test]
+    fn ac_play_001_5_deleted_current_file_still_has_neighbours() {
+        let dir = folder_with(&["08.mkv", "09.mkv", "10.mkv"]);
+        std::fs::remove_file(dir.path().join("09.mkv")).unwrap();
+        assert_eq!(neighbour_names(&dir.path().join("09.mkv")), (Some("08.mkv".into()), Some("10.mkv".into())));
+    }
+
+    #[test]
+    fn ac_play_001_5_unknown_extension_current_file() {
+        let dir = folder_with(&["08.mkv", "09.xyz", "10.mkv"]);
+        assert_eq!(neighbour_names(&dir.path().join("09.xyz")), (Some("08.mkv".into()), Some("10.mkv".into())));
+    }
+
+    #[test]
+    fn ac_play_001_6_unreadable_folder_has_no_neighbours() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("gone").join("09.mkv");
+        assert!(folder_list(missing.parent().unwrap()).is_empty());
+        assert_eq!(neighbours(&missing), Neighbours::default());
+        assert_eq!(neighbours(Path::new("09.mkv")), Neighbours::default());
+    }
+
+    #[test]
+    fn ac_play_001_4_reads_the_folder_again() {
+        let dir = folder_with(&["10.mkv", "11.mkv"]);
+        let current = dir.path().join("11.mkv");
+        assert_eq!(neighbour_names(&current), (Some("10.mkv".into()), None));
+        std::fs::write(dir.path().join("12.mkv"), b"").unwrap();
+        std::fs::remove_file(dir.path().join("10.mkv")).unwrap();
+        assert_eq!(neighbour_names(&current), (None, Some("12.mkv".into())));
+    }
+
+    /// The current file's name as typed may differ in case from the name on
+    /// disk; on Windows that is the same file, never its own neighbour.
+    #[cfg(windows)]
+    #[test]
+    fn current_file_in_another_case_is_not_its_own_neighbour() {
+        let dir = folder_with(&["Ep 1.mkv", "Ep 2.mkv"]);
+        assert_eq!(neighbour_names(&dir.path().join("EP 1.MKV")), (None, Some("Ep 2.mkv".into())));
+        assert_eq!(neighbour_names(&dir.path().join("ep 2.mkv")), (Some("Ep 1.mkv".into()), None));
     }
 }
