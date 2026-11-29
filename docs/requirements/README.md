@@ -11,6 +11,7 @@ criterion starts its name with the criterion's ID (`ac_rel_002_1_...`). Points
 that the [MVP](../product/mvp.md) marks _(My call.)_ keep that mark here: they
 were not confirmed separately and can be revisited cheaply.
 
-| File                         | Area            | IDs       |
-| ---------------------------- | --------------- | --------- |
-| [releases.md](releases.md)   | CI and releases | `REQ-REL` |
+| File                                 | Area            | IDs        |
+| ------------------------------------ | --------------- | ---------- |
+| [configuration.md](configuration.md) | Configuration   | `REQ-CONF` |
+| [releases.md](releases.md)           | CI and releases | `REQ-REL`  |

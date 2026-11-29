@@ -80,14 +80,13 @@ Consequences of serving only this user:
 
 ## In scope
 
-The requirements for these areas don't exist yet: `docs/requirements/` is
-empty. Each area below names the requirement file it needs and lists the
-points that file must cover. Writing that file is the first task of the
+Each area below names its requirement file, linked once it is written, and
+lists the points that file must cover. Writing that file is the first task of the
 area's step in the [order of work](#order-of-work); its IDs follow the
 pattern REQ-<AREA>-NNN / AC-<AREA>-NNN.N. All points listed here are in the
 MVP in full unless marked _limited_.
 
-### 1. Configuration: `mpv.conf` (REQ-CONF, to be written)
+### 1. Configuration: `mpv.conf` ([REQ-CONF](../requirements/configuration.md))
 
 **Location.**
 
@@ -432,7 +431,7 @@ packages), so packaging problems surface before the final check. _(My call.)_
 
 | Area                 | Status      | Notes |
 | -------------------- | ----------- | ----- |
-| 1. Configuration     | Not started |       |
+| 1. Configuration     | In progress | Requirements written |
 | 2. Playback          | Not started |       |
 | 3. Main window       | Not started |       |
 | 4. Packages          | Not started |       |
