@@ -432,7 +432,7 @@ packages), so packaging problems surface before the final check. _(My call.)_
 | Area                 | Status      | Notes |
 | -------------------- | ----------- | ----- |
 | 1. Configuration     | In progress | Built except REQ-CONF-005 (Edit mpv.conf, plan 17) |
-| 2. Playback          | In progress | Requirements written; folder list built |
+| 2. Playback          | In progress | Requirements written; folder list built; state store built |
 | 3. Main window       | Not started |       |
 | 4. Packages          | Not started |       |
 | 5. CI and releases   | In progress | Requirements written; PR checks built |

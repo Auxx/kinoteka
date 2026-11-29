@@ -491,6 +491,8 @@ dependencies = [
  "dirs",
  "log",
  "pkg-config",
+ "serde",
+ "serde_json",
  "tempfile",
  "url",
  "windows",

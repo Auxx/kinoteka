@@ -1,0 +1,496 @@
+//! Kinoteka's own state: recent files with their saved positions, and the
+//! volume and mute (REQ-PLAY-004, REQ-PLAY-005, REQ-PLAY-007).
+
+use std::io::{self, Write};
+use std::path::{Component, Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+/// The file in the data folder that holds [`AppState`].
+pub const STATE_FILE: &str = "state.json";
+
+/// How many files Recent files keeps (REQ-PLAY-005).
+pub const MAX_RECENT: usize = 20;
+
+/// A file stopped at or past this fraction of its duration is finished
+/// (REQ-PLAY-004).
+pub const FINISHED_FRACTION: f64 = 0.95;
+
+/// Everything Kinoteka keeps between runs.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppState {
+    /// Newest first, at most [`MAX_RECENT`], no two the same file.
+    pub recent: Vec<RecentFile>,
+    /// `None` until the user changes it, so `mpv.conf` decides (AC-PLAY-007.4).
+    pub volume: Option<f64>,
+    /// `None` until the user changes it, so `mpv.conf` decides (AC-PLAY-007.4).
+    pub muted: Option<bool>,
+    /// Set when `state.json` exists but couldn't be read: [`AppState::save`]
+    /// then writes nothing, so the file survives this run (AC-PLAY-004.7).
+    #[serde(skip)]
+    read_only: bool,
+}
+
+/// One entry of Recent files.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RecentFile {
+    pub path: PathBuf,
+    /// The saved position in seconds; `None` for none or a finished file.
+    pub position: Option<f64>,
+}
+
+impl AppState {
+    /// Reads `state.json` from `data_dir`. A missing file is empty state; a
+    /// file that isn't Kinoteka's state is renamed to `state.json.bad`; a file
+    /// that can't be read is left alone and never written this run
+    /// (AC-PLAY-004.7).
+    pub fn load(data_dir: &Path) -> AppState {
+        let file = data_dir.join(STATE_FILE);
+        let bytes = match std::fs::read(&file) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return AppState::default(),
+            Err(e) => {
+                log::error!("Can't read {}: {e}; starting without recent files, and not saving them", file.display());
+                return AppState { read_only: true, ..AppState::default() };
+            }
+        };
+        match serde_json::from_slice(&bytes) {
+            Ok(state) => state,
+            Err(e) => {
+                let bad = data_dir.join(format!("{STATE_FILE}.bad"));
+                match std::fs::rename(&file, &bad) {
+                    Ok(()) => {
+                        log::warn!("{} isn't Kinoteka's state ({e}); moved it to {}", file.display(), bad.display());
+                        AppState::default()
+                    }
+                    Err(rename_error) => {
+                        log::error!(
+                            "{} isn't Kinoteka's state ({e}) and can't be moved aside ({rename_error}); not saving",
+                            file.display()
+                        );
+                        AppState { read_only: true, ..AppState::default() }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Writes `state.json` in `data_dir` (created if needed) through a
+    /// temporary file, flushed to disk and then renamed over it. Recent files
+    /// whose path isn't valid Unicode stay in memory but aren't written: JSON
+    /// can't hold them, and they must not stop the rest from being saved.
+    pub fn save(&self, data_dir: &Path) -> io::Result<()> {
+        if self.read_only {
+            return Ok(());
+        }
+        let mut saved = self.clone();
+        saved.recent.retain(|r| {
+            let ok = r.path.to_str().is_some();
+            if !ok {
+                log::warn!("Not saving {} in Recent files: its path isn't valid Unicode", r.path.display());
+            }
+            ok
+        });
+        let text = serde_json::to_string_pretty(&saved).map_err(io::Error::other)?;
+        std::fs::create_dir_all(data_dir)?;
+        // A unique name, so two running instances never write the same file.
+        let mut tmp =
+            tempfile::Builder::new().prefix(&format!("{STATE_FILE}.")).suffix(".tmp").tempfile_in(data_dir)?;
+        tmp.write_all(text.as_bytes())?;
+        tmp.as_file().sync_all()?;
+        tmp.persist(data_dir.join(STATE_FILE)).map_err(|e| e.error)?;
+        Ok(())
+    }
+
+    /// Records that `path` was opened: it moves (or is added) to the front of
+    /// Recent files, keeping its saved position; the oldest beyond
+    /// [`MAX_RECENT`] are dropped with their positions (REQ-PLAY-005).
+    pub fn opened(&mut self, path: &Path) {
+        let path = normalize(path);
+        let entry = match self.index_of(&path) {
+            Some(i) => self.recent.remove(i),
+            None => RecentFile { path, position: None },
+        };
+        self.recent.insert(0, entry);
+        self.recent.truncate(MAX_RECENT);
+    }
+
+    /// Records that playback of `path` stopped at `position` seconds. Clears
+    /// the saved position of a finished file (`at_end`, or within the last 5%
+    /// of a known `duration`), else saves it (REQ-PLAY-004). A file not on
+    /// Recent files is ignored.
+    pub fn stopped(&mut self, path: &Path, position: f64, duration: Option<f64>, at_end: bool) {
+        let Some(i) = self.index_of(&normalize(path)) else {
+            return;
+        };
+        // mpv can report a position a little before 0 or past the end.
+        let position = position.max(0.0);
+        let finished = at_end || duration.is_some_and(|d| position >= FINISHED_FRACTION * d);
+        self.recent[i].position = if finished { None } else { Some(position) };
+    }
+
+    /// The saved position of `path`, if it has one.
+    pub fn resume_position(&self, path: &Path) -> Option<f64> {
+        self.index_of(&normalize(path)).and_then(|i| self.recent[i].position)
+    }
+
+    /// Removes `path` from Recent files, with its saved position.
+    pub fn remove(&mut self, path: &Path) {
+        if let Some(i) = self.index_of(&normalize(path)) {
+            self.recent.remove(i);
+        }
+    }
+
+    /// Empties Recent files, dropping every saved position (AC-PLAY-005.5).
+    pub fn clear_recent(&mut self) {
+        self.recent.clear();
+    }
+
+    /// The paths on Recent files, newest first.
+    pub fn recent_paths(&self) -> Vec<PathBuf> {
+        self.recent.iter().map(|r| r.path.clone()).collect()
+    }
+
+    fn index_of(&self, normalized: &Path) -> Option<usize> {
+        self.recent.iter().position(|r| same_path(&r.path, normalized))
+    }
+}
+
+/// `path` made absolute, with `.` and `..` removed lexically; symbolic links
+/// and short names are not resolved.
+pub fn normalize(path: &Path) -> PathBuf {
+    let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let mut out = PathBuf::new();
+    for component in absolute.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if matches!(out.components().next_back(), Some(Component::Normal(_))) {
+                    out.pop();
+                }
+            }
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+/// Whether two normalized paths name the same file: case-insensitively on
+/// Windows, exactly on Linux (REQ-PLAY-005).
+pub fn same_path(a: &Path, b: &Path) -> bool {
+    if cfg!(windows) {
+        let lower = |p: &Path| p.to_string_lossy().chars().flat_map(char::to_lowercase).collect::<String>();
+        lower(a) == lower(b)
+    } else {
+        a == b
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample() -> AppState {
+        let mut state = AppState::default();
+        state.opened(Path::new("a.mkv"));
+        state.opened(Path::new("b.mkv"));
+        state.stopped(Path::new("a.mkv"), 1164.2, Some(2400.0), false);
+        state.volume = Some(70.0);
+        state.muted = Some(false);
+        state
+    }
+
+    fn entries(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> =
+            std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        names.sort();
+        names
+    }
+
+    fn write_state(dir: &Path, text: &str) {
+        std::fs::write(dir.join(STATE_FILE), text).unwrap();
+    }
+
+    #[test]
+    fn ac_play_005_6_round_trip() {
+        let t = tempfile::tempdir().unwrap();
+        let dir = t.path().join("Kinoteka");
+        sample().save(&dir).unwrap();
+        assert_eq!(AppState::load(&dir), sample());
+    }
+
+    #[test]
+    fn missing_file_is_empty_state() {
+        let t = tempfile::tempdir().unwrap();
+        assert_eq!(AppState::load(t.path()), AppState::default());
+    }
+
+    #[test]
+    fn ac_play_004_7_corrupt_file_is_kept_aside() {
+        let t = tempfile::tempdir().unwrap();
+        std::fs::write(t.path().join("state.json.bad"), "older").unwrap();
+        write_state(t.path(), "{\"rec");
+        assert_eq!(AppState::load(t.path()), AppState::default());
+        assert_eq!(std::fs::read_to_string(t.path().join("state.json.bad")).unwrap(), "{\"rec");
+        assert!(!t.path().join(STATE_FILE).exists());
+    }
+
+    #[test]
+    fn wrong_shape_is_kept_aside() {
+        let t = tempfile::tempdir().unwrap();
+        write_state(t.path(), r#"{"recent": 5}"#);
+        assert_eq!(AppState::load(t.path()), AppState::default());
+        assert!(t.path().join("state.json.bad").exists());
+    }
+
+    #[test]
+    fn ac_play_004_7_unreadable_file_is_left_alone() {
+        let t = tempfile::tempdir().unwrap();
+        // A folder named state.json can't be read as a file, like a locked one.
+        std::fs::create_dir(t.path().join(STATE_FILE)).unwrap();
+        let state = AppState::load(t.path());
+        assert!(state.recent.is_empty());
+        assert_eq!((state.volume, state.muted), (None, None));
+        assert!(t.path().join(STATE_FILE).is_dir());
+        assert!(!t.path().join("state.json.bad").exists());
+        let mut state = state;
+        state.opened(Path::new("a.mkv"));
+        state.save(t.path()).unwrap();
+        assert!(t.path().join(STATE_FILE).is_dir());
+        assert_eq!(entries(t.path()), vec![STATE_FILE.to_string()], "no temporary file left");
+    }
+
+    #[test]
+    fn partial_file_loads() {
+        let t = tempfile::tempdir().unwrap();
+        write_state(t.path(), r#"{"muted": true}"#);
+        let state = AppState::load(t.path());
+        assert_eq!(state.muted, Some(true));
+        assert_eq!(state.volume, None);
+        assert!(state.recent.is_empty());
+    }
+
+    #[test]
+    fn unknown_fields_are_ignored() {
+        let t = tempfile::tempdir().unwrap();
+        write_state(t.path(), r#"{"volume": 40.0, "future": [1, 2], "recent": [{"path": "x.mkv", "extra": 1}]}"#);
+        let state = AppState::load(t.path());
+        assert_eq!(state.volume, Some(40.0));
+        assert_eq!(state.recent_paths(), vec![PathBuf::from("x.mkv")]);
+        assert_eq!(state.recent[0].position, None);
+    }
+
+    #[test]
+    fn save_replaces_atomically() {
+        let t = tempfile::tempdir().unwrap();
+        write_state(t.path(), "old");
+        sample().save(t.path()).unwrap();
+        assert_eq!(entries(t.path()), vec![STATE_FILE.to_string()], "no temporary file left");
+        assert_eq!(AppState::load(t.path()), sample());
+    }
+
+    /// A path serde can't write as a string must not stop the rest from
+    /// being saved.
+    fn assert_saves_without(bad: PathBuf) {
+        let t = tempfile::tempdir().unwrap();
+        let mut state = AppState::default();
+        state.opened(Path::new("good.mkv"));
+        state.opened(&bad);
+        state.volume = Some(30.0);
+        state.save(t.path()).unwrap();
+        let loaded = AppState::load(t.path());
+        assert_eq!(loaded.recent_paths(), vec![p("good.mkv")]);
+        assert_eq!(loaded.volume, Some(30.0));
+        assert_eq!(state.recent.len(), 2, "kept in memory for this run");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn non_unicode_path_is_not_saved_windows() {
+        use std::os::windows::ffi::OsStringExt;
+        let name = std::ffi::OsString::from_wide(&[0xD800, u16::from(b'a'), u16::from(b'.'), u16::from(b'm')]);
+        assert_saves_without(std::env::temp_dir().join(name));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn non_unicode_path_is_not_saved_linux() {
+        use std::os::unix::ffi::OsStrExt;
+        assert_saves_without(Path::new("/films").join(std::ffi::OsStr::from_bytes(b"\xff.mkv")));
+    }
+
+    #[test]
+    fn non_ascii_paths_round_trip() {
+        let t = tempfile::tempdir().unwrap();
+        let mut state = AppState::default();
+        state.opened(Path::new("Фильмы/Сезон 1/01 — пилот.mkv"));
+        state.opened(Path::new("映画/第1話.mkv"));
+        state.save(t.path()).unwrap();
+        assert_eq!(AppState::load(t.path()), state);
+    }
+
+    fn p(name: &str) -> PathBuf {
+        normalize(Path::new(name))
+    }
+
+    /// A state whose Recent files are `names`, newest first.
+    fn state_with(names: &[&str]) -> AppState {
+        let mut state = AppState::default();
+        for name in names.iter().rev() {
+            state.opened(Path::new(name));
+        }
+        state
+    }
+
+    #[test]
+    fn ac_play_005_1_newest_first() {
+        let mut state = AppState::default();
+        state.opened(Path::new("a.mkv"));
+        state.opened(Path::new("b.mkv"));
+        assert_eq!(state.recent_paths(), vec![p("b.mkv"), p("a.mkv")]);
+    }
+
+    #[test]
+    fn ac_play_005_2_no_duplicates() {
+        let mut state = state_with(&["c.mkv", "b.mkv", "a.mkv"]);
+        state.opened(Path::new("a.mkv"));
+        assert_eq!(state.recent_paths(), vec![p("a.mkv"), p("c.mkv"), p("b.mkv")]);
+    }
+
+    #[test]
+    fn ac_play_005_1_keeps_twenty() {
+        let mut state = AppState::default();
+        state.opened(Path::new("0.mkv"));
+        state.stopped(Path::new("0.mkv"), 10.0, Some(100.0), false);
+        for i in 1..=MAX_RECENT {
+            state.opened(Path::new(&format!("{i}.mkv")));
+        }
+        assert_eq!(state.recent.len(), MAX_RECENT);
+        assert_eq!(state.recent_paths()[0], p("20.mkv"));
+        assert_eq!(state.recent_paths()[MAX_RECENT - 1], p("1.mkv"));
+        assert_eq!(state.resume_position(Path::new("0.mkv")), None);
+        state.opened(Path::new("0.mkv"));
+        assert_eq!(state.resume_position(Path::new("0.mkv")), None);
+    }
+
+    #[test]
+    fn ac_play_004_2_saves_a_position() {
+        let mut state = state_with(&["a.mkv"]);
+        state.stopped(Path::new("a.mkv"), 42.5, Some(100.0), false);
+        assert_eq!(state.resume_position(Path::new("a.mkv")), Some(42.5));
+    }
+
+    #[test]
+    fn ac_play_004_3_last_five_percent_is_finished() {
+        let mut state = state_with(&["a.mkv"]);
+        state.stopped(Path::new("a.mkv"), 95.0, Some(100.0), false);
+        assert_eq!(state.resume_position(Path::new("a.mkv")), None);
+        state.stopped(Path::new("a.mkv"), 94.9, Some(100.0), false);
+        assert_eq!(state.resume_position(Path::new("a.mkv")), Some(94.9));
+    }
+
+    #[test]
+    fn ac_play_004_3_end_is_finished() {
+        let mut state = state_with(&["a.mkv"]);
+        state.stopped(Path::new("a.mkv"), 10.0, Some(100.0), false);
+        state.stopped(Path::new("a.mkv"), 50.0, Some(100.0), true);
+        assert_eq!(state.resume_position(Path::new("a.mkv")), None);
+    }
+
+    #[test]
+    fn ac_play_004_4_unknown_duration_keeps_the_position() {
+        let mut state = state_with(&["a.mkv"]);
+        state.stopped(Path::new("a.mkv"), 5000.0, None, false);
+        assert_eq!(state.resume_position(Path::new("a.mkv")), Some(5000.0));
+        state.stopped(Path::new("a.mkv"), 5000.0, None, true);
+        assert_eq!(state.resume_position(Path::new("a.mkv")), None);
+    }
+
+    #[test]
+    fn zero_duration_is_finished() {
+        let mut state = state_with(&["a.mkv"]);
+        state.stopped(Path::new("a.mkv"), 10.0, Some(100.0), false);
+        state.stopped(Path::new("a.mkv"), 3.0, Some(0.0), false);
+        assert_eq!(state.resume_position(Path::new("a.mkv")), None);
+    }
+
+    #[test]
+    fn first_spelling_is_kept() {
+        let mut state = AppState::default();
+        state.opened(Path::new("A.mkv"));
+        state.opened(Path::new("a.mkv"));
+        let expected = if cfg!(windows) { vec![p("A.mkv")] } else { vec![p("a.mkv"), p("A.mkv")] };
+        assert_eq!(state.recent_paths(), expected);
+    }
+
+    #[test]
+    fn positions_are_clamped() {
+        let mut state = state_with(&["a.mkv"]);
+        state.stopped(Path::new("a.mkv"), -0.2, Some(100.0), false);
+        assert_eq!(state.resume_position(Path::new("a.mkv")), Some(0.0));
+        state.stopped(Path::new("a.mkv"), 100.3, Some(100.0), false);
+        assert_eq!(state.resume_position(Path::new("a.mkv")), None);
+    }
+
+    #[test]
+    fn reopening_keeps_the_position() {
+        let mut state = state_with(&["a.mkv", "b.mkv"]);
+        state.stopped(Path::new("b.mkv"), 30.0, Some(100.0), false);
+        state.opened(Path::new("b.mkv"));
+        assert_eq!(state.recent_paths()[0], p("b.mkv"));
+        assert_eq!(state.resume_position(Path::new("b.mkv")), Some(30.0));
+    }
+
+    #[test]
+    fn stopped_for_an_unlisted_file_is_ignored() {
+        let mut state = state_with(&["a.mkv"]);
+        let before = state.clone();
+        state.stopped(Path::new("other.mkv"), 30.0, Some(100.0), false);
+        assert_eq!(state, before);
+        assert_eq!(state.resume_position(Path::new("other.mkv")), None);
+    }
+
+    #[test]
+    fn remove_and_clear() {
+        let mut state = state_with(&["a.mkv", "b.mkv", "c.mkv"]);
+        state.stopped(Path::new("b.mkv"), 30.0, Some(100.0), false);
+        state.remove(Path::new("b.mkv"));
+        assert_eq!(state.recent_paths(), vec![p("a.mkv"), p("c.mkv")]);
+        state.opened(Path::new("b.mkv"));
+        assert_eq!(state.resume_position(Path::new("b.mkv")), None);
+        state.clear_recent();
+        assert!(state.recent_paths().is_empty());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_paths_match_case_insensitively() {
+        let mut state = AppState::default();
+        state.opened(Path::new(r"C:\Films\A.mkv"));
+        state.stopped(Path::new(r"c:\films\a.MKV"), 12.0, Some(100.0), false);
+        state.opened(Path::new(r"c:\films\a.mkv"));
+        assert_eq!(state.recent.len(), 1);
+        assert_eq!(state.resume_position(Path::new(r"C:\FILMS\A.MKV")), Some(12.0));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_paths_are_case_sensitive() {
+        let mut state = AppState::default();
+        state.opened(Path::new("/films/A.mkv"));
+        state.opened(Path::new("/films/a.mkv"));
+        assert_eq!(state.recent.len(), 2);
+    }
+
+    #[test]
+    fn dot_dot_is_one_entry() {
+        let mut state = AppState::default();
+        state.opened(Path::new("x/../a.mkv"));
+        state.opened(Path::new("./a.mkv"));
+        state.opened(Path::new("a.mkv"));
+        assert_eq!(state.recent_paths(), vec![p("a.mkv")]);
+        assert!(state.recent_paths()[0].is_absolute());
+    }
+}
