@@ -119,6 +119,42 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
+## mpv.conf
+
+Kinoteka has no settings window: its configuration is an ordinary mpv
+`mpv.conf`, with mpv's own syntax, including `[profile]` sections. It lives in
+Kinoteka's configuration folder:
+
+| Platform | `mpv.conf`                                                   |
+| -------- | ------------------------------------------------------------ |
+| Windows  | `%APPDATA%\Kinoteka\mpv.conf`                                |
+| Linux    | `$XDG_CONFIG_HOME/Kinoteka/mpv.conf` (normally `~/.config/Kinoteka/mpv.conf`) |
+| Flatpak  | `~/.var/app/org.hexmode.Kinoteka/config/Kinoteka/mpv.conf`   |
+
+When there is no `mpv.conf`, Kinoteka creates one with its defaults:
+`profile=high-quality`, `hwdec` (`nvdec` on Linux when every display GPU is
+NVIDIA, otherwise `auto-safe`), `video-sync=display-resample`,
+`interpolation=yes` and `tscale=oversample`. After that the file is yours:
+Kinoteka never changes it. Delete it to get the defaults back. Changes apply
+the next time Kinoteka starts.
+
+Kinoteka ignores the options that would break it or that it sets itself,
+whatever their value, in every form (`--vo=gpu`, `no-osc`) and inside
+profiles too. `*` marks a prefix: `autofit*` also covers `autofit-larger`.
+
+| Option(s)                                                                                          | Why Kinoteka ignores it                                |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `vo`, `wid`, `gpu-api`, `gpu-context`                                                              | Kinoteka chooses the video output and its window.      |
+| `fullscreen`, `fs`, `border`, `geometry`, `autofit*`, `ontop`, `force-window`                      | Kinoteka manages its own window.                       |
+| `target-colorspace-hint`, `target-trc`, `target-prim`, `target-peak`                               | Kinoteka sets the output colour space for each file.   |
+| `input-default-bindings`, `input-vo-keyboard`, `input-conf`, `osc`, `cursor-autohide`              | Kinoteka handles input and its own controls.           |
+| `keep-open`, `idle`                                                                                | Kinoteka needs mpv to stay open to play the next file. |
+| `save-position-on-quit`, `resume-playback`, `watch-later*`, `write-filename-in-watch-later-config`, `ignore-path-in-watch-later-config` | Kinoteka remembers positions itself. |
+| `include`, `config`, `config-dir`                                                                  | Kinoteka loads `mpv.conf` itself.                      |
+
+Each ignored option is named in `kinoteka.log` (see [Debugging](#debugging))
+with its line number in `mpv.conf`.
+
 ## Debugging
 
 Kinoteka logs to `kinoteka.log` in its data folder (`%LOCALAPPDATA%\Kinoteka`
