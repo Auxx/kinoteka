@@ -411,6 +411,23 @@ mod tests {
         assert_eq!(neighbour_names(&dir.path().join("ep 2.mkv")), (Some("Ep 1.mkv".into()), None));
     }
 
+    /// The Open dialog offers every video file the folder list knows.
+    #[test]
+    fn open_dialog_filter_lists_every_video_extension() {
+        let qml = include_str!("../qml/Main.qml");
+        let filter = qml.lines().find(|l| l.contains("Video files (")).expect("Main.qml has a Video files filter");
+        let patterns: Vec<&str> = filter
+            .split_once("Video files (")
+            .and_then(|(_, r)| r.split_once(')'))
+            .unwrap()
+            .0
+            .split_whitespace()
+            .collect();
+        for ext in VIDEO_EXTENSIONS {
+            assert!(patterns.contains(&format!("*.{ext}").as_str()), "the Open dialog's filter misses *.{ext}");
+        }
+    }
+
     #[test]
     fn ac_play_005_4_a_file_that_is_there_exists() {
         let dir = folder_with(&["Ep 1.mkv"]);

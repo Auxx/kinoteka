@@ -49,8 +49,10 @@ ApplicationWindow {
     FileDialog {
         id: fileDialog
         title: qsTr("Open file")
+        // The video files of the folder list (VIDEO_EXTENSIONS in
+        // src/folder.rs); a test keeps the two in step.
         nameFilters: [
-            qsTr("Video files (*.mkv *.mp4 *.m4v *.mov *.webm *.ts *.m2ts *.avi)"),
+            qsTr("Video files (*.mkv *.mp4 *.m4v *.webm *.avi *.mov *.wmv *.ts *.m2ts *.mts *.mpg *.mpeg *.ogv *.flv)"),
             qsTr("All files (*)")
         ]
         onAccepted: mpvPlayer.openUrl(selectedFile.toString())
