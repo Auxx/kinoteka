@@ -161,7 +161,8 @@ use crate::mpv::config::{guarded_options, mpv_options, start_mpv};
 use crate::mpv::{Mpv, MpvEvent, log_level};
 use crate::paths::{is_url, url_to_path};
 use crate::playback::{
-    FsRequest, PlaybackState, due_for_save, fs_request, loadfile_command, seek_command, slider_volume, volume_command,
+    FsRequest, PlaybackState, due_for_save, fs_request, loadfile_command, parse_mute, parse_volume, seek_command,
+    slider_volume, volume_command,
 };
 use crate::state::{AppState, Saver};
 use crate::tracks::{TrackKind, TrackMenu, menu, read_tracks, select_command};
@@ -493,6 +494,19 @@ impl qobject::Player {
                 "vsync-jitter",
             ] {
                 log::debug!("{p} = {}", mpv.get_property_string(p).unwrap_or_default());
+            }
+        }
+        // A volume or mute change may still be queued to this thread: take
+        // both from mpv itself, so what is saved is what mpv has now.
+        if let Some(mpv) = &self.mpv {
+            let volume = mpv.get_property_string("volume").as_deref().and_then(parse_volume);
+            let muted = mpv.get_property_string("mute").as_deref().and_then(parse_mute);
+            let mut rust = self.as_mut().rust_mut();
+            if volume.is_some() {
+                rust.app_state.volume = volume;
+            }
+            if muted.is_some() {
+                rust.app_state.muted = muted;
             }
         }
         // Also with no file open: the volume and mute are saved here too

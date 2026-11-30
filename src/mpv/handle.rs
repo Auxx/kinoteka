@@ -296,7 +296,8 @@ unsafe fn decode(ev: &mpv_event) -> Option<MpvEvent> {
                     b"eof-reached" => Some(MpvEvent::EofReached(flag())),
                     b"track-list" | b"aid" | b"sid" => Some(MpvEvent::TracksChanged),
                     b"volume" => double().map(MpvEvent::Volume),
-                    b"mute" => Some(MpvEvent::Mute(flag())),
+                    // No value (the property unavailable) is not "unmuted".
+                    b"mute" => (p.format == MPV_FORMAT_FLAG).then(flag).map(MpvEvent::Mute),
                     _ => None,
                 }
             }
@@ -316,6 +317,48 @@ mod tests {
         assert_eq!(log_level("warn"), log::Level::Warn);
         assert_eq!(log_level("info"), log::Level::Info);
         assert_eq!(log_level("v"), log::Level::Debug);
+    }
+
+    /// Decodes a property change of `name` in `format` with `data`.
+    fn property_change(name: &str, format: mpv_format, data: *mut std::ffi::c_void) -> Option<MpvEvent> {
+        let name = cstr(name);
+        let mut prop = mpv_event_property { name: name.as_ptr(), format, data };
+        let ev = mpv_event {
+            event_id: MPV_EVENT_PROPERTY_CHANGE,
+            error: 0,
+            reply_userdata: 0,
+            data: (&mut prop as *mut mpv_event_property).cast(),
+        };
+        // SAFETY: `ev` and what it points to live until the call returns.
+        unsafe { decode(&ev) }
+    }
+
+    #[test]
+    fn mute_is_decoded() {
+        let mut on: i32 = 1;
+        let mut off: i32 = 0;
+        assert_eq!(property_change("mute", MPV_FORMAT_FLAG, (&mut on as *mut i32).cast()), Some(MpvEvent::Mute(true)));
+        assert_eq!(
+            property_change("mute", MPV_FORMAT_FLAG, (&mut off as *mut i32).cast()),
+            Some(MpvEvent::Mute(false))
+        );
+    }
+
+    /// A change with no value (the property unavailable) is not "unmuted"
+    /// (AC-PLAY-007.3).
+    #[test]
+    fn mute_without_a_value_is_dropped() {
+        assert_eq!(property_change("mute", MPV_FORMAT_NONE, std::ptr::null_mut()), None);
+    }
+
+    #[test]
+    fn volume_without_a_value_is_dropped() {
+        let mut v: f64 = 40.0;
+        assert_eq!(
+            property_change("volume", MPV_FORMAT_DOUBLE, (&mut v as *mut f64).cast()),
+            Some(MpvEvent::Volume(40.0))
+        );
+        assert_eq!(property_change("volume", MPV_FORMAT_NONE, std::ptr::null_mut()), None);
     }
 
     #[test]

@@ -162,6 +162,20 @@ pub fn volume_command(v: f64) -> Vec<String> {
     vec!["set".into(), "volume".into(), slider_volume(v).to_string()]
 }
 
+/// mpv's `volume` as `get_property_string` returns it ("40.000000").
+pub fn parse_volume(s: &str) -> Option<f64> {
+    s.parse().ok().filter(|v: &f64| v.is_finite())
+}
+
+/// mpv's `mute` as `get_property_string` returns it ("yes" or "no").
+pub fn parse_mute(s: &str) -> Option<bool> {
+    match s {
+        "yes" => Some(true),
+        "no" => Some(false),
+        _ => None,
+    }
+}
+
 /// How often the position of a playing file is saved, so a crash loses at
 /// most this much (AC-PLAY-004.2).
 pub const SAVE_EVERY: Duration = Duration::from_secs(30);
@@ -416,6 +430,21 @@ mod tests {
         assert_eq!(volume_command(40.0), ["set", "volume", "40"]);
         assert_eq!(volume_command(150.0), ["set", "volume", "100"]);
         assert_eq!(volume_command(-1.0), ["set", "volume", "0"]);
+    }
+
+    #[test]
+    fn volume_property_is_parsed() {
+        assert_eq!(parse_volume("40.000000"), Some(40.0));
+        assert_eq!(parse_volume("130.000000"), Some(130.0));
+        assert_eq!(parse_volume(""), None);
+        assert_eq!(parse_volume("nan"), None);
+    }
+
+    #[test]
+    fn mute_property_is_parsed() {
+        assert_eq!(parse_mute("yes"), Some(true));
+        assert_eq!(parse_mute("no"), Some(false));
+        assert_eq!(parse_mute(""), None);
     }
 
     #[test]
