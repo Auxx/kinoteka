@@ -220,8 +220,8 @@ impl Default for PlayerRust {
             audio_index: -1,
             subtitle_tracks: QStringList::default(),
             subtitle_index: -1,
-            audio_menu: TrackMenu { active: -1, ..Default::default() },
-            subtitle_menu: TrackMenu { active: -1, ..Default::default() },
+            audio_menu: TrackMenu::default(),
+            subtitle_menu: TrackMenu::default(),
             state: PlaybackState::default(),
             app_state,
             saver: Saver::new(app_dirs::data_dir()),
@@ -543,6 +543,10 @@ impl qobject::Player {
                 let mut rust = self.as_mut().rust_mut();
                 rust.requested_path = Some(path);
                 rust.state.start_loading();
+                // The old file's tracks are gone: a pick now must not reach
+                // the new file with the old file's id (AC-PLAY-006.6). Its
+                // own tracks follow as mpv reports them.
+                self.as_mut().refresh_tracks(false);
             }
             // No events will follow: it failed as a file does (AC-PLAY-002.2).
             // The file before goes on playing, and its positions stay its own.
@@ -733,7 +737,11 @@ impl qobject::Player {
         // The tracks follow mpv; a file that ended has none (AC-PLAY-006.5).
         // mpv may report them before or after the file has loaded.
         match e {
-            MpvEvent::TracksChanged | MpvEvent::FileLoaded => self.as_mut().refresh_tracks(true),
+            // While a file Kinoteka asked for loads, mpv may still list the
+            // old file's tracks; the new ones are read once it has loaded.
+            MpvEvent::TracksChanged | MpvEvent::FileLoaded if !self.state.is_loading() => {
+                self.as_mut().refresh_tracks(true)
+            }
             MpvEvent::EndFile { .. } => self.as_mut().refresh_tracks(false),
             _ => {}
         }

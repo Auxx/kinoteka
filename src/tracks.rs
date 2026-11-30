@@ -23,11 +23,18 @@ pub struct Track {
 
 /// One kind's menu: a label and an mpv track id per entry, and the index of
 /// the active entry, `-1` for none.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TrackMenu {
     pub labels: Vec<String>,
     pub ids: Vec<i64>,
     pub active: i32,
+}
+
+/// No entries, and none active.
+impl Default for TrackMenu {
+    fn default() -> Self {
+        TrackMenu { labels: Vec::new(), ids: Vec::new(), active: -1 }
+    }
 }
 
 /// Reads the audio and subtitle tracks through `get`, which returns an mpv
@@ -68,11 +75,16 @@ pub fn label(t: &Track) -> String {
         (None, Some(lang)) => lang.clone(),
         (None, None) => "Track".to_owned(),
     };
-    // `5.1(side)` -> `5.1`; mpv's `unknown6` (only a channel count) is no layout.
+    // `5.1(side)` -> `5.1`; mpv's names for 2.0 and 1.0 as numbers too; mpv's
+    // `unknown6` (only a channel count) is no layout.
     let layout = t
         .channels
         .as_deref()
-        .map(|c| c.split('(').next().unwrap_or(c).trim())
+        .map(|c| match c.split('(').next().unwrap_or(c).trim() {
+            "stereo" => "2.0",
+            "mono" => "1.0",
+            other => other,
+        })
         .filter(|c| !c.is_empty() && !c.starts_with("unknown"));
     let details: Vec<String> = t.codec.iter().map(|c| c.to_uppercase()).chain(layout.map(str::to_owned)).collect();
     if details.is_empty() { format!("{}: {name}", t.id) } else { format!("{}: {name} ({})", t.id, details.join(" ")) }
@@ -197,7 +209,7 @@ mod tests {
             title: Some("Commentary".into()),
             lang: Some("eng".into()),
             codec: Some("aac".into()),
-            channels: Some("2.0".into()),
+            channels: Some("stereo".into()),
             ..track(2, TrackKind::Audio)
         };
         assert_eq!(label(&b), "2: Commentary [eng] (AAC 2.0)");
@@ -216,7 +228,7 @@ mod tests {
         let only_title = Track { title: Some("Director".into()), ..track(2, TrackKind::Subtitle) };
         assert_eq!(label(&only_title), "2: Director");
         let only_channels = Track { channels: Some("stereo".into()), ..track(4, TrackKind::Audio) };
-        assert_eq!(label(&only_channels), "4: Track (stereo)");
+        assert_eq!(label(&only_channels), "4: Track (2.0)");
     }
 
     /// Before a track is decoded mpv may know only its channel count
@@ -225,6 +237,24 @@ mod tests {
     fn label_without_an_unknown_layout() {
         let t = Track { codec: Some("ac3".into()), channels: Some("unknown6".into()), ..track(1, TrackKind::Audio) };
         assert_eq!(label(&t), "1: Track (AC3)");
+    }
+
+    /// mpv names 2.0 and 1.0 layouts `stereo` and `mono`; the entries show
+    /// the numbers, as the other layouts do (AC-PLAY-006.4).
+    #[test]
+    fn ac_play_006_4_stereo_and_mono_as_numbers() {
+        let with = |channels: &str| Track {
+            codec: Some("aac".into()),
+            channels: Some(channels.into()),
+            ..track(2, TrackKind::Audio)
+        };
+        assert_eq!(label(&with("stereo")), "2: Track (AAC 2.0)");
+        assert_eq!(label(&with("mono")), "2: Track (AAC 1.0)");
+    }
+
+    #[test]
+    fn default_menu_has_nothing_active() {
+        assert_eq!(TrackMenu::default(), TrackMenu { labels: vec![], ids: vec![], active: -1 });
     }
 
     #[test]
