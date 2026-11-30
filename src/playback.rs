@@ -10,12 +10,23 @@ pub struct PlaybackState {
     pub paused: bool,
     pub eof: bool,
     pub has_file: bool,
+    /// A file was asked for and hasn't loaded yet: events until then may
+    /// still be the old file's.
+    loading: bool,
 }
 
 impl PlaybackState {
+    /// Call when a file is asked for. Until it loads, the end of the file
+    /// before it doesn't count, so auto-advance moves on from the file the
+    /// user chose, not from its neighbour (AC-PLAY-003.1).
+    pub fn start_loading(&mut self) {
+        self.loading = true;
+    }
+
     /// Updates the state from an mpv event. Returns true when this event
     /// reached the end of the file: `eof` turned from false to true, which
-    /// happens once per end (REQ-PLAY-003).
+    /// happens once per end (REQ-PLAY-003), and not while a new file is
+    /// loading.
     pub fn apply(&mut self, e: &MpvEvent) -> bool {
         let was_eof = self.eof;
         match e {
@@ -23,16 +34,21 @@ impl PlaybackState {
             MpvEvent::Duration(d) => self.duration = *d,
             MpvEvent::Pause(p) => self.paused = *p,
             MpvEvent::EofReached(e) => self.eof = *e,
-            MpvEvent::FileLoaded => self.has_file = true,
+            MpvEvent::FileLoaded => {
+                self.has_file = true;
+                self.loading = false;
+            }
             // A replaced, stopped or failed file. With keep-open, reaching
             // the end does not end the file, so this is never a normal EOF.
+            // mpv ends the old file before it loads the new one, so a load
+            // asked for is still pending.
             MpvEvent::EndFile { .. } => {
-                let paused = self.paused;
-                *self = PlaybackState { paused, ..Default::default() };
+                let (paused, loading) = (self.paused, self.loading);
+                *self = PlaybackState { paused, loading, ..Default::default() };
             }
             MpvEvent::ClientMessage(_) | MpvEvent::VideoReconfig | MpvEvent::Log { .. } | MpvEvent::Shutdown => {}
         }
-        !was_eof && self.eof
+        !was_eof && self.eof && !self.loading
     }
 
     fn known_duration(&self) -> Option<f64> {
@@ -209,6 +225,32 @@ mod tests {
     fn new_file_resets_eof() {
         let mut s = playing(9.9, 10.0);
         assert!(s.apply(&MpvEvent::EofReached(true)));
+        s.apply(&MpvEvent::EndFile { error: None });
+        s.apply(&MpvEvent::FileLoaded);
+        assert!(s.apply(&MpvEvent::EofReached(true)));
+    }
+
+    #[test]
+    fn end_while_loading_is_ignored() {
+        // The old file's end, queued before the new file was asked for.
+        let mut s = playing(9.9, 10.0);
+        s.start_loading();
+        assert!(!s.apply(&MpvEvent::EofReached(true)));
+    }
+
+    #[test]
+    fn loading_lasts_past_the_old_files_end() {
+        let mut s = playing(9.9, 10.0);
+        s.start_loading();
+        s.apply(&MpvEvent::EndFile { error: None });
+        assert!(!s.apply(&MpvEvent::EofReached(true)));
+    }
+
+    #[test]
+    fn loaded_file_can_end() {
+        let mut s = playing(9.9, 10.0);
+        s.start_loading();
+        s.apply(&MpvEvent::EofReached(true));
         s.apply(&MpvEvent::EndFile { error: None });
         s.apply(&MpvEvent::FileLoaded);
         assert!(s.apply(&MpvEvent::EofReached(true)));

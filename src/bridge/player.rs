@@ -92,6 +92,7 @@ pub mod qobject {
     impl cxx_qt::Threading for Player {}
 }
 
+use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::pin::Pin;
 
@@ -417,12 +418,19 @@ impl qobject::Player {
     /// The one route for opening a file (file dialog, command line,
     /// Previous/Next, auto-advance): it becomes the current file and starts
     /// playing, whatever the pause state of the file before (REQ-PLAY-002).
+    /// The unpause is sent when the file has loaded (`handle_event`): sent
+    /// now, it would reach the old file, which would play for a moment.
     fn open_path(mut self: Pin<&mut Self>, path: PathBuf) {
         let path = normalize(&path);
-        let arg = path.to_string_lossy().into_owned();
+        log::debug!("command loadfile {path:?}");
+        let args = [OsStr::new("loadfile"), path.as_os_str(), OsStr::new("replace")];
+        let sent = self.mpv.as_ref().map(|mpv| mpv.command_os(&args));
+        match sent {
+            Some(Ok(())) => self.as_mut().rust_mut().state.start_loading(),
+            Some(Err(e)) => log::error!("{e}"),
+            None => {}
+        }
         self.as_mut().rust_mut().current_path = Some(path);
-        self.run(&["loadfile".to_string(), arg, "replace".to_string()]);
-        self.run(&["set".to_string(), "pause".to_string(), "no".to_string()]);
     }
 
     /// Reads the current file's folder again and publishes whether Previous
@@ -475,6 +483,11 @@ impl qobject::Player {
                 None => {}
             }
             return;
+        }
+        // Every file is opened by `open_path`, and every file Kinoteka opens
+        // starts playing, even if the one before was paused (REQ-PLAY-002).
+        if e == MpvEvent::FileLoaded {
+            self.run(&["set".to_string(), "pause".to_string(), "no".to_string()]);
         }
         let ended = self.as_mut().rust_mut().state.apply(&e);
         let s = self.state.clone();

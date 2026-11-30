@@ -1,6 +1,6 @@
 //! Safe wrapper around an mpv client handle, plus an event thread.
 
-use std::ffi::{CStr, CString, c_char};
+use std::ffi::{CStr, CString, OsStr, c_char};
 use std::sync::Mutex;
 use std::thread::JoinHandle;
 
@@ -58,6 +58,18 @@ fn cstr(s: &str) -> CString {
     CString::new(s).expect("mpv strings must not contain NUL")
 }
 
+/// An argument for mpv. Linux: the bytes as they are, so a file name that
+/// isn't UTF-8 still opens. Windows: UTF-8, which is what mpv takes there;
+/// only a name that isn't valid UTF-16 (allowed, but nothing makes them)
+/// can't be passed.
+fn os_cstr(s: &OsStr) -> CString {
+    #[cfg(unix)]
+    let bytes = std::os::unix::ffi::OsStrExt::as_bytes(s).to_vec();
+    #[cfg(windows)]
+    let bytes = s.to_string_lossy().into_owned().into_bytes();
+    CString::new(bytes).expect("mpv strings must not contain NUL")
+}
+
 fn err_str(code: i32) -> String {
     // SAFETY: mpv_error_string returns a static string for any code.
     unsafe { CStr::from_ptr(mpv_error_string(code)) }.to_string_lossy().into_owned()
@@ -96,7 +108,14 @@ impl Mpv {
     }
 
     pub fn command(&self, args: &[&str]) -> Result<(), String> {
-        let owned: Vec<CString> = args.iter().map(|a| cstr(a)).collect();
+        let args: Vec<&OsStr> = args.iter().map(OsStr::new).collect();
+        self.command_os(&args)
+    }
+
+    /// Like [`Mpv::command`], for arguments that are file paths, which need
+    /// not be text: on Linux mpv gets the name's bytes as they are.
+    pub fn command_os(&self, args: &[&OsStr]) -> Result<(), String> {
+        let owned: Vec<CString> = args.iter().map(|a| os_cstr(a)).collect();
         let mut ptrs: Vec<*const c_char> = owned.iter().map(|c| c.as_ptr()).collect();
         ptrs.push(std::ptr::null());
         // SAFETY: NULL-terminated array of valid strings that outlive the call.
@@ -280,5 +299,19 @@ mod tests {
         assert_eq!(log_level("warn"), log::Level::Warn);
         assert_eq!(log_level("info"), log::Level::Info);
         assert_eq!(log_level("v"), log::Level::Debug);
+    }
+
+    #[test]
+    fn os_cstr_keeps_text() {
+        assert_eq!(os_cstr(OsStr::new(r"C:\Films\é.mkv")).to_bytes(), r"C:\Films\é.mkv".as_bytes());
+    }
+
+    /// Linux file names are bytes; mpv opens them as they are.
+    #[cfg(unix)]
+    #[test]
+    fn os_cstr_keeps_non_utf8_bytes() {
+        use std::os::unix::ffi::OsStrExt;
+        let name = OsStr::from_bytes(b"/films/ep\xe92.mkv");
+        assert_eq!(os_cstr(name).to_bytes(), b"/films/ep\xe92.mkv");
     }
 }
