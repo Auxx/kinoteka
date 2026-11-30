@@ -432,7 +432,7 @@ packages), so packaging problems surface before the final check. _(My call.)_
 | Area                 | Status      | Notes |
 | -------------------- | ----------- | ----- |
 | 1. Configuration     | In progress | Built except REQ-CONF-005 (Edit mpv.conf, plan 17) |
-| 2. Playback          | In progress | Requirements written; folder list built; state store built; Previous/Next and auto-advance built; resume and recent files built (menu in plan 17); tracks built (menu in plan 18); volume and mute built (controls in plan 20) |
+| 2. Playback          | Built       | Requirements written; folder list, state store, Previous/Next, auto-advance, resume, recent files, tracks, volume and mute, and playback errors built; their menus and controls come in plans 17, 18 and 20 |
 | 3. Main window       | Not started |       |
 | 4. Packages          | Not started |       |
 | 5. CI and releases   | In progress | Requirements written; PR checks built |

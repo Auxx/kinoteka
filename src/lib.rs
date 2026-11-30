@@ -10,6 +10,7 @@ pub mod conf;
 pub mod folder;
 pub mod geometry;
 pub mod logging;
+pub mod messages;
 pub mod mpv;
 pub mod paths;
 pub mod playback;

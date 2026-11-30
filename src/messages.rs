@@ -1,0 +1,98 @@
+//! The texts of the messages Kinoteka shows when a file can't be played or a
+//! recent file no longer exists (REQ-PLAY-008).
+
+use std::path::Path;
+
+/// A message window's title and text. The text is plain text, never markup
+/// (AC-PLAY-008.5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Message {
+    pub title: String,
+    pub text: String,
+}
+
+/// The message for a file mpv can't play, with mpv's `reason`
+/// (AC-PLAY-008.1).
+pub fn cannot_play(path: &Path, reason: &str) -> Message {
+    Message { title: "Can't play this file".into(), text: format!("{}\n\nmpv says: {reason}", name(path)) }
+}
+
+/// The message for a recent file that no longer exists (AC-PLAY-008.2).
+pub fn recent_file_missing(path: &Path) -> Message {
+    Message {
+        title: "File not found".into(),
+        text: format!("{}\n\nIt may have been moved or deleted. It has been removed from Recent files.", name(path)),
+    }
+}
+
+/// The message for a file the file dialog gave as a URL that isn't a local
+/// file (`smb://…`): mpv is never asked, so the reason is Kinoteka's
+/// (AC-PLAY-008.1). The URL is shown as it is, since there is no local name.
+pub fn not_local(url: &str) -> Message {
+    Message {
+        title: "Can't play this file".into(),
+        text: format!("{url}\n\nKinoteka can only play files on this computer or on a mounted drive."),
+    }
+}
+
+/// The file name alone, not the full path; the whole path if it has none.
+fn name(path: &Path) -> String {
+    path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(windows)]
+    const EP1: &str = r"C:\x\Ep 1.mkv";
+    #[cfg(not(windows))]
+    const EP1: &str = "/x/Ep 1.mkv";
+
+    #[test]
+    fn ac_play_008_1_cannot_play_text() {
+        assert_eq!(
+            cannot_play(Path::new(EP1), "unrecognized file format"),
+            Message {
+                title: "Can't play this file".into(),
+                text: "Ep 1.mkv\n\nmpv says: unrecognized file format".into(),
+            }
+        );
+    }
+
+    #[test]
+    fn ac_play_008_2_missing_text() {
+        assert_eq!(
+            recent_file_missing(Path::new(EP1)),
+            Message {
+                title: "File not found".into(),
+                text: "Ep 1.mkv\n\nIt may have been moved or deleted. \
+                       It has been removed from Recent files."
+                    .into(),
+            }
+        );
+    }
+
+    #[test]
+    fn ac_play_008_1_not_local_text() {
+        assert_eq!(
+            not_local("smb://nas/films/Ep%201.mkv"),
+            Message {
+                title: "Can't play this file".into(),
+                text: "smb://nas/films/Ep%201.mkv\n\n\
+                       Kinoteka can only play files on this computer or on a mounted drive."
+                    .into(),
+            }
+        );
+    }
+
+    // The texts are plain text and are never escaped; QML shows them with
+    // `Text.PlainText` (qml/ErrorDialog.qml), which is what keeps a name like
+    // this from being read as markup (AC-PLAY-008.5).
+    #[test]
+    fn names_are_not_markup() {
+        let path = Path::new("/x/<b>&amp;.mkv");
+        assert!(cannot_play(path, "x").text.starts_with("<b>&amp;.mkv\n\n"));
+        assert!(recent_file_missing(path).text.starts_with("<b>&amp;.mkv\n\n"));
+    }
+}

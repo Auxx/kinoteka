@@ -18,6 +18,12 @@ error replaces the first one's text. _(Plan's calls.)_
 
 **Tech Stack:** QtQuick.Dialogs `MessageDialog`.
 
+> **As built:** a plain QML `Window` (transient to the main window,
+> `Qt.Dialog`, a `Label` with `textFormat: Text.PlainText`) instead of
+> `MessageDialog`. On KDE Plasma there is no native message dialog, and Qt's
+> fallback renders the text as markup when it looks like HTML, so `<b>.mkv`
+> showed as a bold `.mkv` with the blank line lost (AC-PLAY-008.5).
+
 **Spec:** `docs/requirements/playback.md` REQ-PLAY-008, REQ-PLAY-005 (the
 missing recent file).
 
