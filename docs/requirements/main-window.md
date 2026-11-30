@@ -62,7 +62,10 @@ taken as a mnemonic. _(My call.)_ The menu bar is hidden in full screen.
 - **AC-UI-001.5** The Audio track and Subtitle track submenus are disabled
   when no file is loaded (AC-PLAY-006.5); otherwise their entries are radio
   style, with the active one marked (AC-PLAY-006.2). The mark always shows
-  mpv's active track, also right after the user picks one.
+  mpv's active track, also right after the user picks one. While a file the
+  user opened is loading, each submenu shows a disabled **Loading tracks…**
+  entry in place of the tracks; an open submenu fills in and resizes by
+  itself once they are known. (Owner decision, 2026-11-30.)
 - **AC-UI-001.6** Exit closes Kinoteka exactly as the window's close button
   does: the position is saved, and an open About window or message window
   closes with it.

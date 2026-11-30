@@ -10,4 +10,15 @@ Menu {
     // frame before the style's animation starts.
     enter: Transition {}
     exit: Transition {}
+
+    // Entries added or removed while the menu is open (the track lists
+    // filling in once a file has loaded): an open menu keeps the size it
+    // opened with, so it follows its content here.
+    onImplicitHeightChanged: if (opened) height = implicitHeight
+    onImplicitWidthChanged: if (opened) width = implicitWidth
+    // Back to the content's size, for the next time it opens.
+    onClosed: {
+        width = undefined
+        height = undefined
+    }
 }

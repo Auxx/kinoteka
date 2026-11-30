@@ -68,16 +68,30 @@ ApplicationWindow {
             PopupMenu {
                 id: audioMenu
                 title: qsTr("&Audio track")
-                enabled: mpvPlayer.hasFile
+                enabled: mpvPlayer.hasFile || mpvPlayer.tracksLoading
                 ActionGroup { id: audioGroup }
                 TrackItem {
                     trackIndex: -1
                     activeIndex: mpvPlayer.audioIndex
                     group: audioGroup
                     label: qsTr("No audio")
+                    // Only Loading tracks shows until the file has loaded.
+                    visible: !mpvPlayer.tracksLoading
+                    height: visible ? implicitHeight : 0
                     onChosen: i => mpvPlayer.selectAudio(i)
                 }
-                MenuSeparator {}
+                MenuSeparator {
+                    visible: !mpvPlayer.tracksLoading
+                    height: visible ? implicitHeight : 0
+                }
+                // Until the file has loaded and mpv has listed its tracks
+                // (AC-UI-001.5).
+                MenuItem {
+                    text: qsTr("Loading tracks…")
+                    enabled: false
+                    visible: mpvPlayer.tracksLoading
+                    height: visible ? implicitHeight : 0
+                }
                 Instantiator {
                     model: mpvPlayer.audioTracks
                     delegate: TrackItem {
@@ -89,24 +103,38 @@ ApplicationWindow {
                         label: modelData
                         onChosen: i => mpvPlayer.selectAudio(i)
                     }
-                    // After No audio and the separator.
-                    onObjectAdded: (index, object) => audioMenu.insertItem(index + 2, object)
+                    // After No audio, the separator and Loading tracks.
+                    onObjectAdded: (index, object) => audioMenu.insertItem(index + 3, object)
                     onObjectRemoved: (index, object) => audioMenu.removeItem(object)
                 }
             }
             PopupMenu {
                 id: subtitleMenu
                 title: qsTr("&Subtitle track")
-                enabled: mpvPlayer.hasFile
+                enabled: mpvPlayer.hasFile || mpvPlayer.tracksLoading
                 ActionGroup { id: subtitleGroup }
                 TrackItem {
                     trackIndex: -1
                     activeIndex: mpvPlayer.subtitleIndex
                     group: subtitleGroup
                     label: qsTr("No subtitles")
+                    // Only Loading tracks shows until the file has loaded.
+                    visible: !mpvPlayer.tracksLoading
+                    height: visible ? implicitHeight : 0
                     onChosen: i => mpvPlayer.selectSubtitle(i)
                 }
-                MenuSeparator {}
+                MenuSeparator {
+                    visible: !mpvPlayer.tracksLoading
+                    height: visible ? implicitHeight : 0
+                }
+                // Until the file has loaded and mpv has listed its tracks
+                // (AC-UI-001.5).
+                MenuItem {
+                    text: qsTr("Loading tracks…")
+                    enabled: false
+                    visible: mpvPlayer.tracksLoading
+                    height: visible ? implicitHeight : 0
+                }
                 Instantiator {
                     model: mpvPlayer.subtitleTracks
                     delegate: TrackItem {
@@ -118,8 +146,8 @@ ApplicationWindow {
                         label: modelData
                         onChosen: i => mpvPlayer.selectSubtitle(i)
                     }
-                    // After No subtitles and the separator.
-                    onObjectAdded: (index, object) => subtitleMenu.insertItem(index + 2, object)
+                    // After No subtitles, the separator and Loading tracks.
+                    onObjectAdded: (index, object) => subtitleMenu.insertItem(index + 3, object)
                     onObjectRemoved: (index, object) => subtitleMenu.removeItem(object)
                 }
             }
