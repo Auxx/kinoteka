@@ -125,7 +125,7 @@ pub mod qobject {
         #[qinvokable]
         fn toggle_mute(self: Pin<&mut Player>);
 
-        /// Play/Pause button.
+        /// Play/Pause button, Space.
         #[qinvokable]
         fn toggle_pause(self: Pin<&mut Player>);
 
@@ -133,7 +133,7 @@ pub mod qobject {
         #[qinvokable]
         fn seek(self: Pin<&mut Player>, seconds: f64, exact: bool);
 
-        /// Double-click on the video, F11.
+        /// Double-click on the video, F11, Alt+Enter.
         #[qinvokable]
         fn toggle_fullscreen(self: Pin<&mut Player>);
 
@@ -151,6 +151,11 @@ pub mod qobject {
         /// reached: the message window's title and plain text (REQ-PLAY-008).
         #[qsignal]
         fn error_occurred(self: Pin<&mut Player>, title: QString, text: QString);
+
+        /// Ctrl+O pressed while mpv's video window has the keyboard (Windows,
+        /// REQ-UI-003): QML opens the file dialog.
+        #[qsignal]
+        fn open_requested(self: Pin<&mut Player>);
     }
 
     impl cxx_qt::Threading for Player {}
@@ -863,7 +868,9 @@ impl qobject::Player {
             match ui_request(args) {
                 Some(UiRequest::ToggleFullscreen) => self.as_mut().toggle_fullscreen(),
                 Some(UiRequest::ExitFullscreen) => self.as_mut().exit_fullscreen(),
-                _ => {}
+                Some(UiRequest::TogglePause) => self.as_mut().toggle_pause(),
+                Some(UiRequest::Open) => self.as_mut().open_requested(),
+                None => {}
             }
             return;
         }

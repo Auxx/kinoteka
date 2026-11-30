@@ -191,6 +191,14 @@ ApplicationWindow {
         ]
         onAccepted: mpvPlayer.openUrl(selectedFile.toString())
     }
+    // Ctrl+O from mpv's key binding, when its video window has the keyboard
+    // (Windows).
+    Connections {
+        target: mpvPlayer
+        function onOpenRequested() {
+            fileDialog.open()
+        }
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -275,7 +283,19 @@ ApplicationWindow {
     }
 
     // Keys when a Qt window has the focus; mpv's own key bindings cover the
-    // case where its video window has it.
+    // case where its video window has it (REQ-UI-003). Window shortcuts, not
+    // application ones: an open menu is its own window and keeps Space for
+    // itself, and a dialog of Kinoteka's takes no shortcuts (AC-UI-003.3).
+    // Ctrl+O is the File → Open action's.
+    Shortcut {
+        sequence: "Space"
+        enabled: mpvPlayer.hasFile
+        onActivated: mpvPlayer.togglePause()
+    }
+    Shortcut {
+        sequences: ["Alt+Return", "Alt+Enter"]
+        onActivated: mpvPlayer.toggleFullscreen()
+    }
     Shortcut {
         sequence: "F11"
         onActivated: mpvPlayer.toggleFullscreen()
