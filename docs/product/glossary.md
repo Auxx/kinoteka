@@ -93,6 +93,25 @@ Recent files** (REQ-PLAY-005). _Avoid_ history, recently played.
 : One audio or subtitle stream of the current file, as mpv lists it in
 `track-list` (REQ-PLAY-006). _Avoid_ stream (in the UI), channel.
 
+## Main window
+
+**Menu bar**
+: The File, Play and Help menus at the top of the main window; hidden in
+full screen (REQ-UI-001). _Avoid_ main menu, toolbar.
+
+**Control bar**
+: The seek bar and the row of buttons, time text and volume slider below
+the video (REQ-UI-002). _Avoid_ toolbar, transport bar, OSC.
+
+**Full-screen controls**
+: The control bar in full screen: a separate window over the bottom of the
+video, collapsed to a thin strip until the mouse enters it (REQ-UI-002).
+_Avoid_ overlay (in prose), OSD, OSC.
+
+**About window**
+: The non-modal window from **Help → About Kinoteka** with Kinoteka's and
+libmpv's versions (REQ-UI-004). _Avoid_ About dialog, About box.
+
 ## Open questions
 
 None at the moment.

@@ -237,7 +237,7 @@ MVP in full unless marked _limited_.
 - The volume (0–100) and the mute state are saved and restored on the next
   start. _(My call.)_
 
-### 3. Main window (REQ-UI, to be written)
+### 3. Main window ([REQ-UI](../requirements/main-window.md))
 
 The look comes from the platform style (FluentWinUI3 on Windows,
 `org.kde.desktop` on KDE), as in the prototypes (D-1.1). Every menu and
@@ -273,9 +273,10 @@ overlay _(My call)_):
   (Play/Pause shows a play or pause icon instead of text), the time text
   (`position / duration`, as now), empty space, **Mute** (icon shows muted or
   not) and the **volume slider**.
-- Icon buttons have tooltips. The icons' source (theme icons or bundled
-  ones) is the builder's choice, as long as both platforms show the same
-  set. _(My call.)_
+- Icon buttons have tooltips. The icons come from the platform's icon theme
+  (Segoe Fluent Icons on Windows, the user's theme on Linux, Breeze on KDE),
+  with Breeze's copies bundled as the fallback. (Owner decision,
+  2026-11-30.)
 
 **Keyboard and mouse.**
 
@@ -435,7 +436,7 @@ packages), so packaging problems surface before the final check. _(My call.)_
 | -------------------- | ----------- | ----- |
 | 1. Configuration     | In progress | Built except REQ-CONF-005 (Edit mpv.conf, plan 17) |
 | 2. Playback          | Built       | Requirements written; folder list, state store, Previous/Next, auto-advance, resume, recent files, tracks, volume and mute, and playback errors built; their menus and controls come in plans 17, 18 and 20 |
-| 3. Main window       | Not started |       |
+| 3. Main window       | In progress | Requirements written |
 | 4. Packages          | Not started |       |
 | 5. CI and releases   | In progress | Requirements written; PR checks built |
 
