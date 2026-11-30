@@ -118,6 +118,19 @@ ApplicationWindow {
                 }
             }
         }
+        PopupMenu {
+            title: qsTr("&Help")
+            Action {
+                text: qsTr("&About Kinoteka")
+                onTriggered: aboutWindow.show()
+            }
+        }
+    }
+
+    About {
+        id: aboutWindow
+        ownerWindow: mainWindow
+        player: mpvPlayer
     }
 
     ErrorDialog {
@@ -277,6 +290,7 @@ ApplicationWindow {
         // also makes it our QObject child), so unload it before this window is
         // destroyed, or both this window and the Loader would delete it.
         overlayLoader.active = false
+        aboutWindow.close()
         mpvPlayer.shutdown()
     }
 

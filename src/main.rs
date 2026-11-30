@@ -6,7 +6,7 @@ const MAIN_QML: &str = "qrc:/qt/qml/com/kinoteka/app/qml/Main.qml";
 fn main() {
     logging::init(&app_dirs::data_dir());
     // First, so they are in the log even if mpv won't start (NF-1.2).
-    log::info!("kinoteka-version = {}", env!("CARGO_PKG_VERSION"));
+    log::info!("kinoteka-version = {}", kinoteka::app_version());
     log::info!("configuration folder = {}", app_dirs::config_dir().display());
     log::info!("data folder = {}", app_dirs::data_dir().display());
     match cli::parse_args(std::env::args_os()) {

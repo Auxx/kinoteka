@@ -19,3 +19,17 @@ pub mod state;
 pub mod tracks;
 #[cfg(windows)]
 pub mod video_host;
+
+/// Kinoteka's version, from `Cargo.toml` (REQ-REL-005): the startup log
+/// line and the About window (REQ-UI-004).
+pub fn app_version() -> &'static str {
+    env!("CARGO_PKG_VERSION")
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn app_version_is_the_crate_version() {
+        assert_eq!(super::app_version(), env!("CARGO_PKG_VERSION"));
+    }
+}
