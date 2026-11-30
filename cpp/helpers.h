@@ -17,3 +17,11 @@ void kinoteka_embed_window(QQuickWindow* child, QQuickItem* item);
 // (Setting QT_QUICK_CONTROLS_STYLE from Rust doesn't reach Qt on Windows:
 // Qt reads the C runtime's copy of the environment.)
 void kinoteka_set_quick_style(const QString& name);
+
+// Asks the desktop to open the local file `path` with its default program
+// (Linux: xdg-open, or the OpenURI portal in the Flatpak). False only if that
+// request can't be made: xdg-open runs detached and the portal answers later,
+// so a desktop with no program for the file still returns true and nothing
+// opens. Edit mpv.conf accepts this limit (AC-CONF-005.4 covers only what
+// is reported here).
+bool kinoteka_open_file(const QString& path);

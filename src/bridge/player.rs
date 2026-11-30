@@ -23,6 +23,8 @@ pub mod qobject {
         ///
         /// `child` and `item` must each be null or point to a live object.
         unsafe fn kinoteka_embed_window(child: *mut QQuickWindow, item: *mut QQuickItem);
+        /// Asks the desktop to open the file `path`; false if it can't.
+        fn kinoteka_open_file(path: &QString) -> bool;
     }
 
     #[auto_cxx_name]
@@ -93,6 +95,10 @@ pub mod qobject {
         /// Empties Recent files, with every saved position (AC-PLAY-005.5).
         #[qinvokable]
         fn clear_recent(self: Pin<&mut Player>);
+        /// File → Edit mpv.conf (REQ-CONF-005); a failure is reported
+        /// through `errorOccurred`.
+        #[qinvokable]
+        fn edit_config(self: Pin<&mut Player>);
 
         /// Audio track entry `index` of `audioTracks`; -1 is No audio.
         #[qinvokable]
@@ -160,6 +166,7 @@ use crate::cli::options;
 #[cfg(target_os = "linux")]
 use crate::color::{SurfaceColor, VideoColor, mpv_targets, surface_color};
 use crate::conf;
+use crate::editor;
 use crate::folder::{FileStatus, Neighbours, file_status, neighbours, open_dialog_patterns};
 #[cfg(windows)]
 use crate::geometry::physical_rect;
@@ -461,6 +468,16 @@ impl qobject::Player {
         self.as_mut().rust_mut().app_state.clear_recent();
         self.as_mut().save_state();
         self.refresh_recent();
+    }
+
+    fn edit_config(self: Pin<&mut Self>) {
+        let dir = app_dirs::config_dir();
+        let open = |p: &Path| qobject::kinoteka_open_file(&QString::from(p.to_string_lossy().as_ref()));
+        if let Err(e) = editor::open_conf(&dir, editor::platform_editor(), open) {
+            let path = dir.join(conf::defaults::MPV_CONF);
+            log::error!("can't open {}: {e}", path.display());
+            self.show_message(messages::cannot_open_conf(&path));
+        }
     }
 
     fn select_audio(self: Pin<&mut Self>, index: i32) {

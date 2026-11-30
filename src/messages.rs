@@ -48,6 +48,12 @@ pub fn not_local(url: &str) -> Message {
     }
 }
 
+/// The message for an `mpv.conf` that Edit mpv.conf can't open, with its
+/// full path (AC-CONF-005.4).
+pub fn cannot_open_conf(path: &Path) -> Message {
+    Message { title: "Can't open mpv.conf".into(), text: path.display().to_string() }
+}
+
 /// The file name alone, not the full path; the whole path if it has none.
 fn name(path: &Path) -> String {
     path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned()
@@ -71,6 +77,11 @@ mod tests {
                 text: "Ep 1.mkv\n\nmpv says: unrecognized file format".into(),
             }
         );
+    }
+
+    #[test]
+    fn ac_conf_005_4_cannot_open_conf_text() {
+        assert_eq!(cannot_open_conf(Path::new(EP1)), Message { title: "Can't open mpv.conf".into(), text: EP1.into() });
     }
 
     #[test]

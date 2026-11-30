@@ -1,5 +1,7 @@
 #include "helpers.h"
 
+#include <QtCore/QUrl>
+#include <QtGui/QDesktopServices>
 #include <QtQuick/QQuickWindow>
 #include <QtQuickControls2/QQuickStyle>
 
@@ -19,4 +21,9 @@ void kinoteka_embed_window(QQuickWindow* child, QQuickItem* item)
 {
     if (child && item && item->window())
         child->setParent(item->window());
+}
+
+bool kinoteka_open_file(const QString& path)
+{
+    return QDesktopServices::openUrl(QUrl::fromLocalFile(path));
 }
