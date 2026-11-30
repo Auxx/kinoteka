@@ -133,7 +133,8 @@ window on Wayland (D-1.2).
   duration).
 - **AC-UI-002.5** Mute shows a muted icon while muted and the volume icon
   otherwise; the volume slider shows the volume and is disabled while muted
-  (AC-PLAY-007.2).
+  (AC-PLAY-007.2). The volume slider is a plain slider, with no tick marks.
+  (Owner report, 2026-11-30.)
 - **AC-UI-002.6** The icons are the platform's: Segoe Fluent Icons glyphs
   on Windows 11, the icon theme's on Linux (Breeze on KDE). Each is visible
   and tinted to the text colour in the light and the dark theme of each

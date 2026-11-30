@@ -229,9 +229,10 @@ pub fn slider_volume(v: f64) -> f64 {
     v.clamp(0.0, 100.0)
 }
 
-/// Sets mpv's volume to `v`, clamped to 0–100 (AC-PLAY-007.1).
+/// Sets mpv's volume to `v`, clamped to 0–100 (AC-PLAY-007.1) and rounded to
+/// a whole number: the slider has no step.
 pub fn volume_command(v: f64) -> Vec<String> {
-    vec!["set".into(), "volume".into(), slider_volume(v).to_string()]
+    vec!["set".into(), "volume".into(), slider_volume(v).round().to_string()]
 }
 
 /// mpv's `volume` as `get_property_string` returns it ("40.000000").
@@ -502,6 +503,15 @@ mod tests {
         assert_eq!(volume_command(40.0), ["set", "volume", "40"]);
         assert_eq!(volume_command(150.0), ["set", "volume", "100"]);
         assert_eq!(volume_command(-1.0), ["set", "volume", "0"]);
+    }
+
+    /// The volume slider has no step (it would draw tick marks), so the
+    /// volume is rounded here.
+    #[test]
+    fn volume_command_rounds_to_whole_numbers() {
+        assert_eq!(volume_command(40.4), ["set", "volume", "40"]);
+        assert_eq!(volume_command(40.6), ["set", "volume", "41"]);
+        assert_eq!(volume_command(99.7), ["set", "volume", "100"]);
     }
 
     #[test]
