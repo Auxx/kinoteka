@@ -50,7 +50,10 @@ pub fn read_tracks(get: impl Fn(&str) -> Option<String>) -> Vec<Track> {
                 lang: field("lang"),
                 codec: field("codec"),
                 channels: if kind == TrackKind::Audio { field("demux-channels") } else { None },
-                selected: field("selected").as_deref() == Some("yes"),
+                // A secondary subtitle (`secondary-sid`) is selected too, with
+                // `main-selection` 1; only the main one is active.
+                selected: field("selected").as_deref() == Some("yes")
+                    && field("main-selection").is_none_or(|m| m.trim() == "0"),
             })
         })
         .collect()
@@ -154,6 +157,25 @@ mod tests {
                 },
             ]
         );
+    }
+
+    /// `selected` is `yes` for a secondary subtitle too (`secondary-sid`);
+    /// only the main one (`main-selection` 0) is the active track.
+    #[test]
+    fn ac_play_006_2_secondary_subtitle_is_not_active() {
+        let get = fake(&[
+            ("track-list/count", "2"),
+            ("track-list/0/type", "sub"),
+            ("track-list/0/id", "1"),
+            ("track-list/0/selected", "yes"),
+            ("track-list/0/main-selection", "1"),
+            ("track-list/1/type", "sub"),
+            ("track-list/1/id", "2"),
+            ("track-list/1/selected", "yes"),
+            ("track-list/1/main-selection", "0"),
+        ]);
+        let subs = menu(&read_tracks(get), TrackKind::Subtitle);
+        assert_eq!(subs.active, 1);
     }
 
     #[test]
