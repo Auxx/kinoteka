@@ -4,7 +4,7 @@ import QtQuick.Layouts
 
 // The control bar: the seek bar over Previous, Play/Pause, Next, the time,
 // Mute and the volume slider. Used below the video in windowed mode and in the
-// full-screen overlay.
+// full-screen controls.
 ColumnLayout {
     id: root
 
@@ -94,6 +94,8 @@ ColumnLayout {
         Label {
             Layout.leftMargin: 8
             text: root.player.timeText
+            // From the palette, so the full-screen controls can make it light.
+            color: palette.windowText
             font.family: "Segoe UI"
             font.features: { "tnum": 1 }
         }

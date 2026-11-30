@@ -9,6 +9,8 @@ ApplicationWindow {
     id: mainWindow
 
     width: 1280
+    // The control bar fits without overlap (AC-UI-002.1).
+    minimumWidth: 640
     height: 720 + menuBar.implicitHeight + controls.implicitHeight
     visible: true
     title: "Kinoteka"

@@ -35,8 +35,8 @@ Window {
     onVisibleChanged: expanded = false
 
     // Enter expands, leave collapses (no time-out: owner's decision at
-    // checkpoint 3). A drag on the seek bar or the volume slider keeps it open until
-    // release.
+    // checkpoint 3). A drag on the seek bar or the volume slider keeps it
+    // open until release.
     HoverHandler {
         id: windowHover
         onHoveredChanged: {
@@ -51,6 +51,10 @@ Window {
         id: controls
         player: overlay.player
         visible: overlay.expanded
+        // Always on the dark background: light text and icons in a light
+        // theme too.
+        palette.windowText: "#eff0f1"
+        palette.buttonText: "#eff0f1"
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom

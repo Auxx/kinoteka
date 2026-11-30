@@ -54,6 +54,10 @@ Window {
         id: controls
         player: overlay.player
         visible: overlay.expanded
+        // Always on the dark background: light text and icons in a light
+        // theme too.
+        palette.windowText: "#eff0f1"
+        palette.buttonText: "#eff0f1"
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
