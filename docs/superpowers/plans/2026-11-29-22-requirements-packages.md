@@ -75,7 +75,7 @@ virtualisation).
 | ----------- | ------------------ | ----------------------------------------------------------------------------- |
 | REQ-PKG-001 | Every package      | x86-64; bundled Qt and libmpv; app ID `org.hexmode.Kinoteka`; version; Open with |
 | REQ-PKG-002 | NSIS installer     | Per-machine, Start menu, uninstaller, runtime DLLs, unsigned                  |
-| REQ-PKG-003 | MSIX package       | Unsigned for the Store, identity placeholders, local test signing             |
+| REQ-PKG-003 | MSIX package       | Unsigned for the Store, reserved identity, local test signing                 |
 | REQ-PKG-004 | AppImage           | Pinned libraries, host drivers, Fedora and Ubuntu 24.04                       |
 | REQ-PKG-005 | Flatpak            | KDE runtime, pinned libraries, permissions, `.flatpak` on the release         |
 | REQ-PKG-006 | Pinned libmpv      | Pins in the repository; AppImage and Flatpak agree; upgrades update both platforms |

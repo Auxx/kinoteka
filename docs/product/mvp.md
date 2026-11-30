@@ -297,7 +297,7 @@ the video has it. Qt handles all keyboard and mouse input on both platforms
 packages register Kinoteka as an "Open with" choice for video files
 _(limited: no default-app association is forced)_. _(My call.)_
 
-### 4. Packages (REQ-PKG, to be written)
+### 4. Packages ([REQ-PKG](../requirements/packages.md))
 
 All packages are built by CI (area 5) for x86-64 only. _(My call.)_ Each
 bundles Qt and a recent libmpv; none uses the system's libmpv (vision goal
@@ -317,15 +317,19 @@ release breaks updates and moves users' configuration, so it is fixed now.
   weight for nothing here. SmartScreen's warning on an unsigned installer is
   accepted. _(My call.)_
 - **Windows, MSIX** (`.msix`): unsigned, for upload to the Microsoft Store,
-  which signs it. Upload is manual. Store identity values (package name,
-  publisher) come from the owner's Partner Center reservation (see
-  [open questions](#open-questions)). Installing it locally for the exit
-  check may use a self-signed test certificate.
+  which signs it. Upload is manual. The Store identity comes from the
+  owner's Partner Center reservation of "Kinoteka" (name
+  `62205hexmode.org.Kinoteka`, Store ID `9P19XX4T7189`; the full values are
+  in REQ-PKG-003). Installing it locally for the exit check may use a
+  self-signed test certificate.
 - **Linux, AppImage**: bundles Qt, the Qt Wayland plugin and the KDE style
   Kinoteka uses, and a libmpv built in CI from a pinned recent mpv release
   (0.42 or newer) with its FFmpeg and libplacebo. It uses the host's GPU
   drivers. It must start and play on current Fedora and on Ubuntu 24.04 LTS;
-  HDR is checked on Fedora with KDE Plasma only. _(My call.)_
+  HDR is checked on Fedora with KDE Plasma only. _(My call.)_ It updates
+  with the zsync method: it carries AppImage update information pointing at
+  the GitHub releases, and each release has its `.zsync` file (owner
+  decision, 2026-11-30).
 - **Linux, Flatpak** (a `.flatpak` bundle attached to the GitHub release):
   built on the KDE runtime, with libmpv, FFmpeg and libplacebo built from
   pinned sources in the manifest. Permissions: Wayland only (no X11
@@ -398,7 +402,7 @@ release.
 | Configurable keyboard shortcuts, more shortcuts        | Vision, later list                 |
 | Remembering audio/subtitle choice per file             | Vision, later list                 |
 | Screenshots, chapters, A-B repeat, other MPC-HC extras | Vision, later list                 |
-| Automatic updates                                      | Vision, later list                 |
+| Automatic updates (except the AppImage's zsync update) | Vision, later list                 |
 | macOS, X11, ARM builds                                 | Vision, later list                 |
 | Code signing for the NSIS installer                    | MVP discussion                     |
 | Automatic Store submission, Flathub publishing         | MVP discussion                     |
@@ -436,7 +440,7 @@ packages), so packaging problems surface before the final check. _(My call.)_
 | 1. Configuration     | Built       |       |
 | 2. Playback          | Built       | Requirements written; folder list, state store, Previous/Next, auto-advance, resume, recent files, tracks, volume and mute, and playback errors built; their menus and controls are built (plans 18 and 20); Recent files is in the File menu |
 | 3. Main window       | Built       | Requirements written; File menu, Play menu, About, control bar and keyboard shortcuts built; owner checkpoint on development builds passed (`docs/release/checkpoint-dev-builds.md`) |
-| 4. Packages          | Not started |       |
+| 4. Packages          | In progress | Requirements written |
 | 5. CI and releases   | In progress | Requirements written; PR checks built |
 
 ### Keeping it up to date
@@ -470,7 +474,4 @@ Update this section in the same change that implements any part of the MVP.
 
 ## Open questions
 
-- **MSIX identity.** The package name and publisher come from reserving the
-  name in Microsoft Partner Center, which the owner does. Needed in step 5;
-  until then the builder uses placeholders derived from
-  `org.hexmode.Kinoteka`.
+None at the moment.

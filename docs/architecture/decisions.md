@@ -62,6 +62,41 @@ explicitly confirmed; they can be revisited cheaply.
   disabled, so both platforms share one input path. _(My call.)_ (Linux
   prototype, 2026-11-29; Windows in plan 21a, 2026-11-30.)
 
+## D-4: Packages
+
+These are the packaging choices the MVP leaves to the builder; the
+requirements are in [packages](../requirements/packages.md).
+
+- **D-4.1** The Linux CI build and the AppImage use **Qt 6.12.1 from the Qt
+  installer** (`aqtinstall`) on **Ubuntu 24.04**, and **libmpv 0.42** with
+  FFmpeg and libplacebo **built from pinned sources**
+  (`third_party/linux-deps.toml`). Ubuntu's own Qt (6.4), libmpv (0.37) and
+  wayland-protocols (1.34, no colour management) are too old. _(My call.)_
+- **D-4.2** The AppImage uses Qt's **Fusion** style, not `org.kde.desktop`:
+  that style is part of KDE Frameworks, built against the system's Qt, and
+  can't be loaded by the AppImage's own Qt. The Flatpak, on the KDE runtime,
+  keeps `org.kde.desktop`. `QT_QUICK_CONTROLS_STYLE` still overrides both.
+  _(My call.)_
+- **D-4.3** The Flatpak builds Rust with the SDK's **`rust-stable`
+  extension** and lets the build **download crates** (`--share=network` in
+  `build-args`), which Flathub would refuse; Flathub publishing is out of
+  scope. _(My call.)_
+- **D-4.4** The MSIX turns off **file-system write virtualisation** for
+  Kinoteka's AppData folders (`desktop6:FileSystemWriteVirtualization` with
+  the `unvirtualizedResources` capability), so `mpv.conf` is at the same
+  path as with the NSIS installer and outside editors see it. _(My call.)_
+- **D-4.5** The Flatpak reads the **whole file system**
+  (`--filesystem=host:ro`): the folder list needs a played file's
+  neighbours, which a portal-picked single file doesn't give. _(My call.)_
+- **D-4.6** The AppImage is updated by **zsync** through its embedded update
+  information and the `.zsync` file on each GitHub release (owner decision,
+  2026-11-30). The updating is done by the AppImage tools the user already
+  has (AppImageUpdate, Gear Lever, AppImageLauncher); Kinoteka has **no
+  update check or update UI** of its own in the MVP, and the other packages
+  update the way their platform does (the Store for the MSIX, `flatpak
+  update` for a remote, a new installer for NSIS). _(My call for leaving
+  in-app updating out.)_
+
 ## Consequences for the architecture
 
 - The UI layer is Qt Quick with the platform's Qt Quick Controls style
@@ -73,3 +108,12 @@ explicitly confirmed; they can be revisited cheaply.
 - The video output is platform-specific (D-2.1): a `VideoSurface` with a
   Windows implementation (child HWND, `wid`) and a Wayland one (child
   `QWindow`, render API, own EGL, colour tagging).
+- The Qt Quick Controls style is chosen per package on Linux (D-4.2):
+  `org.kde.desktop` in development builds and the Flatpak, Fusion in the
+  AppImage, set by the AppImage's launch hook rather than in code.
+- On Linux the build links against a prefix of pinned libraries (D-4.1)
+  instead of the system's libmpv; `build.rs` takes that prefix from the
+  environment, and the Flatpak manifest builds the same pins (REQ-PKG-006).
+- Kinoteka finds its folders the same way in every package; only the
+  platform decides where they are (the Flatpak sandbox's own folders,
+  REQ-CONF-001; the real AppData folders in the MSIX, D-4.4).

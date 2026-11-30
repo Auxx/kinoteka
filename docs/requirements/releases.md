@@ -38,7 +38,8 @@ GitHub Actions runs the PR checks on every pull request and on every push to
 GitHub Actions runs the release build when a tag matching `v*` is pushed. It
 first checks the tag against the version, then builds the four packages of
 area 4 (NSIS installer, MSIX, AppImage, Flatpak) and publishes a GitHub
-release for the tag with the four packages attached. _(My call: a published,
+release for the tag with the four packages attached, and the AppImage's
+`.zsync` file (REQ-PKG-004). _(My call: a published,
 non-draft release.)_
 
 **Acceptance criteria**
@@ -49,7 +50,8 @@ non-draft release.)_
 - **AC-REL-002.2** When both checks pass, the release build builds the NSIS
   installer, the MSIX package, the AppImage and the Flatpak bundle.
 - **AC-REL-002.3** The release build creates a published (not draft) GitHub
-  release named after the tag, with all four packages attached.
+  release named after the tag, with all four packages attached and the
+  AppImage's `.zsync` file next to the AppImage (AC-PKG-004.6).
 - **AC-REL-002.4** If any package fails to build, no release is created.
   _(My call: the MVP's release always has all four packages attached.)_
 
