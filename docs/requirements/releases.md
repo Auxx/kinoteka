@@ -1,6 +1,6 @@
 # CI and releases
 
-> Status: **Draft**
+> Status: **Approved** (owner, 2026-11-29)
 
 This file covers how changes are checked and how a release is cut and built:
 the PR checks, the release build, the release tool's two steps (prepare and

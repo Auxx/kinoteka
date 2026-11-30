@@ -1,6 +1,6 @@
 # Playback
 
-> Status: **Draft**
+> Status: **Approved** (owner, 2026-11-29)
 
 This file covers what Kinoteka does around playing a file: the folder list,
 Previous and Next, carrying on to the next file, resuming where a file was

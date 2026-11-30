@@ -1,6 +1,6 @@
 # Configuration
 
-> Status: **Draft**
+> Status: **Approved** (owner, 2026-11-29)
 
 This file covers Kinoteka's configuration: where its folders are, the
 `mpv.conf` it creates on first start, how it loads that file into libmpv, the
