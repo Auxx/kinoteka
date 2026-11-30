@@ -10,7 +10,7 @@ desktop and how its libmpv is pinned. It is MVP area 4,
 and published (the release build) is in [CI and releases](releases.md); this
 file says what comes out. Points marked _(My call.)_ come from the MVP with
 that mark, or were decided while writing this file; the packaging choices
-behind them are decisions D-4.1 to D-4.5 in
+behind them are decisions D-4.1 to D-4.6 in
 [decisions.md](../architecture/decisions.md#d-4-packages).
 
 Every package is built by the release build for x86-64 only, and bundles its
@@ -119,6 +119,13 @@ Qt 6.12, the Qt Wayland platform plugin, and the libmpv, FFmpeg and
 libplacebo built from pinned sources (REQ-PKG-006). It uses the host's GPU
 drivers. _(My call.)_
 
+The AppImage updates itself with the **zsync** method (owner decision,
+2026-11-30): it carries AppImage update information that points at the
+newest GitHub release, and every release has the AppImage's `.zsync` file
+next to it, so AppImageUpdate-compatible tools (AppImageUpdate,
+`appimageupdatetool`, Gear Lever, AppImageLauncher) download only the
+changed blocks. Kinoteka itself has no update UI in the MVP (D-4.6).
+
 **Acceptance criteria**
 
 - **AC-PKG-004.1** The AppImage runs on current Fedora with KDE Plasma
@@ -135,6 +142,17 @@ drivers. _(My call.)_
 - **AC-PKG-004.5** The AppImage's GPU decoding works with the host's drivers
   on AMD and Intel (VA-API) and on NVIDIA (NVDEC) where the host has the
   driver; where it doesn't, playback falls back to software decoding.
+- **AC-PKG-004.6** The AppImage embeds the update information
+  `gh-releases-zsync|Auxx|kinoteka|latest|Kinoteka-*-x86_64.AppImage.zsync`
+  (`appimageupdatetool --check-for-update` reads it), and the release build
+  attaches `Kinoteka-<x.y.z>-x86_64.AppImage.zsync`, made from the same
+  AppImage, to the release next to it.
+- **AC-PKG-004.7** With an older Kinoteka AppImage and a newer published
+  release, `appimageupdatetool <AppImage>` replaces it with the newer
+  AppImage, which starts and shows the newer version in the About window;
+  with no newer release, the tool reports it up to date and changes nothing.
+- **AC-PKG-004.8** Kinoteka does not check for updates or download anything
+  by itself. _(My call: D-4.6.)_
 
 ## REQ-PKG-005: Flatpak
 

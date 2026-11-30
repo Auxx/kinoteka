@@ -88,6 +88,14 @@ requirements are in [packages](../requirements/packages.md).
 - **D-4.5** The Flatpak reads the **whole file system**
   (`--filesystem=host:ro`): the folder list needs a played file's
   neighbours, which a portal-picked single file doesn't give. _(My call.)_
+- **D-4.6** The AppImage is updated by **zsync** through its embedded update
+  information and the `.zsync` file on each GitHub release (owner decision,
+  2026-11-30). The updating is done by the AppImage tools the user already
+  has (AppImageUpdate, Gear Lever, AppImageLauncher); Kinoteka has **no
+  update check or update UI** of its own in the MVP, and the other packages
+  update the way their platform does (the Store for the MSIX, `flatpak
+  update` for a remote, a new installer for NSIS). _(My call for leaving
+  in-app updating out.)_
 
 ## Consequences for the architecture
 

@@ -325,7 +325,10 @@ release breaks updates and moves users' configuration, so it is fixed now.
   Kinoteka uses, and a libmpv built in CI from a pinned recent mpv release
   (0.42 or newer) with its FFmpeg and libplacebo. It uses the host's GPU
   drivers. It must start and play on current Fedora and on Ubuntu 24.04 LTS;
-  HDR is checked on Fedora with KDE Plasma only. _(My call.)_
+  HDR is checked on Fedora with KDE Plasma only. _(My call.)_ It updates
+  with the zsync method: it carries AppImage update information pointing at
+  the GitHub releases, and each release has its `.zsync` file (owner
+  decision, 2026-11-30).
 - **Linux, Flatpak** (a `.flatpak` bundle attached to the GitHub release):
   built on the KDE runtime, with libmpv, FFmpeg and libplacebo built from
   pinned sources in the manifest. Permissions: Wayland only (no X11
@@ -398,7 +401,7 @@ release.
 | Configurable keyboard shortcuts, more shortcuts        | Vision, later list                 |
 | Remembering audio/subtitle choice per file             | Vision, later list                 |
 | Screenshots, chapters, A-B repeat, other MPC-HC extras | Vision, later list                 |
-| Automatic updates                                      | Vision, later list                 |
+| Automatic updates (except the AppImage's zsync update) | Vision, later list                 |
 | macOS, X11, ARM builds                                 | Vision, later list                 |
 | Code signing for the NSIS installer                    | MVP discussion                     |
 | Automatic Store submission, Flathub publishing         | MVP discussion                     |
