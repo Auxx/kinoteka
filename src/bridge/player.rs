@@ -167,8 +167,8 @@ use crate::mpv::config::{guarded_options, mpv_options, start_mpv};
 use crate::mpv::{Mpv, MpvEvent, log_level};
 use crate::paths::{is_url, url_to_path};
 use crate::playback::{
-    FsRequest, PlaybackState, due_for_save, fs_request, loadfile_command, parse_mute, parse_volume, seek_command,
-    slider_volume, volume_command,
+    FsRequest, LoadKind, PlaybackState, due_for_save, fs_request, loadfile_command, parse_mute, parse_volume,
+    seek_command, slider_volume, volume_command,
 };
 use crate::state::{AppState, Saver};
 use crate::tracks::{TrackKind, TrackMenu, menu, read_tracks, select_command};
@@ -207,8 +207,11 @@ pub struct PlayerRust {
     /// The current file: the one most recently opened, even if it failed
     /// (REQ-PLAY-002). `None` until the first file is opened.
     current_path: Option<PathBuf>,
-    /// The file asked for with `loadfile`, until it loads or fails.
+    /// The file asked for last with `loadfile`, until it loads or fails.
     requested_path: Option<PathBuf>,
+    /// Every file asked for since the last one loaded or failed, by its
+    /// playlist entry, so a failure names the right file (AC-PLAY-008.1).
+    requests: Vec<(i64, PathBuf)>,
     /// The file mpv has loaded, whose position mpv reports: positions are
     /// recorded for it (REQ-PLAY-004). It differs from `current_path` while a
     /// new file loads, after one fails, and for a URL (never recorded).
@@ -255,6 +258,7 @@ impl Default for PlayerRust {
             last_save: Instant::now(),
             current_path: None,
             requested_path: None,
+            requests: Vec::new(),
             playing_path: None,
             mpv: None,
             #[cfg(windows)]
@@ -603,13 +607,19 @@ impl qobject::Player {
         let cmd = loadfile_command(path.as_os_str(), start);
         log::debug!("command {cmd:?}");
         let args: Vec<&OsStr> = cmd.iter().map(|a| a.as_os_str()).collect();
-        let sent = self.mpv.as_ref().map(|mpv| mpv.command_os(&args));
+        let sent = self.mpv.as_ref().map(|mpv| mpv.command_os_int(&args, "playlist_entry_id"));
         self.as_mut().rust_mut().current_path = Some(path.clone());
         match sent {
-            Some(Ok(())) => {
+            Some(Ok(entry)) => {
+                if entry.is_none() {
+                    log::warn!("mpv didn't say which playlist entry {} is", path.display());
+                }
                 let mut rust = self.as_mut().rust_mut();
+                if let Some(entry) = entry {
+                    rust.requests.push((entry, path.clone()));
+                }
                 rust.requested_path = Some(path);
-                rust.state.start_loading();
+                rust.state.start_loading(entry);
                 // The old file's tracks are gone: a pick now must not reach
                 // the new file with the old file's id (AC-PLAY-006.6). Its
                 // own tracks follow as mpv reports them.
@@ -762,8 +772,10 @@ impl qobject::Player {
             return log::log!(log_level(level), "mpv [{prefix}] {text}");
         }
         log::debug!("event {e:?}");
-        if let MpvEvent::EndFile { error: Some(err) } = &e {
-            let path = self.current_path.clone().unwrap_or_default();
+        if let MpvEvent::EndFile { error: Some(err), entry } = &e {
+            // A file asked for before the last one can fail too.
+            let requested = self.requests.iter().find(|(id, _)| id == entry).map(|(_, p)| p);
+            let path = requested.or(self.current_path.as_ref()).cloned().unwrap_or_default();
             log::error!("can't play {}: {err}", path.display());
             self.as_mut().show_message(messages::cannot_play(&path, err));
         }
@@ -823,11 +835,19 @@ impl qobject::Player {
             self.as_mut().rust_mut().playing_path = None;
         }
         if e == MpvEvent::FileLoaded {
-            if self.state.is_loading() {
-                let mut rust = self.as_mut().rust_mut();
-                rust.playing_path = rust.requested_path.take();
-            } else if let Some(path) = self.mpv.as_ref().and_then(|mpv| mpv.get_property_string("path")) {
-                self.as_mut().mpv_opened(path);
+            match self.state.load_kind() {
+                LoadKind::Requested => {
+                    let mut rust = self.as_mut().rust_mut();
+                    rust.playing_path = rust.requested_path.take();
+                }
+                // mpv is about to replace it with the file asked for last:
+                // nothing is recorded for it.
+                LoadKind::Superseded => log::debug!("a file asked for before the last one loaded; waiting"),
+                LoadKind::Own => {
+                    if let Some(path) = self.mpv.as_ref().and_then(|mpv| mpv.get_property_string("path")) {
+                        self.as_mut().mpv_opened(path);
+                    }
+                }
             }
         }
         let ended = self.as_mut().rust_mut().state.apply(&e);
@@ -843,7 +863,9 @@ impl qobject::Player {
             _ => {}
         }
         if !self.state.is_loading() {
-            self.as_mut().rust_mut().requested_path = None;
+            let mut rust = self.as_mut().rust_mut();
+            rust.requested_path = None;
+            rust.requests.clear();
         }
         // While a file plays, its position is saved every 30 s (AC-PLAY-004.2).
         if matches!(e, MpvEvent::TimePos(Some(_)))
@@ -866,7 +888,7 @@ impl qobject::Player {
         self.as_mut().set_time_text(QString::from(&s.time_text()));
         // A failed file stays the current file and keeps its neighbours
         // (AC-PLAY-002.2, AC-PLAY-003.3).
-        if matches!(e, MpvEvent::FileLoaded | MpvEvent::EndFile { error: Some(_) }) {
+        if matches!(e, MpvEvent::FileLoaded | MpvEvent::EndFile { error: Some(_), .. }) {
             self.as_mut().update_neighbours();
         }
         // The end of a file is a stop: it is finished (AC-PLAY-004.3).

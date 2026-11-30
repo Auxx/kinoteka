@@ -14,27 +14,61 @@ pub struct PlaybackState {
     pub eof: bool,
     pub has_file: bool,
     /// A file was asked for and hasn't loaded yet: events until then may
-    /// still be the old file's.
+    /// still be the old file's, or a file asked for before it.
     loading: bool,
+    /// The playlist entry of the file asked for, as `loadfile` returned it;
+    /// `None` when mpv didn't say, and then any file that loads is it.
+    requested: Option<i64>,
+    /// The playlist entry mpv started opening last (`StartFile`).
+    started: Option<i64>,
     /// The file asked for starts playing once it loads, unless Play/Pause
     /// was pressed while it loaded.
     play_on_load: bool,
 }
 
+/// Whose file a `FileLoaded` is, as [`PlaybackState::load_kind`] tells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoadKind {
+    /// The file Kinoteka asked for last.
+    Requested,
+    /// A file asked for before the last one, which mpv loaded before it got
+    /// to the last request: it is about to be replaced, and doesn't count.
+    Superseded,
+    /// A file mpv opened itself (dropped on its window, a playlist entry).
+    Own,
+}
+
 impl PlaybackState {
-    /// Call when a file is asked for. Until it loads, the end of the file
-    /// before it doesn't count, so auto-advance moves on from the file the
-    /// user chose, not from its neighbour (AC-PLAY-003.1).
-    pub fn start_loading(&mut self) {
+    /// Call when a file is asked for, with the playlist entry `loadfile`
+    /// returned. Until that entry loads, the end of the file before it
+    /// doesn't count, so auto-advance moves on from the file the user chose,
+    /// not from its neighbour (AC-PLAY-003.1); nor does a file asked for
+    /// earlier that mpv loads meanwhile.
+    pub fn start_loading(&mut self, entry: Option<i64>) {
         self.loading = true;
+        self.requested = entry;
         self.play_on_load = true;
     }
 
-    /// Whether a file was asked for and hasn't loaded yet. A file that loads
-    /// while this is false was opened by mpv itself (a file dropped on its
-    /// window, a playlist entry).
+    /// Whether a file was asked for and hasn't loaded or failed yet.
     pub fn is_loading(&self) -> bool {
         self.loading
+    }
+
+    /// Whose file it is when mpv reports `FileLoaded` now: call before
+    /// [`PlaybackState::apply`] gets that event.
+    pub fn load_kind(&self) -> LoadKind {
+        if !self.loading {
+            LoadKind::Own
+        } else if self.is_requested(self.started) {
+            LoadKind::Requested
+        } else {
+            LoadKind::Superseded
+        }
+    }
+
+    fn is_requested(&self, entry: Option<i64>) -> bool {
+        self.requested.is_none() || entry == self.requested
     }
 
     /// Commands to send once the file asked for has loaded: start it playing
@@ -56,6 +90,9 @@ impl PlaybackState {
             MpvEvent::Duration(d) => self.duration = *d,
             MpvEvent::Pause(p) => self.paused = *p,
             MpvEvent::EofReached(e) => self.eof = *e,
+            MpvEvent::StartFile { entry } => self.started = Some(*entry),
+            // A file asked for before the last one is still waited past.
+            MpvEvent::FileLoaded if self.load_kind() == LoadKind::Superseded => {}
             MpvEvent::FileLoaded => {
                 self.has_file = true;
                 self.loading = false;
@@ -65,11 +102,18 @@ impl PlaybackState {
             // mpv ends the old file before it loads the new one, so a load
             // asked for is still pending, unless this end is the file asked
             // for failing: then the load is over, and a file mpv opens next
-            // counts as its own.
-            MpvEvent::EndFile { error } => {
-                let failed = error.is_some();
-                let (paused, loading, play_on_load) = (self.paused, self.loading && !failed, self.play_on_load);
-                *self = PlaybackState { paused, loading, play_on_load: play_on_load && !failed, ..Default::default() };
+            // counts as its own. A file asked for earlier failing doesn't end
+            // the wait for the last one.
+            MpvEvent::EndFile { error, entry } => {
+                let failed = error.is_some() && self.is_requested(Some(*entry));
+                let loading = self.loading && !failed;
+                *self = PlaybackState {
+                    paused: self.paused,
+                    loading,
+                    requested: if loading { self.requested } else { None },
+                    play_on_load: self.play_on_load && !failed,
+                    ..Default::default()
+                };
             }
             MpvEvent::ClientMessage(_)
             | MpvEvent::VideoReconfig
@@ -320,7 +364,7 @@ mod tests {
     fn new_file_resets_eof() {
         let mut s = playing(9.9, 10.0);
         assert!(s.apply(&MpvEvent::EofReached(true)));
-        s.apply(&MpvEvent::EndFile { error: None });
+        s.apply(&MpvEvent::EndFile { error: None, entry: 1 });
         s.apply(&MpvEvent::FileLoaded);
         assert!(s.apply(&MpvEvent::EofReached(true)));
     }
@@ -329,24 +373,24 @@ mod tests {
     fn end_while_loading_is_ignored() {
         // The old file's end, queued before the new file was asked for.
         let mut s = playing(9.9, 10.0);
-        s.start_loading();
+        s.start_loading(None);
         assert!(!s.apply(&MpvEvent::EofReached(true)));
     }
 
     #[test]
     fn loading_lasts_past_the_old_files_end() {
         let mut s = playing(9.9, 10.0);
-        s.start_loading();
-        s.apply(&MpvEvent::EndFile { error: None });
+        s.start_loading(None);
+        s.apply(&MpvEvent::EndFile { error: None, entry: 1 });
         assert!(!s.apply(&MpvEvent::EofReached(true)));
     }
 
     #[test]
     fn loaded_file_can_end() {
         let mut s = playing(9.9, 10.0);
-        s.start_loading();
+        s.start_loading(None);
         s.apply(&MpvEvent::EofReached(true));
-        s.apply(&MpvEvent::EndFile { error: None });
+        s.apply(&MpvEvent::EndFile { error: None, entry: 1 });
         s.apply(&MpvEvent::FileLoaded);
         assert!(s.apply(&MpvEvent::EofReached(true)));
     }
@@ -355,9 +399,9 @@ mod tests {
     fn a_file_asked_for_plays_once_loaded() {
         let mut s = playing(9.9, 10.0);
         s.apply(&MpvEvent::Pause(true));
-        s.start_loading();
+        s.start_loading(None);
         assert!(s.is_loading());
-        s.apply(&MpvEvent::EndFile { error: None });
+        s.apply(&MpvEvent::EndFile { error: None, entry: 1 });
         s.apply(&MpvEvent::FileLoaded);
         assert!(!s.is_loading());
         assert_eq!(s.take_load_commands(), cmds(&[&["set", "pause", "no"]]));
@@ -367,7 +411,7 @@ mod tests {
     #[test]
     fn play_pause_while_loading_wins() {
         let mut s = playing(1.0, 10.0);
-        s.start_loading();
+        s.start_loading(None);
         s.toggle_commands();
         s.apply(&MpvEvent::FileLoaded);
         assert_eq!(s.take_load_commands(), cmds(&[]));
@@ -409,9 +453,9 @@ mod tests {
     #[test]
     fn a_failed_load_ends_loading() {
         let mut s = playing(9.9, 10.0);
-        s.start_loading();
-        s.apply(&MpvEvent::EndFile { error: None });
-        s.apply(&MpvEvent::EndFile { error: Some("unrecognized file format".into()) });
+        s.start_loading(None);
+        s.apply(&MpvEvent::EndFile { error: None, entry: 1 });
+        s.apply(&MpvEvent::EndFile { error: Some("unrecognized file format".into()), entry: 2 });
         assert!(!s.is_loading());
         // A file mpv opens next is not unpaused for the failed request.
         s.apply(&MpvEvent::FileLoaded);
@@ -459,10 +503,81 @@ mod tests {
     #[test]
     fn end_file_error_resets_state() {
         let mut s = playing(10.0, 100.0);
-        s.apply(&MpvEvent::EndFile { error: Some("unrecognized file format".into()) });
+        s.apply(&MpvEvent::EndFile { error: Some("unrecognized file format".into()), entry: 2 });
         assert!(!s.has_file);
         assert_eq!(s.position, None);
         assert_eq!(s.duration, None);
         assert_eq!(s.time_text(), "--:-- / --:--");
+    }
+
+    /// A (playing) → B asked for (entry 2) → C asked for (entry 3) before
+    /// B's load was handled.
+    fn two_quick_requests() -> PlaybackState {
+        let mut s = playing(500.0, 2400.0);
+        s.start_loading(Some(2));
+        s.start_loading(Some(3));
+        s.apply(&MpvEvent::EndFile { error: None, entry: 1 });
+        s.apply(&MpvEvent::StartFile { entry: 2 });
+        s
+    }
+
+    #[test]
+    fn a_superseded_file_loading_is_not_the_one_asked_for() {
+        let mut s = two_quick_requests();
+        assert_eq!(s.load_kind(), LoadKind::Superseded);
+        s.apply(&MpvEvent::FileLoaded);
+        assert!(s.is_loading());
+        assert!(!s.has_file);
+        assert_eq!(s.take_load_commands(), cmds(&[]), "B is not unpaused");
+    }
+
+    #[test]
+    fn the_last_request_loads_after_a_superseded_one() {
+        let mut s = two_quick_requests();
+        s.apply(&MpvEvent::FileLoaded);
+        s.apply(&MpvEvent::TimePos(Some(0.5)));
+        // B's end when C replaces it: still waiting, and B never "ended".
+        assert!(!s.apply(&MpvEvent::EofReached(true)));
+        s.apply(&MpvEvent::EndFile { error: None, entry: 2 });
+        assert!(s.is_loading());
+        s.apply(&MpvEvent::StartFile { entry: 3 });
+        assert_eq!(s.load_kind(), LoadKind::Requested);
+        s.apply(&MpvEvent::FileLoaded);
+        assert!(!s.is_loading());
+        assert!(s.has_file);
+        assert_eq!(s.take_load_commands(), cmds(&[&["set", "pause", "no"]]));
+    }
+
+    #[test]
+    fn a_superseded_file_failing_keeps_waiting() {
+        let mut s = two_quick_requests();
+        s.apply(&MpvEvent::EndFile { error: Some("loading failed".into()), entry: 2 });
+        assert!(s.is_loading());
+        s.apply(&MpvEvent::StartFile { entry: 3 });
+        s.apply(&MpvEvent::FileLoaded);
+        assert_eq!(s.take_load_commands(), cmds(&[&["set", "pause", "no"]]));
+    }
+
+    #[test]
+    fn the_last_request_failing_ends_loading() {
+        let mut s = two_quick_requests();
+        s.apply(&MpvEvent::EndFile { error: Some("loading failed".into()), entry: 3 });
+        assert!(!s.is_loading());
+        assert_eq!(s.load_kind(), LoadKind::Own);
+    }
+
+    #[test]
+    fn a_file_loading_with_nothing_asked_for_is_mpvs_own() {
+        let mut s = PlaybackState::default();
+        s.apply(&MpvEvent::StartFile { entry: 7 });
+        assert_eq!(s.load_kind(), LoadKind::Own);
+    }
+
+    #[test]
+    fn without_an_entry_any_file_that_loads_is_the_one_asked_for() {
+        let mut s = playing(1.0, 10.0);
+        s.start_loading(None);
+        s.apply(&MpvEvent::StartFile { entry: 9 });
+        assert_eq!(s.load_kind(), LoadKind::Requested);
     }
 }
