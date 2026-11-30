@@ -177,6 +177,10 @@ impl PlaybackState {
     /// The press also cancels the play on load of a file still loading:
     /// the user's choice wins.
     pub fn toggle_commands(&mut self) -> Vec<Vec<String>> {
+        // Like the disabled Play/Pause button: nothing without a file.
+        if !self.has_file {
+            return Vec::new();
+        }
         self.play_on_load = false;
         if self.eof {
             vec![vec!["seek".into(), "0".into(), "absolute+exact".into()], pause_command(false)]
@@ -337,6 +341,15 @@ mod tests {
         assert_eq!(s.toggle_commands(), cmds(&[&["set", "pause", "yes"]]));
         s.apply(&MpvEvent::Pause(true));
         assert_eq!(s.toggle_commands(), cmds(&[&["set", "pause", "no"]]));
+    }
+
+    /// Space from mpv's key binding on Windows with no file loaded does
+    /// nothing (REQ-UI-003): no `pause` change carries over to the next file.
+    #[test]
+    fn ac_ui_003_1_toggle_without_file_does_nothing() {
+        let mut s = PlaybackState { play_on_load: true, ..Default::default() };
+        assert!(s.toggle_commands().is_empty());
+        assert!(s.play_on_load);
     }
 
     #[test]
