@@ -59,6 +59,10 @@ ApplicationWindow {
                     onTriggered: mpvPlayer.clearRecent()
                 }
             }
+            Action {
+                text: qsTr("&Edit mpv.conf")
+                onTriggered: mpvPlayer.editConfig()
+            }
             MenuSeparator {}
             Action {
                 text: qsTr("E&xit")

@@ -7,6 +7,7 @@ pub mod bridge;
 pub mod cli;
 pub mod color;
 pub mod conf;
+pub mod editor;
 pub mod folder;
 pub mod geometry;
 pub mod logging;

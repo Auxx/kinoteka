@@ -17,3 +17,7 @@ void kinoteka_embed_window(QQuickWindow* child, QQuickItem* item);
 // (Setting QT_QUICK_CONTROLS_STYLE from Rust doesn't reach Qt on Windows:
 // Qt reads the C runtime's copy of the environment.)
 void kinoteka_set_quick_style(const QString& name);
+
+// Asks the desktop to open the local file `path` with its default program
+// (Linux: xdg-open, or the OpenURI portal in the Flatpak). False if it can't.
+bool kinoteka_open_file(const QString& path);
