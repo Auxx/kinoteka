@@ -21,6 +21,12 @@ ApplicationWindow {
 
     menuBar: MenuBar {
         visible: !mpvPlayer.fullscreen
+        // FluentWinUI3 pads the menu bar like a toolbar (8 px above and below,
+        // a 48 px background); other Windows apps, and KDE, have no padding
+        // round it. As tall as its entries.
+        topPadding: 0
+        bottomPadding: 0
+        implicitHeight: implicitContentHeight
         PopupMenu {
             title: qsTr("&File")
             Action {
@@ -84,8 +90,9 @@ ApplicationWindow {
                     height: visible ? implicitHeight : 0
                     onChosen: i => mpvPlayer.selectAudio(i)
                 }
+                // Only above tracks (AC-UI-001.5).
                 MenuSeparator {
-                    visible: !mpvPlayer.tracksLoading
+                    visible: !mpvPlayer.tracksLoading && mpvPlayer.audioTracks.length > 0
                     height: visible ? implicitHeight : 0
                 }
                 // Until the file has loaded and mpv has listed its tracks
@@ -127,8 +134,9 @@ ApplicationWindow {
                     height: visible ? implicitHeight : 0
                     onChosen: i => mpvPlayer.selectSubtitle(i)
                 }
+                // Only above tracks (AC-UI-001.5).
                 MenuSeparator {
-                    visible: !mpvPlayer.tracksLoading
+                    visible: !mpvPlayer.tracksLoading && mpvPlayer.subtitleTracks.length > 0
                     height: visible ? implicitHeight : 0
                 }
                 // Until the file has loaded and mpv has listed its tracks

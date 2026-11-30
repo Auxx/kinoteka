@@ -44,6 +44,8 @@ entries, with the mnemonic (`&`) and shortcut each has, are: _(My call.)_
 All submenus are ordinary cascading submenus. A text Kinoteka doesn't write
 itself (a file name, a track label) shows as it is: an `&` in it is not
 taken as a mnemonic. _(My call.)_ The menu bar is hidden in full screen.
+It is as tall as its entries, with no padding above or below them, as in
+other Windows and KDE apps. (Owner report, 2026-11-30.)
 
 **Acceptance criteria**
 
@@ -51,7 +53,8 @@ taken as a mnemonic. _(My call.)_ The menu bar is hidden in full screen.
   that order, with those texts, mnemonics and separators. _(My call.)_
 - **AC-UI-001.2** Every menu and submenu opens as its own native window
   above the video, with no open or close animation, on both platforms
-  (D-1.2).
+  (D-1.2). Each opens on the main window's monitor, also when the window is
+  snapped to a screen edge or maximised. (Owner report, 2026-11-30.)
 - **AC-UI-001.3** A Recent files entry shows the file name, with an `&` in
   it shown as `&`; hovering it shows the full path as a tooltip, which also
   appears above the video, so two files with the same name in different
@@ -65,7 +68,9 @@ taken as a mnemonic. _(My call.)_ The menu bar is hidden in full screen.
   mpv's active track, also right after the user picks one. While a file the
   user opened is loading, each submenu shows a disabled **Loading tracks…**
   entry in place of the tracks; an open submenu fills in and resizes by
-  itself once they are known. (Owner decision, 2026-11-30.)
+  itself once they are known. (Owner decision, 2026-11-30.) The separator
+  under No audio / No subtitles shows only when tracks follow it. (Owner
+  report, 2026-11-30.)
 - **AC-UI-001.6** Exit closes Kinoteka exactly as the window's close button
   does: the position is saved, and an open About window or message window
   closes with it.

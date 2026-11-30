@@ -16,8 +16,30 @@ Menu {
     // opened with, so it follows its content here.
     onImplicitHeightChanged: if (opened) height = implicitHeight
     onImplicitWidthChanged: if (opened) width = implicitWidth
+    // FluentWinUI3 draws the menu's shadow outside it (negative insets), so
+    // the popup window starts left of the menu. For File, the first menu,
+    // that is left of the main window; with the window against a screen's
+    // left edge (snapped, maximised) the popup window's corner falls on
+    // another screen and Qt moves the menu there. Keep the shadow's edge on
+    // the main window's screen (AC-UI-001.2).
+    property real edgeShift: 0
+    onAboutToShow: {
+        edgeShift = 0
+        const win = parent ? parent.Window.window : null
+        if (!win)
+            return
+        // The parent's origin, not the shadow's edge: mapToGlobal of a point
+        // on another screen comes back in that screen's coordinates.
+        const left = parent.mapToGlobal(0, 0).x + x + Math.min(leftInset, 0)
+        if (left < win.screen.virtualX) {
+            edgeShift = win.screen.virtualX - left
+            x += edgeShift
+        }
+    }
     // Back to the content's size, for the next time it opens.
     onClosed: {
+        x -= edgeShift
+        edgeShift = 0
         width = undefined
         height = undefined
     }
