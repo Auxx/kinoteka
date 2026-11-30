@@ -297,7 +297,7 @@ the video has it. Qt handles all keyboard and mouse input on both platforms
 packages register Kinoteka as an "Open with" choice for video files
 _(limited: no default-app association is forced)_. _(My call.)_
 
-### 4. Packages (REQ-PKG, to be written)
+### 4. Packages ([REQ-PKG](../requirements/packages.md))
 
 All packages are built by CI (area 5) for x86-64 only. _(My call.)_ Each
 bundles Qt and a recent libmpv; none uses the system's libmpv (vision goal
@@ -436,7 +436,7 @@ packages), so packaging problems surface before the final check. _(My call.)_
 | 1. Configuration     | Built       |       |
 | 2. Playback          | Built       | Requirements written; folder list, state store, Previous/Next, auto-advance, resume, recent files, tracks, volume and mute, and playback errors built; their menus and controls are built (plans 18 and 20); Recent files is in the File menu |
 | 3. Main window       | Built       | Requirements written; File menu, Play menu, About, control bar and keyboard shortcuts built; owner checkpoint on development builds passed (`docs/release/checkpoint-dev-builds.md`) |
-| 4. Packages          | Not started |       |
+| 4. Packages          | In progress | Requirements written |
 | 5. CI and releases   | In progress | Requirements written; PR checks built |
 
 ### Keeping it up to date

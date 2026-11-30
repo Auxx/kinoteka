@@ -15,5 +15,6 @@ were not confirmed separately and can be revisited cheaply.
 | ------------------------------------ | --------------- | ---------- |
 | [configuration.md](configuration.md) | Configuration   | `REQ-CONF` |
 | [main-window.md](main-window.md)     | Main window     | `REQ-UI`   |
+| [packages.md](packages.md)           | Packages        | `REQ-PKG`  |
 | [playback.md](playback.md)           | Playback        | `REQ-PLAY` |
 | [releases.md](releases.md)           | CI and releases | `REQ-REL`  |

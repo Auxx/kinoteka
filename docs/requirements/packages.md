@@ -1,0 +1,204 @@
+# Packages
+
+> Status: **Draft**
+
+This file covers the four packages Kinoteka ships in: the NSIS installer and
+the MSIX package on Windows, the AppImage and the Flatpak on Linux. It says
+what every package contains, how it installs, what it registers with the
+desktop and how its libmpv is pinned. It is MVP area 4,
+[Packages](../product/mvp.md#4-packages-req-pkg). How the packages are built
+and published (the release build) is in [CI and releases](releases.md); this
+file says what comes out. Points marked _(My call.)_ come from the MVP with
+that mark, or were decided while writing this file; the packaging choices
+behind them are decisions D-4.1 to D-4.5 in
+[decisions.md](../architecture/decisions.md#d-4-packages).
+
+Every package is built by the release build for x86-64 only, and bundles its
+own Qt and its own libmpv: none uses the system's libmpv (vision goal 4).
+_(My call.)_ The packages are unsigned except where a store signs them;
+code signing is out of scope for the MVP.
+
+## REQ-PKG-001: Every package
+
+Each of the four packages carries Kinoteka's version and app ID, bundles
+everything Kinoteka needs besides the GPU drivers and the desktop itself,
+and registers Kinoteka as an "Open with" choice for video files without
+making it the default.
+
+The app ID is `org.hexmode.Kinoteka` (owner decision, 2026-11-29). It is the
+Flatpak ID, the name of the `.desktop` file and of the AppStream metainfo,
+the Wayland app ID and the icon name; the MSIX identity uses it as a
+placeholder name (REQ-PKG-003). The development KWin rule
+(`scripts/kwin-rule.sh`) matches it too.
+
+**Acceptance criteria**
+
+- **AC-PKG-001.1** Each package is built for x86-64 and contains no build for
+  another architecture. _(My call.)_
+- **AC-PKG-001.2** Each package bundles Qt and libmpv (with its FFmpeg and
+  libplacebo, on Linux). Installed on a machine with no Qt and no libmpv
+  installed, Kinoteka starts and plays a file from it. The Flatpak gets Qt
+  from its runtime (REQ-PKG-005), which is the same thing for a Flatpak.
+- **AC-PKG-001.3** On Linux, the running app's Wayland app ID, its `.desktop`
+  file name and its AppStream metainfo ID are `org.hexmode.Kinoteka`; the
+  Flatpak's ID is the same.
+- **AC-PKG-001.4** After installing any package, Kinoteka appears in the
+  desktop's "Open with" list for each extension in the folder list's
+  video file extensions (REQ-PLAY-001), and choosing it opens the file as a
+  file on the command line does (REQ-UI-005). Installing a package does not
+  change which app opens those files by default. _(My call.)_
+- **AC-PKG-001.5** Each package carries the version in `Cargo.toml`: in its
+  file name (`Kinoteka-<x.y.z>-…`), in what the system shows for the
+  installed app, and in **Help → About Kinoteka** (REQ-UI-004). The version
+  check (REQ-REL-005) covers every file in the repository that states it.
+- **AC-PKG-001.6** Each package has Kinoteka's icon: in the Start menu or the
+  application launcher, on the window and in the "Open with" list.
+
+## REQ-PKG-002: NSIS installer
+
+An ordinary per-machine Windows installer (`Kinoteka-<x.y.z>-x64-setup.exe`),
+built with NSIS. It bundles the Qt runtime (`windeployqt`), the libmpv
+pinned in `third_party/libmpv.toml` and the MSVC runtime, and it is not
+signed. _(My call.)_
+
+**Acceptance criteria**
+
+- **AC-PKG-002.1** The installer asks for administrator rights, installs to
+  `Program Files\Kinoteka` by default, adds a Start-menu entry and registers
+  an uninstaller in **Settings → Apps** with Kinoteka's name, version and
+  icon.
+- **AC-PKG-002.2** Kinoteka starts on a clean Windows 10 or 11 machine with
+  nothing else installed: the Qt files, `libmpv-2.dll` and the MSVC runtime
+  DLLs are next to `kinoteka.exe`. _(My call: the MSVC runtime is
+  app-local, so no redistributable installer runs.)_
+- **AC-PKG-002.3** The installer is unsigned; SmartScreen's warning when it
+  is run is accepted. _(My call.)_
+- **AC-PKG-002.4** Installing over an existing installation replaces it: no
+  file of the old version stays behind, and the Start-menu entry and the
+  uninstaller appear once.
+- **AC-PKG-002.5** The uninstaller removes the installed files, the
+  Start-menu entry and the "Open with" registration. It leaves the
+  configuration folder and the data folder (REQ-CONF-001) alone.
+  _(My call.)_
+
+## REQ-PKG-003: MSIX package
+
+A Windows package (`Kinoteka-<x.y.z>-x64.msix`) for upload to the Microsoft
+Store, which signs it. The release build produces it unsigned; uploading it
+is a manual step for the owner. It contains the same files as the NSIS
+installer.
+
+The Store identity (the package name and the publisher) comes from the
+owner's name reservation in Microsoft Partner Center. Until then the
+manifest uses placeholders derived from the app ID, and the README says
+where to change them. _(My call.)_
+
+**Acceptance criteria**
+
+- **AC-PKG-003.1** The release build's `.msix` is unsigned and has the
+  version in `Cargo.toml` as `X.Y.Z.0`.
+- **AC-PKG-003.2** The manifest's identity name is `org.hexmode.Kinoteka` and
+  its publisher `CN=hexmode.org` until the owner replaces them with the
+  reserved values; the README names the two attributes and the file.
+- **AC-PKG-003.3** For local testing, a script in the repository signs the
+  package with a self-signed test certificate whose subject matches the
+  manifest's publisher, so that it installs on the owner's machine. CI never
+  uses it.
+- **AC-PKG-003.4** Installed from the MSIX, Kinoteka reads and writes its
+  configuration folder at `%APPDATA%\Kinoteka` and its data folder at
+  `%LOCALAPPDATA%\Kinoteka`, the same paths as with the NSIS installer:
+  **Edit mpv.conf** opens the file Kinoteka loads, and an outside editor
+  that opens that path sees the same file (AC-CONF-001.4, D-4.4).
+- **AC-PKG-003.5** Removing the MSIX package leaves the configuration folder
+  and the data folder alone. _(My call; follows from AC-PKG-003.4.)_
+
+## REQ-PKG-004: AppImage
+
+A single-file Linux package (`Kinoteka-<x.y.z>-x86_64.AppImage`) that bundles
+Qt 6.12, the Qt Wayland platform plugin, and the libmpv, FFmpeg and
+libplacebo built from pinned sources (REQ-PKG-006). It uses the host's GPU
+drivers. _(My call.)_
+
+**Acceptance criteria**
+
+- **AC-PKG-004.1** The AppImage runs on current Fedora with KDE Plasma
+  without installing anything, and plays HDR on an HDR display as the
+  development build does (D-2.2).
+- **AC-PKG-004.2** The AppImage starts and plays an SDR file on Ubuntu 24.04
+  LTS. HDR is checked on Fedora with KDE Plasma only. _(My call.)_
+- **AC-PKG-004.3** The AppImage uses Qt's **Fusion** style, not
+  `org.kde.desktop`, which can't be loaded by the bundled Qt (D-4.2).
+  `QT_QUICK_CONTROLS_STYLE` still overrides it. Plugins and QML modules from
+  the host's Qt are never loaded, whatever the session's environment says.
+- **AC-PKG-004.4** The AppImage runs on Wayland only; it does not fall back
+  to X11. _(My call: the MVP is Wayland-only on Linux.)_
+- **AC-PKG-004.5** The AppImage's GPU decoding works with the host's drivers
+  on AMD and Intel (VA-API) and on NVIDIA (NVDEC) where the host has the
+  driver; where it doesn't, playback falls back to software decoding.
+
+## REQ-PKG-005: Flatpak
+
+A Flatpak (`Kinoteka-<x.y.z>-x86_64.flatpak`, a single-file bundle attached
+to the GitHub release) built on the KDE runtime, with libmpv, FFmpeg and
+libplacebo built from the same pinned sources as the AppImage (REQ-PKG-006).
+Publishing on Flathub is out of scope. _(My call.)_
+
+**Acceptance criteria**
+
+- **AC-PKG-005.1** The Flatpak uses `org.kde.Platform` as its runtime, at
+  the newest version whose Qt is 6.11 or newer, and the `org.kde.desktop`
+  style.
+- **AC-PKG-005.2** Its permissions are Wayland (no X11 socket and no X11
+  fallback), the GPU (`--device=dri`), audio (PulseAudio, which PipeWire
+  serves), and read-only access to the whole file system (D-4.5); nothing
+  else. _(My call.)_
+- **AC-PKG-005.3** A file opened from anywhere the user can read, by any
+  route, plays, and Previous and Next move through its folder list
+  (REQ-PLAY-001, REQ-PLAY-002).
+- **AC-PKG-005.4** Installed with `flatpak install` from the bundle,
+  Kinoteka runs on current Fedora with KDE Plasma and plays HDR on an HDR
+  display as the development build does (D-2.2).
+- **AC-PKG-005.5** Inside the Flatpak the configuration folder and the data
+  folder are the sandbox's own (`~/.var/app/org.hexmode.Kinoteka/config/Kinoteka`
+  and `~/.var/app/org.hexmode.Kinoteka/data/Kinoteka`), because Flatpak sets
+  `XDG_CONFIG_HOME` and `XDG_DATA_HOME` (REQ-CONF-001). **Edit mpv.conf**
+  opens that file, and the README gives that path for Flatpak users.
+  _(My call.)_
+- **AC-PKG-005.6** The Flatpak build may download Rust crates during the
+  build (D-4.3); the bundle is built in CI by the release build, not on
+  Flathub.
+
+## REQ-PKG-006: Pinned libmpv
+
+The libmpv every package ships is pinned in the repository, so that an
+upgrade is a reviewed change: `third_party/libmpv.toml` for Windows (as
+now), and a file in `third_party/` for the Linux sources (mpv, FFmpeg,
+libplacebo and the headers they need), each by version, URL and SHA-256.
+_(My call.)_
+
+**Acceptance criteria**
+
+- **AC-PKG-006.1** Every library source a package builds or downloads (the
+  Windows libmpv archive, and the Linux mpv, FFmpeg, libplacebo, their
+  headers and the AppImage tools) is pinned in `third_party/` by URL and
+  SHA-256, and the build fails if a download's SHA-256 does not match.
+- **AC-PKG-006.2** The AppImage and the Flatpak build the same mpv, FFmpeg
+  and libplacebo versions from the same sources. A check in the PR checks
+  fails when the Flatpak manifest's sources differ from the pins in
+  `third_party/`. _(My call.)_
+- **AC-PKG-006.3** The Linux mpv is 0.42 or newer, from the same release
+  line as the Windows build.
+- **AC-PKG-006.4** Upgrading libmpv on one platform is one change to the
+  pins (and, for the Flatpak, the manifest); the README says how to do it
+  for each platform, and that both platforms are upgraded together.
+  _(My call.)_
+- **AC-PKG-006.5** Kinoteka started from any package writes the startup
+  facts of NF-1.2 (libmpv's `mpv-version` and `ffmpeg-version`) and NF-1.3
+  (`hwdec-current`) to its log, so that a package with a broken libmpv
+  shows why. _(From the MVP's risk "HDR inside the packages".)_
+
+## Open questions
+
+- **MSIX identity.** The package name and publisher come from the owner's
+  name reservation in Microsoft Partner Center; until then the placeholders
+  of AC-PKG-003.2 are used.

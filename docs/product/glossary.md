@@ -35,6 +35,25 @@ PR, version PR.
 against the version, builds the four packages and publishes the GitHub
 release. _Avoid_ release pipeline, release job, deploy.
 
+## Packages
+
+**Package**
+: One of the four forms Kinoteka is shipped in: the NSIS installer, the
+MSIX package, the AppImage and the Flatpak bundle (REQ-PKG-001). The release
+build attaches all four to the GitHub release. _Avoid_ build, artifact,
+distribution (for a package).
+
+**App ID**
+: `org.hexmode.Kinoteka`: the Flatpak ID, the name of the `.desktop` file
+and of the AppStream metainfo, the Wayland app ID and the icon name
+(REQ-PKG-001). _Avoid_ bundle ID, application identifier.
+
+**Pinned libraries**
+: The library sources a package builds or downloads (libmpv, and on Linux
+FFmpeg and libplacebo), each fixed in `third_party/` by version, URL and
+SHA-256, so that an upgrade is a reviewed change (REQ-PKG-006). _Avoid_
+vendored libraries, bundled dependencies (for the pins).
+
 ## Configuration
 
 **Configuration folder**
