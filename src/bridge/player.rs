@@ -55,6 +55,8 @@ pub mod qobject {
         #[qproperty(f64, volume, READ, NOTIFY)]
         /// mpv's mute; the volume stays as it was (AC-PLAY-007.2).
         #[qproperty(bool, muted, READ, NOTIFY)]
+        /// The Open dialog's patterns for video files (REQ-PLAY-001).
+        #[qproperty(QStringList, video_patterns, READ, CONSTANT)]
         type Player = super::PlayerRust;
 
         /// Creates the video child window inside `item`'s window and starts mpv.
@@ -158,7 +160,7 @@ use crate::cli::options;
 #[cfg(target_os = "linux")]
 use crate::color::{SurfaceColor, VideoColor, mpv_targets, surface_color};
 use crate::conf;
-use crate::folder::{FileStatus, Neighbours, file_status, neighbours};
+use crate::folder::{FileStatus, Neighbours, file_status, neighbours, open_dialog_patterns};
 #[cfg(windows)]
 use crate::geometry::physical_rect;
 use crate::messages::{self, Message};
@@ -195,6 +197,7 @@ pub struct PlayerRust {
     subtitle_index: i32,
     volume: f64,
     muted: bool,
+    video_patterns: QStringList,
     /// The menus behind `audio_tracks` and `subtitle_tracks`, with mpv's ids.
     audio_menu: TrackMenu,
     subtitle_menu: TrackMenu,
@@ -251,6 +254,7 @@ impl Default for PlayerRust {
             // mpv's defaults until it reports its own.
             volume: slider_volume(app_state.volume.unwrap_or(100.0)),
             muted: app_state.muted.unwrap_or(false),
+            video_patterns: open_dialog_patterns().iter().map(|p| QString::from(p.as_str())).collect(),
             audio_menu: TrackMenu::default(),
             subtitle_menu: TrackMenu::default(),
             state: PlaybackState::default(),
