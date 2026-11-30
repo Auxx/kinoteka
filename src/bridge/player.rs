@@ -117,7 +117,6 @@ use crate::mpv::config::{guarded_options, mpv_options, start_mpv};
 use crate::mpv::{Mpv, MpvEvent, log_level};
 use crate::paths::url_to_path;
 use crate::playback::{FsRequest, PlaybackState, fs_request, seek_command};
-use crate::state::normalize;
 #[cfg(windows)]
 use crate::video_host::VideoHost;
 
@@ -275,7 +274,7 @@ impl qobject::Player {
             rust.mpv = Some(mpv);
         }
         if let Some(f) = file {
-            self.open_path(PathBuf::from(f));
+            self.open_path(f);
         }
     }
 
@@ -302,7 +301,7 @@ impl qobject::Player {
 
     fn open_url(self: Pin<&mut Self>, url: &QString) {
         match url_to_path(&url.to_string()) {
-            Ok(path) => self.open_path(PathBuf::from(path)),
+            Ok(path) => self.open_path(path),
             Err(e) => log::error!("{e}"),
         }
     }
@@ -319,8 +318,8 @@ impl qobject::Player {
         }
     }
 
-    fn toggle_pause(self: Pin<&mut Self>) {
-        for cmd in self.state.toggle_commands() {
+    fn toggle_pause(mut self: Pin<&mut Self>) {
+        for cmd in self.as_mut().rust_mut().state.toggle_commands() {
             self.run(&cmd);
         }
     }
@@ -420,17 +419,24 @@ impl qobject::Player {
     /// playing, whatever the pause state of the file before (REQ-PLAY-002).
     /// The unpause is sent when the file has loaded (`handle_event`): sent
     /// now, it would reach the old file, which would play for a moment.
+    ///
+    /// The path is only made absolute: removing `..` as text would be wrong
+    /// after a symbolic link on Linux (Windows removes it as the OS does).
     fn open_path(mut self: Pin<&mut Self>, path: PathBuf) {
-        let path = normalize(&path);
+        let path = std::path::absolute(&path).unwrap_or(path);
         log::debug!("command loadfile {path:?}");
         let args = [OsStr::new("loadfile"), path.as_os_str(), OsStr::new("replace")];
         let sent = self.mpv.as_ref().map(|mpv| mpv.command_os(&args));
+        self.as_mut().rust_mut().current_path = Some(path);
         match sent {
             Some(Ok(())) => self.as_mut().rust_mut().state.start_loading(),
-            Some(Err(e)) => log::error!("{e}"),
+            // No events will follow: it failed as a file does (AC-PLAY-002.2).
+            Some(Err(e)) => {
+                log::error!("{e}");
+                self.as_mut().update_neighbours();
+            }
             None => {}
         }
-        self.as_mut().rust_mut().current_path = Some(path);
     }
 
     /// Reads the current file's folder again and publishes whether Previous
@@ -484,12 +490,19 @@ impl qobject::Player {
             }
             return;
         }
-        // Every file is opened by `open_path`, and every file Kinoteka opens
-        // starts playing, even if the one before was paused (REQ-PLAY-002).
-        if e == MpvEvent::FileLoaded {
-            self.run(&["set".to_string(), "pause".to_string(), "no".to_string()]);
+        // A file mpv opened itself (dropped on its window, a playlist entry)
+        // becomes the current file too (REQ-PLAY-002).
+        if e == MpvEvent::FileLoaded
+            && !self.state.is_loading()
+            && let Some(path) = self.mpv.as_ref().and_then(|mpv| mpv.get_property_string("path"))
+        {
+            self.as_mut().rust_mut().current_path = Some(PathBuf::from(path));
         }
         let ended = self.as_mut().rust_mut().state.apply(&e);
+        // The file asked for starts playing (REQ-PLAY-002).
+        for cmd in self.as_mut().rust_mut().state.take_load_commands() {
+            self.run(&cmd);
+        }
         let s = self.state.clone();
         self.as_mut().set_position(s.position.unwrap_or(0.0));
         self.as_mut().set_duration(s.duration.unwrap_or(0.0));

@@ -13,6 +13,9 @@ pub struct PlaybackState {
     /// A file was asked for and hasn't loaded yet: events until then may
     /// still be the old file's.
     loading: bool,
+    /// The file asked for starts playing once it loads, unless Play/Pause
+    /// was pressed while it loaded.
+    play_on_load: bool,
 }
 
 impl PlaybackState {
@@ -21,6 +24,22 @@ impl PlaybackState {
     /// user chose, not from its neighbour (AC-PLAY-003.1).
     pub fn start_loading(&mut self) {
         self.loading = true;
+        self.play_on_load = true;
+    }
+
+    /// Whether a file was asked for and hasn't loaded yet. A file that loads
+    /// while this is false was opened by mpv itself (a file dropped on its
+    /// window, a playlist entry).
+    pub fn is_loading(&self) -> bool {
+        self.loading
+    }
+
+    /// Commands to send once the file asked for has loaded: start it playing
+    /// (REQ-PLAY-002). Sending them before would unpause the old file for a
+    /// moment. Empty after the first call, for a file mpv opened itself, and
+    /// when Play/Pause was pressed while the file loaded.
+    pub fn take_load_commands(&mut self) -> Vec<Vec<String>> {
+        if !self.loading && std::mem::take(&mut self.play_on_load) { vec![pause_command(false)] } else { Vec::new() }
     }
 
     /// Updates the state from an mpv event. Returns true when this event
@@ -43,8 +62,8 @@ impl PlaybackState {
             // mpv ends the old file before it loads the new one, so a load
             // asked for is still pending.
             MpvEvent::EndFile { .. } => {
-                let (paused, loading) = (self.paused, self.loading);
-                *self = PlaybackState { paused, loading, ..Default::default() };
+                let (paused, loading, play_on_load) = (self.paused, self.loading, self.play_on_load);
+                *self = PlaybackState { paused, loading, play_on_load, ..Default::default() };
             }
             MpvEvent::ClientMessage(_) | MpvEvent::VideoReconfig | MpvEvent::Log { .. } | MpvEvent::Shutdown => {}
         }
@@ -73,16 +92,22 @@ impl PlaybackState {
 
     /// Commands for the Play/Pause button. At the end of a file (mpv stays
     /// paused there because of keep-open) Play restarts from the beginning.
-    pub fn toggle_commands(&self) -> Vec<Vec<String>> {
-        let set = |v: &str| vec!["set".to_string(), "pause".to_string(), v.to_string()];
+    /// The press also cancels the play on load of a file still loading:
+    /// the user's choice wins.
+    pub fn toggle_commands(&mut self) -> Vec<Vec<String>> {
+        self.play_on_load = false;
         if self.eof {
-            vec![vec!["seek".into(), "0".into(), "absolute+exact".into()], set("no")]
+            vec![vec!["seek".into(), "0".into(), "absolute+exact".into()], pause_command(false)]
         } else if self.paused {
-            vec![set("no")]
+            vec![pause_command(false)]
         } else {
-            vec![set("yes")]
+            vec![pause_command(true)]
         }
     }
+}
+
+fn pause_command(pause: bool) -> Vec<String> {
+    vec!["set".into(), "pause".into(), if pause { "yes" } else { "no" }.into()]
 }
 
 fn fmt_time(seconds: f64, long: bool) -> String {
@@ -254,6 +279,35 @@ mod tests {
         s.apply(&MpvEvent::EndFile { error: None });
         s.apply(&MpvEvent::FileLoaded);
         assert!(s.apply(&MpvEvent::EofReached(true)));
+    }
+
+    #[test]
+    fn a_file_asked_for_plays_once_loaded() {
+        let mut s = playing(9.9, 10.0);
+        s.apply(&MpvEvent::Pause(true));
+        s.start_loading();
+        assert!(s.is_loading());
+        s.apply(&MpvEvent::EndFile { error: None });
+        s.apply(&MpvEvent::FileLoaded);
+        assert!(!s.is_loading());
+        assert_eq!(s.take_load_commands(), cmds(&[&["set", "pause", "no"]]));
+        assert_eq!(s.take_load_commands(), cmds(&[]));
+    }
+
+    #[test]
+    fn play_pause_while_loading_wins() {
+        let mut s = playing(1.0, 10.0);
+        s.start_loading();
+        s.toggle_commands();
+        s.apply(&MpvEvent::FileLoaded);
+        assert_eq!(s.take_load_commands(), cmds(&[]));
+    }
+
+    #[test]
+    fn a_file_mpv_loads_itself_is_not_unpaused() {
+        let mut s = PlaybackState::default();
+        s.apply(&MpvEvent::FileLoaded);
+        assert_eq!(s.take_load_commands(), cmds(&[]));
     }
 
     #[test]
