@@ -121,7 +121,21 @@ pub fn start_mpv(own: &[(&str, &str)], mpv_dir: Option<&Path>) -> Result<super::
         None => super::Mpv::new(&with_no_config(own))?,
     };
     reapply_after_init(&mpv, own);
+    for cmd in after_init_commands() {
+        if let Err(e) = mpv.command(&cmd) {
+            log::warn!("{e}");
+        }
+    }
     Ok(mpv)
+}
+
+/// Commands run once mpv has started with `mpv.conf`. A track chosen in one
+/// file isn't kept for the next (AC-PLAY-006.6): setting `aid` or `sid`
+/// changes mpv's option, which would otherwise last; `reset-on-next-file`
+/// sets it back to its start-up value, the one from `mpv.conf`. Appended, so
+/// the user's own entries stay.
+pub fn after_init_commands() -> Vec<Vec<&'static str>> {
+    ["aid", "sid"].iter().map(|o| vec!["change-list", "reset-on-next-file", "append", o]).collect()
 }
 
 fn with_no_config<'a>(own: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
@@ -144,6 +158,16 @@ pub fn mpv_keybindings() -> Vec<(&'static str, &'static str)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A track chosen in one file doesn't carry over to the next: mpv resets
+    /// `aid` and `sid` to their start-up (`mpv.conf`) values per file, with
+    /// the user's own `reset-on-next-file` entries kept.
+    #[test]
+    fn ac_play_006_6_track_choice_resets_per_file() {
+        let cmds = after_init_commands();
+        assert!(cmds.contains(&vec!["change-list", "reset-on-next-file", "append", "aid"]));
+        assert!(cmds.contains(&vec!["change-list", "reset-on-next-file", "append", "sid"]));
+    }
 
     fn get<'a>(opts: &'a [(&str, &str)], key: &str) -> Option<&'a str> {
         opts.iter().find(|(k, _)| *k == key).map(|(_, v)| *v)

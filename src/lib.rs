@@ -14,5 +14,6 @@ pub mod mpv;
 pub mod paths;
 pub mod playback;
 pub mod state;
+pub mod tracks;
 #[cfg(windows)]
 pub mod video_host;

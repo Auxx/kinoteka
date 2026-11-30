@@ -43,6 +43,14 @@ pub mod qobject {
         #[qproperty(bool, fullscreen, READ, NOTIFY)]
         /// Recent files: full paths, newest first (REQ-PLAY-005).
         #[qproperty(QStringList, recent_files, READ, NOTIFY)]
+        /// The current file's audio tracks, labelled (REQ-PLAY-006).
+        #[qproperty(QStringList, audio_tracks, READ, NOTIFY)]
+        /// The index in `audioTracks` of the active one; -1 for none.
+        #[qproperty(i32, audio_index, READ, NOTIFY)]
+        /// The current file's subtitle tracks, labelled (REQ-PLAY-006).
+        #[qproperty(QStringList, subtitle_tracks, READ, NOTIFY)]
+        /// The index in `subtitleTracks` of the active one; -1 for none.
+        #[qproperty(i32, subtitle_index, READ, NOTIFY)]
         type Player = super::PlayerRust;
 
         /// Creates the video child window inside `item`'s window and starts mpv.
@@ -78,6 +86,15 @@ pub mod qobject {
         /// Empties Recent files, with every saved position (AC-PLAY-005.5).
         #[qinvokable]
         fn clear_recent(self: Pin<&mut Player>);
+
+        /// Audio track entry `index` of `audioTracks`; -1 is No audio.
+        #[qinvokable]
+        fn select_audio(self: Pin<&mut Player>, index: i32);
+
+        /// Subtitle track entry `index` of `subtitleTracks`; -1 is No
+        /// subtitles.
+        #[qinvokable]
+        fn select_subtitle(self: Pin<&mut Player>, index: i32);
 
         /// Play/Pause button.
         #[qinvokable]
@@ -132,6 +149,7 @@ use crate::mpv::{Mpv, MpvEvent, log_level};
 use crate::paths::{is_url, url_to_path};
 use crate::playback::{FsRequest, PlaybackState, due_for_save, fs_request, loadfile_command, seek_command};
 use crate::state::{AppState, Saver};
+use crate::tracks::{TrackKind, TrackMenu, menu, read_tracks, select_command};
 #[cfg(windows)]
 use crate::video_host::VideoHost;
 
@@ -148,6 +166,13 @@ pub struct PlayerRust {
     has_next: bool,
     fullscreen: bool,
     recent_files: QStringList,
+    audio_tracks: QStringList,
+    audio_index: i32,
+    subtitle_tracks: QStringList,
+    subtitle_index: i32,
+    /// The menus behind `audio_tracks` and `subtitle_tracks`, with mpv's ids.
+    audio_menu: TrackMenu,
+    subtitle_menu: TrackMenu,
     state: PlaybackState,
     /// Recent files, saved positions, volume: `state.json` (plan 10).
     app_state: AppState,
@@ -191,6 +216,12 @@ impl Default for PlayerRust {
             has_next: false,
             fullscreen: false,
             recent_files: recent_list(&app_state),
+            audio_tracks: QStringList::default(),
+            audio_index: -1,
+            subtitle_tracks: QStringList::default(),
+            subtitle_index: -1,
+            audio_menu: TrackMenu::default(),
+            subtitle_menu: TrackMenu::default(),
             state: PlaybackState::default(),
             app_state,
             saver: Saver::new(app_dirs::data_dir()),
@@ -374,6 +405,14 @@ impl qobject::Player {
         self.refresh_recent();
     }
 
+    fn select_audio(self: Pin<&mut Self>, index: i32) {
+        self.select_track(TrackKind::Audio, index);
+    }
+
+    fn select_subtitle(self: Pin<&mut Self>, index: i32) {
+        self.select_track(TrackKind::Subtitle, index);
+    }
+
     fn toggle_pause(mut self: Pin<&mut Self>) {
         for cmd in self.as_mut().rust_mut().state.toggle_commands() {
             self.run(&cmd);
@@ -504,6 +543,10 @@ impl qobject::Player {
                 let mut rust = self.as_mut().rust_mut();
                 rust.requested_path = Some(path);
                 rust.state.start_loading();
+                // The old file's tracks are gone: a pick now must not reach
+                // the new file with the old file's id (AC-PLAY-006.6). Its
+                // own tracks follow as mpv reports them.
+                self.as_mut().refresh_tracks(false);
             }
             // No events will follow: it failed as a file does (AC-PLAY-002.2).
             // The file before goes on playing, and its positions stay its own.
@@ -558,6 +601,60 @@ impl qobject::Player {
         self.as_mut().rust_mut().playing_path = Some(path);
         self.as_mut().save_state();
         self.refresh_recent();
+    }
+
+    /// Switches to entry `index` of `kind`'s menu, or to none for -1
+    /// (AC-PLAY-006.3). The menu follows when mpv reports the change.
+    fn select_track(&self, kind: TrackKind, index: i32) {
+        let menu = match kind {
+            TrackKind::Audio => &self.audio_menu,
+            TrackKind::Subtitle => &self.subtitle_menu,
+        };
+        let id = match usize::try_from(index) {
+            Ok(i) => match menu.ids.get(i) {
+                Some(id) => Some(*id),
+                None => return,
+            },
+            Err(_) if index == -1 => None,
+            Err(_) => return,
+        };
+        self.run(&select_command(kind, id));
+    }
+
+    /// Reads the current file's tracks from mpv and publishes both menus.
+    /// `loaded`: false when the file ended, so both are empty
+    /// (AC-PLAY-006.5).
+    fn refresh_tracks(mut self: Pin<&mut Self>, loaded: bool) {
+        let tracks = match (&self.mpv, loaded) {
+            (Some(mpv), true) => read_tracks(|name| mpv.get_property_string(name)),
+            _ => Vec::new(),
+        };
+        let audio = menu(&tracks, TrackKind::Audio);
+        let subtitle = menu(&tracks, TrackKind::Subtitle);
+        if audio != self.audio_menu || subtitle != self.subtitle_menu {
+            log::debug!("audio tracks {:?}, active {}", audio.labels, audio.active);
+            log::debug!("subtitle tracks {:?}, active {}", subtitle.labels, subtitle.active);
+        }
+        let list = |m: &TrackMenu| m.labels.iter().map(|l| QString::from(l.as_str())).collect::<QStringList>();
+        if audio.labels != self.audio_menu.labels {
+            self.as_mut().rust_mut().audio_tracks = list(&audio);
+            self.as_mut().audio_tracks_changed();
+        }
+        if audio.active != self.audio_index {
+            self.as_mut().rust_mut().audio_index = audio.active;
+            self.as_mut().audio_index_changed();
+        }
+        if subtitle.labels != self.subtitle_menu.labels {
+            self.as_mut().rust_mut().subtitle_tracks = list(&subtitle);
+            self.as_mut().subtitle_tracks_changed();
+        }
+        if subtitle.active != self.subtitle_index {
+            self.as_mut().rust_mut().subtitle_index = subtitle.active;
+            self.as_mut().subtitle_index_changed();
+        }
+        let mut rust = self.as_mut().rust_mut();
+        rust.audio_menu = audio;
+        rust.subtitle_menu = subtitle;
     }
 
     fn refresh_recent(mut self: Pin<&mut Self>) {
@@ -637,6 +734,17 @@ impl qobject::Player {
             }
         }
         let ended = self.as_mut().rust_mut().state.apply(&e);
+        // The tracks follow mpv; a file that ended has none (AC-PLAY-006.5).
+        // mpv may report them before or after the file has loaded.
+        match e {
+            // While a file Kinoteka asked for loads, mpv may still list the
+            // old file's tracks; the new ones are read once it has loaded.
+            MpvEvent::TracksChanged | MpvEvent::FileLoaded if !self.state.is_loading() => {
+                self.as_mut().refresh_tracks(true)
+            }
+            MpvEvent::EndFile { .. } => self.as_mut().refresh_tracks(false),
+            _ => {}
+        }
         if !self.state.is_loading() {
             self.as_mut().rust_mut().requested_path = None;
         }

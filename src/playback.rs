@@ -71,7 +71,11 @@ impl PlaybackState {
                 let (paused, loading, play_on_load) = (self.paused, self.loading && !failed, self.play_on_load);
                 *self = PlaybackState { paused, loading, play_on_load: play_on_load && !failed, ..Default::default() };
             }
-            MpvEvent::ClientMessage(_) | MpvEvent::VideoReconfig | MpvEvent::Log { .. } | MpvEvent::Shutdown => {}
+            MpvEvent::ClientMessage(_)
+            | MpvEvent::VideoReconfig
+            | MpvEvent::TracksChanged
+            | MpvEvent::Log { .. }
+            | MpvEvent::Shutdown => {}
         }
         !was_eof && self.eof && !self.loading
     }
@@ -254,6 +258,14 @@ mod tests {
         assert_eq!(fs_request(&args(&["kinoteka-exit-fullscreen"])), Some(FsRequest::Exit));
         assert_eq!(fs_request(&args(&["osc-visibility", "auto"])), None);
         assert_eq!(fs_request(&[]), None);
+    }
+
+    #[test]
+    fn tracks_changed_changes_nothing() {
+        let mut s = playing(9.9, 10.0);
+        let before = s.clone();
+        assert!(!s.apply(&MpvEvent::TracksChanged));
+        assert_eq!(s, before);
     }
 
     #[test]
