@@ -59,6 +59,10 @@ pub mod qobject {
         #[qproperty(bool, muted, READ, NOTIFY)]
         /// The Open dialog's patterns for video files (REQ-PLAY-001).
         #[qproperty(QStringList, video_patterns, READ, CONSTANT)]
+        /// Kinoteka's version, for the About window (REQ-UI-004).
+        #[qproperty(QString, app_version, READ, CONSTANT)]
+        /// mpv's `mpv-version`; empty until mpv has started (REQ-UI-004).
+        #[qproperty(QString, mpv_version, READ, NOTIFY)]
         type Player = super::PlayerRust;
 
         /// Creates the video child window inside `item`'s window and starts mpv.
@@ -205,6 +209,8 @@ pub struct PlayerRust {
     volume: f64,
     muted: bool,
     video_patterns: QStringList,
+    app_version: QString,
+    mpv_version: QString,
     /// The menus behind `audio_tracks` and `subtitle_tracks`, with mpv's ids.
     audio_menu: TrackMenu,
     subtitle_menu: TrackMenu,
@@ -262,6 +268,8 @@ impl Default for PlayerRust {
             volume: slider_volume(app_state.volume.unwrap_or(100.0)),
             muted: app_state.muted.unwrap_or(false),
             video_patterns: open_dialog_patterns().iter().map(|p| QString::from(p.as_str())).collect(),
+            app_version: QString::from(crate::app_version()),
+            mpv_version: QString::default(),
             audio_menu: TrackMenu::default(),
             subtitle_menu: TrackMenu::default(),
             state: PlaybackState::default(),
@@ -368,9 +376,11 @@ impl qobject::Player {
                 log::error!("{e}");
             }
         }
-        for p in ["mpv-version", "ffmpeg-version"] {
-            log::info!("{p} = {}", mpv.get_property_string(p).unwrap_or_default());
-        }
+        let mpv_version = mpv.get_property_string("mpv-version").unwrap_or_default();
+        log::info!("mpv-version = {mpv_version}");
+        log::info!("ffmpeg-version = {}", mpv.get_property_string("ffmpeg-version").unwrap_or_default());
+        self.as_mut().rust_mut().mpv_version = QString::from(&mpv_version);
+        self.as_mut().mpv_version_changed();
 
         let qt_thread = self.qt_thread();
         mpv.start_events(&guarded_options(&opts), move |e| {

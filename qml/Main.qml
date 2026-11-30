@@ -35,7 +35,13 @@ ApplicationWindow {
                     model: mpvPlayer.recentFiles
                     delegate: RecentFileItem {
                         required property int index
-                        onTriggered: mpvPlayer.openRecent(index)
+                        // After the menu has handled the click: opening
+                        // reorders Recent files, which replaces this entry
+                        // before the menu's own handler could close it.
+                        onTriggered: {
+                            const i = index
+                            Qt.callLater(() => mpvPlayer.openRecent(i))
+                        }
                     }
                     onObjectAdded: (index, object) => recentMenu.insertItem(index, object)
                     onObjectRemoved: (index, object) => recentMenu.removeItem(object)
@@ -118,6 +124,19 @@ ApplicationWindow {
                 }
             }
         }
+        PopupMenu {
+            title: qsTr("&Help")
+            Action {
+                text: qsTr("&About Kinoteka")
+                onTriggered: aboutWindow.show()
+            }
+        }
+    }
+
+    About {
+        id: aboutWindow
+        ownerWindow: mainWindow
+        player: mpvPlayer
     }
 
     ErrorDialog {
@@ -277,6 +296,7 @@ ApplicationWindow {
         // also makes it our QObject child), so unload it before this window is
         // destroyed, or both this window and the Loader would delete it.
         overlayLoader.active = false
+        aboutWindow.close()
         mpvPlayer.shutdown()
     }
 
