@@ -1,0 +1,232 @@
+# Main window
+
+> Status: **Draft**
+
+This file covers what the user sees and touches in Kinoteka's main window:
+the menu bar, the control bar below the video and its full-screen form, the
+keyboard and mouse input, the About window, and opening a file from the
+command line. It is MVP area 3,
+[Main window](../product/mvp.md#3-main-window-req-ui). What
+the menu entries and controls do is in [playback](playback.md) and
+[configuration](configuration.md); this file says where they are, what they
+are called and how they behave as UI. Points marked _(My call.)_ come from
+the MVP with that mark, or were decided while writing this file.
+
+The look comes from the platform's Qt Quick Controls style: FluentWinUI3 on
+Windows, `org.kde.desktop` on KDE (D-1.1). Every Qt surface that can overlap
+the video (menus, submenus, tooltips, dialogs, the full-screen controls) is
+its own native window, so it shows above the video, and menus and submenus
+open and close without animation (D-1.2).
+
+## REQ-UI-001: Menu bar
+
+The **menu bar** at the top of the main window has three menus. Their
+entries, with the mnemonic (`&`) and shortcut each has, are: _(My call.)_
+
+- **`&File`**
+  - **`&Open…`** (`Ctrl+O`): the native file dialog, filtered to video files
+    (REQ-PLAY-001) with an "All files" choice; the chosen file is opened.
+  - **`&Recent files`** ▸: one entry per file in Recent files
+    (REQ-PLAY-005), newest first, showing the file name; then a separator
+    and **`&Clear list`**. Disabled when the list is empty.
+  - **`&Edit mpv.conf`**: REQ-CONF-005.
+  - separator
+  - **`E&xit`**: quits Kinoteka the same way as the window's close button,
+    so the position is saved first (REQ-PLAY-004).
+- **`&Play`**
+  - **`&Audio track`** ▸: **`No audio`**, then the audio tracks
+    (REQ-PLAY-006).
+  - **`&Subtitle track`** ▸: **`No subtitles`**, then the subtitle tracks
+    (REQ-PLAY-006).
+- **`&Help`**
+  - **`&About Kinoteka`**: the About window (REQ-UI-004).
+
+All submenus are ordinary cascading submenus. A text Kinoteka doesn't write
+itself (a file name, a track label) shows as it is: an `&` in it is not
+taken as a mnemonic. _(My call.)_ The menu bar is hidden in full screen.
+
+**Acceptance criteria**
+
+- **AC-UI-001.1** The menu bar has exactly the menus and entries above, in
+  that order, with those texts, mnemonics and separators. _(My call.)_
+- **AC-UI-001.2** Every menu and submenu opens as its own native window
+  above the video, with no open or close animation, on both platforms
+  (D-1.2).
+- **AC-UI-001.3** A Recent files entry shows the file name, with an `&` in
+  it shown as `&`; hovering it shows the full path as a tooltip, which also
+  appears above the video, so two files with the same name in different
+  folders can be told apart. Choosing it opens the file (AC-PLAY-005.3).
+  _(My call.)_
+- **AC-UI-001.4** Recent files is disabled when the list is empty; Clear
+  list empties it (AC-PLAY-005.5), after which it is disabled.
+- **AC-UI-001.5** The Audio track and Subtitle track submenus are disabled
+  when no file is loaded (AC-PLAY-006.5); otherwise their entries are radio
+  style, with the active one marked (AC-PLAY-006.2). The mark always shows
+  mpv's active track, also right after the user picks one.
+- **AC-UI-001.6** Exit closes Kinoteka exactly as the window's close button
+  does: the position is saved, and an open About window or message window
+  closes with it.
+- **AC-UI-001.7** The menu bar is not shown in full screen and is back when
+  full screen is left.
+
+## REQ-UI-002: Control bar
+
+The **control bar** sits below the video. Top to bottom, left to right, it
+holds:
+
+- the seek bar, the full width of the window;
+- **Previous**, **Play/Pause** and **Next** as icon buttons; the time text,
+  `position / duration` (`0:05 / 2:05`, `1:02:05 / 2:00:00` once the
+  duration reaches an hour, `--:-- / --:--` with no file or an unknown
+  duration); empty space; **Mute** as an icon button; the volume slider
+  (0–100).
+
+The icons are SVG files bundled with Kinoteka (`qml/icons/`), drawn for it,
+and tinted with the style's text colour, so they follow light and dark
+themes; both platforms show the same set. _(My call.)_ Each icon button has a
+tooltip. No control in the bar takes the keyboard focus, so a shortcut like
+Space always reaches Kinoteka (REQ-UI-003). _(My call.)_
+
+In full screen the control bar is replaced by the **full-screen controls**:
+the same bar, over the bottom of the video. They are collapsed to a thin,
+almost invisible strip at the bottom edge until the mouse enters it, expand
+while the mouse is over them, and collapse when it leaves, with no time-out;
+a drag of the seek bar or the volume slider keeps them open until the button
+is released. (Owner decision at the Windows prototype's checkpoint 3.) They
+are a separate top-level window on Windows and a child window of the main
+window on Wayland (D-1.2).
+
+**Acceptance criteria**
+
+- **AC-UI-002.1** The control bar has the seek bar above a row with, in this
+  order, Previous, Play/Pause, Next, the time text, a space that takes the
+  remaining width, Mute and the volume slider. At the window's minimum width
+  nothing overlaps; the space shrinks first.
+- **AC-UI-002.2** Previous and Next are enabled as AC-PLAY-002.2 says.
+  Play/Pause is disabled with no file loaded; it shows a play icon when paused, at the
+  end of a file or with no file, and a pause icon while playing. Its tooltip
+  says what a click does: `Play` or `Pause`. The others' tooltips are
+  `Previous`, `Next`, and `Mute` or `Unmute`. _(My call.)_
+- **AC-UI-002.3** The full-screen controls have every control the control
+  bar has, in the same order, and behave the same.
+- **AC-UI-002.4** The seek bar follows playback, except while the user drags
+  it; dragging seeks live, and releasing it seeks exactly to where it was
+  let go. It is disabled when the file can't be seeked (no file, an unknown
+  duration).
+- **AC-UI-002.5** Mute shows a muted icon while muted and the volume icon
+  otherwise; the volume slider shows the volume and is disabled while muted
+  (AC-PLAY-007.2).
+- **AC-UI-002.6** The icons are visible and tinted to the text colour in the
+  light and the dark theme of each platform's style, and both platforms show
+  the same icons. _(My call.)_
+- **AC-UI-002.7** Tooltips appear above the video, in the window and in
+  full screen (D-1.2).
+- **AC-UI-002.8** In full screen, the full-screen controls are collapsed
+  until the mouse enters the strip at the bottom edge, and collapse when it
+  leaves; a drag on the seek bar or the volume slider that ends outside them
+  collapses them only once the button is released.
+
+## REQ-UI-003: Keyboard and mouse
+
+| Input        | Action                                  |
+| ------------ | --------------------------------------- |
+| Space        | Play/Pause                              |
+| Alt+Enter    | Toggle full screen                      |
+| Ctrl+O       | Open…                                   |
+| F11          | Toggle full screen                      |
+| Esc          | Leave full screen (only in full screen) |
+| Double-click | Toggle full screen (on the video)       |
+
+These work wherever the focus is in Kinoteka's main window, the full-screen
+controls included, and whether or not a file is loaded (Space does nothing
+then). On Linux, Qt handles all input over the video (D-3.1). On Windows,
+mpv's video window takes the keyboard and mouse when it has the focus, so
+each shortcut is bound twice: as a Qt shortcut and as an mpv key binding,
+as F11 and Esc are now. Moving Windows input to Qt (D-3.1) stays deferred.
+_(My call.)_
+
+In full screen, the cursor over the video is hidden after 2 seconds without
+mouse movement and shown again when the mouse moves, as in the prototypes.
+
+**Acceptance criteria**
+
+- **AC-UI-003.1** Each input in the table does its action, in the window and
+  in full screen, on both platforms.
+- **AC-UI-003.2** On Windows, each shortcut also works after a click on the
+  video, when mpv's video window has the keyboard focus.
+- **AC-UI-003.3** While a menu is open, keys go to the menu: Space activates
+  the highlighted entry, it doesn't play or pause. Shortcuts don't fire while
+  a dialog of Kinoteka's (the file dialog, a message, About) has the focus.
+  _(My call.)_
+- **AC-UI-003.4** No control in the control bar or the full-screen controls
+  keeps the focus after a click, so Space after clicking a button or the
+  volume slider plays or pauses.
+- **AC-UI-003.5** Alt+Enter and F11 in full screen leave it, and the window
+  comes back to the state it had before (normal or maximised).
+- **AC-UI-003.6** Ctrl+O in full screen shows the file dialog above the
+  video; if a platform shows it below the video, Kinoteka leaves full screen
+  first. _(My call.)_
+- **AC-UI-003.7** Shortcuts still work with a non-Latin keyboard layout
+  active (Russian): Ctrl+O is the key marked `O`. Where mpv's binding on
+  Windows can't do this, the README says so as a known limitation.
+  _(My call.)_
+- **AC-UI-003.8** In full screen the cursor over the video hides after 2
+  seconds without movement and comes back when the mouse moves; it never
+  hides over the expanded full-screen controls.
+
+## REQ-UI-004: About window
+
+**Help → About Kinoteka** opens the **About window**: a small non-modal
+window titled `About Kinoteka`, owned by the main window, with two lines of
+text and a **Close** button: _(My call.)_
+
+```
+Kinoteka {version}
+libmpv {mpv-version}
+```
+
+`{version}` is Kinoteka's version (the version in `Cargo.toml`, REQ-REL-005);
+`{mpv-version}` is mpv's own `mpv-version` string, as libmpv reports it
+(`mpv v0.42.0-38-gbcde6b93c`), shown as it is. Before mpv has started, the
+second line reads `libmpv (not started)`. The text can be selected and
+copied, for a bug report. _(My call.)_
+
+**Acceptance criteria**
+
+- **AC-UI-004.1** The About window shows the two lines and a Close button;
+  its size fits its content, a long mpv version included, and it can't be
+  resized. The video keeps playing and the main window stays usable while it
+  is open.
+- **AC-UI-004.2** Choosing About Kinoteka while the window is open brings
+  the existing window forward and gives it the focus; there is never more
+  than one. _(My call.)_
+- **AC-UI-004.3** Close, Esc or the window's close button closes it;
+  closing the main window closes it too.
+- **AC-UI-004.4** The text can be selected and copied.
+
+## REQ-UI-005: Command line
+
+`kinoteka <file>` starts Kinoteka and opens the file through the same route
+as File → Open…, so it resumes (REQ-PLAY-004), goes to the top of Recent
+files (REQ-PLAY-005), and a file that can't be played shows the error
+(REQ-PLAY-008). The packages register Kinoteka as an "Open with" choice for
+video files so that the desktop starts it this way; that is REQ-PKG's part
+(plan 22). The other command-line options (`--screen`, `--fullscreen`,
+`--quit-after`) are testing aids and not part of the user's interface.
+_(My call.)_
+
+**Acceptance criteria**
+
+- **AC-UI-005.1** A file passed on the command line is opened at start as by
+  File → Open…: it resumes at its saved position and goes to the top of
+  Recent files.
+- **AC-UI-005.2** A path given relative to the current folder, and a path
+  with characters that aren't valid Unicode on Linux, opens the right file.
+- **AC-UI-005.3** A file on the command line that doesn't exist or can't be
+  played starts Kinoteka anyway and shows the error (REQ-PLAY-008).
+- **AC-UI-005.4** With no file on the command line, Kinoteka starts with no
+  file open; it doesn't reopen the last file (AC-PLAY-004.2).
+
+## Open questions
+
+None at the moment.
