@@ -30,8 +30,11 @@ Menu {
             return
         // The parent's origin, not the shadow's edge: mapToGlobal of a point
         // on another screen comes back in that screen's coordinates.
-        const left = parent.mapToGlobal(0, 0).x + x + Math.min(leftInset, 0)
-        if (left < win.screen.virtualX) {
+        const entry = parent.mapToGlobal(0, 0).x + x
+        const left = entry + Math.min(leftInset, 0)
+        // Only the shadow crossing the edge: an entry on another screen (a
+        // window across two monitors) keeps its menu next to it.
+        if (entry >= win.screen.virtualX && left < win.screen.virtualX) {
             edgeShift = win.screen.virtualX - left
             x += edgeShift
         }
