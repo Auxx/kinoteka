@@ -21,6 +21,16 @@ fn main() {
         "qml/TrackItem.qml",
         "qml/About.qml",
     ]))
+    // The control bar's fallback icons, next to the QML files that use them
+    // (`icons/<name>.svg` relative to `Controls.qml`).
+    .qrc_resources([
+        "qml/icons/media-skip-backward.svg",
+        "qml/icons/media-playback-start.svg",
+        "qml/icons/media-playback-pause.svg",
+        "qml/icons/media-skip-forward.svg",
+        "qml/icons/audio-volume-high.svg",
+        "qml/icons/audio-volume-muted.svg",
+    ])
     .qt_module("Quick")
     .qt_module("QuickControls2")
     .files(["src/bridge/player.rs", "src/bridge/app.rs"])
