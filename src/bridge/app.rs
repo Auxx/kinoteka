@@ -9,6 +9,14 @@ pub mod ffi {
         include!("helpers.h");
         /// Selects the Qt Quick Controls style; call before loading QML.
         fn kinoteka_set_quick_style(name: &QString);
+
+        include!("cxx-qt-lib/qqmlapplicationengine.h");
+        type QQmlApplicationEngine = cxx_qt_lib::QQmlApplicationEngine;
+
+        include!("icons.h");
+        /// Registers the `image://themeicon/` provider for the control bar's
+        /// icons (see `icons.h`). Call before loading QML.
+        fn kinoteka_add_icon_provider(engine: Pin<&mut QQmlApplicationEngine>);
     }
 }
 

@@ -22,3 +22,4 @@ windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_Input_Ke
 cc = "1"
 cxx-qt-build = "0.10"
 pkg-config = "0.3"
+qt-build-utils = "0.10"

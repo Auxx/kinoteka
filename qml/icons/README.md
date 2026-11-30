@@ -2,7 +2,10 @@
 
 The control bar's fallback icons (REQ-UI-002): Qt uses these when the
 platform's icon theme has no icon of that name, or when no theme is known
-(the AppImage). They are copied unchanged from KDE's
+(the AppImage). `build.rs` puts them in the resources twice: next to
+`Controls.qml` (`icons/<name>.svg`, the buttons' `icon.source`) and as part
+of the `hicolor` theme under `:/icons` (with `index.theme`), which every
+icon loader searches last, so a lookup by name finds them too. They are copied unchanged from KDE's
 [breeze-icons](https://invent.kde.org/frameworks/breeze-icons) release
 **v6.29.0** (commit `a806a2dbc75b9d7d089c2d0053bc5db46a31340a`):
 

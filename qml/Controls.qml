@@ -131,17 +131,23 @@ ColumnLayout {
         }
     }
 
-    // An icon button: the theme's icon by its freedesktop name, else the
+    // An icon button: the platform's icon by its freedesktop name, else the
     // bundled Breeze copy (REQ-UI-002), tinted with the style's text colour.
+    // On Windows the icon comes through `image://themeicon/` (cpp/icons.h),
+    // because Qt Quick's `icon.name` never reaches the Fluent glyphs. On
+    // Linux `icon.name` finds the theme's icon or, in the `hicolor` theme
+    // every loader searches last, the bundled copy (build.rs); `icon.source`
+    // is the bundled copy again, for styles that fall back to it themselves.
     component IconButton: ToolButton {
         id: button
         required property string iconName
         property string tip
+        readonly property bool platformEngine: Qt.platform.os === "windows"
 
         display: AbstractButton.IconOnly
         focusPolicy: Qt.NoFocus
-        icon.name: iconName
-        icon.source: "icons/" + iconName + ".svg"
+        icon.name: platformEngine ? "" : iconName
+        icon.source: platformEngine ? "image://themeicon/" + iconName : "icons/" + iconName + ".svg"
         icon.width: 20
         icon.height: 20
         icon.color: palette.buttonText

@@ -47,7 +47,8 @@ fn run() -> i32 {
     let mut app = QGuiApplication::new();
     kinoteka::bridge::app::set_quick_style();
     let mut engine = QQmlApplicationEngine::new();
-    if let Some(engine) = engine.as_mut() {
+    if let Some(mut engine) = engine.as_mut() {
+        kinoteka::bridge::app::ffi::kinoteka_add_icon_provider(engine.as_mut());
         engine.load(&QUrl::from(MAIN_QML));
     }
     let code = app.as_mut().map_or(1, |app| app.exec());

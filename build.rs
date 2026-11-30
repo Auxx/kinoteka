@@ -2,7 +2,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::{env, fs};
 
-use cxx_qt_build::{CxxQtBuilder, QmlModule};
+use cxx_qt_build::{CxxQtBuilder, QResource, QResources, QmlModule};
+use qt_build_utils::QResourceFile;
 
 const MPV_DIR: &str = "third_party/mpv/windows-x86_64";
 const MPV_DLL: &str = "libmpv-2.dll";
@@ -31,11 +32,16 @@ fn main() {
         "qml/icons/audio-volume-high.svg",
         "qml/icons/audio-volume-muted.svg",
     ])
+    // The same icons as part of the `hicolor` theme, which every icon loader
+    // (Qt's and KDE's) searches last: a name the user's theme lacks finds
+    // them, and KDE's loader recolours them like its own icons.
+    .qrc_resources(hicolor_icons())
     .qt_module("Quick")
     .qt_module("QuickControls2")
     .files(["src/bridge/player.rs", "src/bridge/app.rs"])
     .include_dir("cpp")
-    .cpp_file("cpp/helpers.cpp");
+    .cpp_file("cpp/helpers.cpp")
+    .cpp_file("cpp/icons.cpp");
     // SAFETY: only adds a warning flag.
     builder = unsafe {
         // GCC 16 warns about Qt 6.11's own headers (QChar); not our code.
@@ -83,6 +89,24 @@ fn main() {
     }
     println!("cargo::rerun-if-changed=qml");
     println!("cargo::rerun-if-changed=cpp");
+}
+
+/// `qml/icons/` as `:/icons/hicolor/22x22/{actions,status}/` (Qt's last icon
+/// search path is `:/icons`).
+fn hicolor_icons() -> QResources {
+    let mut res = QResource::new()
+        .prefix("/icons/hicolor")
+        .file(QResourceFile::new("qml/icons/index.theme").alias("index.theme"));
+    for (context, names) in [
+        ("actions", &["media-skip-backward", "media-playback-start", "media-playback-pause", "media-skip-forward"][..]),
+        ("status", &["audio-volume-high", "audio-volume-muted"][..]),
+    ] {
+        for name in names {
+            res = res
+                .file(QResourceFile::new(format!("qml/icons/{name}.svg")).alias(format!("22x22/{context}/{name}.svg")));
+        }
+    }
+    QResources::new().resource(res)
 }
 
 struct WaylandProtocols {

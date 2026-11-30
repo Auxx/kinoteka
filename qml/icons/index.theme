@@ -1,0 +1,14 @@
+[Icon Theme]
+Name=Hicolor
+Comment=Kinoteka's bundled control bar icons, as the last fallback theme
+Directories=22x22/actions,22x22/status
+
+[22x22/actions]
+Size=22
+Context=Actions
+Type=Fixed
+
+[22x22/status]
+Size=22
+Context=Status
+Type=Fixed
