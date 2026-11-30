@@ -30,6 +30,9 @@ Window {
     maximumHeight: contentHeight
 
     function show() {
+        // raise() doesn't restore a minimised window (AC-UI-004.2).
+        if (about.visibility === Window.Minimized)
+            about.showNormal()
         about.visible = true
         about.raise()
         about.requestActivate()
