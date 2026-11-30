@@ -27,8 +27,8 @@ making it the default.
 
 The app ID is `org.hexmode.Kinoteka` (owner decision, 2026-11-29). It is the
 Flatpak ID, the name of the `.desktop` file and of the AppStream metainfo,
-the Wayland app ID and the icon name; the MSIX identity uses it as a
-placeholder name (REQ-PKG-003). The development KWin rule
+the Wayland app ID and the icon name. The MSIX has the Store's own
+identity instead (REQ-PKG-003). The development KWin rule
 (`scripts/kwin-rule.sh`) matches it too.
 
 **Acceptance criteria**
@@ -88,22 +88,37 @@ Store, which signs it. The release build produces it unsigned; uploading it
 is a manual step for the owner. It contains the same files as the NSIS
 installer.
 
-The Store identity (the package name and the publisher) comes from the
-owner's name reservation in Microsoft Partner Center. Until then the
-manifest uses placeholders derived from the app ID, and the README says
-where to change them. _(My call.)_
+The Store identity comes from the owner's reservation of the name
+"Kinoteka" in Microsoft Partner Center (owner, 2026-11-30). These values are
+public (every Store package carries them), so they are committed in the
+manifest:
+
+| Value                                    | Reserved value                              |
+| ---------------------------------------- | ------------------------------------------- |
+| `Package/Identity/Name`                  | `62205hexmode.org.Kinoteka`                 |
+| `Package/Identity/Publisher`             | `CN=A139D0AB-B22F-434F-A983-4845D29D550E`   |
+| `Package/Properties/PublisherDisplayName`| `hexmode.org`                               |
+| `Package/Properties/DisplayName`         | `Kinoteka` (the reserved name)              |
+| Package family name                      | `62205hexmode.org.Kinoteka_3ry6maq71w39w`   |
+| Store ID                                 | `9P19XX4T7189`                              |
+
+No signing key or Partner Center credential is ever committed.
 
 **Acceptance criteria**
 
 - **AC-PKG-003.1** The release build's `.msix` is unsigned and has the
   version in `Cargo.toml` as `X.Y.Z.0`.
-- **AC-PKG-003.2** The manifest's identity name is `org.hexmode.Kinoteka` and
-  its publisher `CN=hexmode.org` until the owner replaces them with the
-  reserved values; the README names the two attributes and the file.
+- **AC-PKG-003.2** The manifest's identity name, publisher, publisher
+  display name and display name are the reserved values in the table above,
+  so that Partner Center accepts the package. Installed, the package's
+  family name is `62205hexmode.org.Kinoteka_3ry6maq71w39w`. The README links
+  to the Store listing by its Store ID.
 - **AC-PKG-003.3** For local testing, a script in the repository signs the
   package with a self-signed test certificate whose subject matches the
   manifest's publisher, so that it installs on the owner's machine. CI never
-  uses it.
+  uses it. The certificate and its private key stay in the owner's
+  certificate store or outside the repository; `.gitignore` excludes
+  `*.pfx`.
 - **AC-PKG-003.4** Installed from the MSIX, Kinoteka reads and writes its
   configuration folder at `%APPDATA%\Kinoteka` and its data folder at
   `%LOCALAPPDATA%\Kinoteka`, the same paths as with the NSIS installer:
@@ -217,6 +232,4 @@ _(My call.)_
 
 ## Open questions
 
-- **MSIX identity.** The package name and publisher come from the owner's
-  name reservation in Microsoft Partner Center; until then the placeholders
-  of AC-PKG-003.2 are used.
+None at the moment.

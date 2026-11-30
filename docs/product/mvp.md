@@ -317,10 +317,11 @@ release breaks updates and moves users' configuration, so it is fixed now.
   weight for nothing here. SmartScreen's warning on an unsigned installer is
   accepted. _(My call.)_
 - **Windows, MSIX** (`.msix`): unsigned, for upload to the Microsoft Store,
-  which signs it. Upload is manual. Store identity values (package name,
-  publisher) come from the owner's Partner Center reservation (see
-  [open questions](#open-questions)). Installing it locally for the exit
-  check may use a self-signed test certificate.
+  which signs it. Upload is manual. The Store identity comes from the
+  owner's Partner Center reservation of "Kinoteka" (name
+  `62205hexmode.org.Kinoteka`, Store ID `9P19XX4T7189`; the full values are
+  in REQ-PKG-003). Installing it locally for the exit check may use a
+  self-signed test certificate.
 - **Linux, AppImage**: bundles Qt, the Qt Wayland plugin and the KDE style
   Kinoteka uses, and a libmpv built in CI from a pinned recent mpv release
   (0.42 or newer) with its FFmpeg and libplacebo. It uses the host's GPU
@@ -473,7 +474,4 @@ Update this section in the same change that implements any part of the MVP.
 
 ## Open questions
 
-- **MSIX identity.** The package name and publisher come from reserving the
-  name in Microsoft Partner Center, which the owner does. Needed in step 5;
-  until then the builder uses placeholders derived from
-  `org.hexmode.Kinoteka`.
+None at the moment.
