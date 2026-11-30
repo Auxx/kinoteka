@@ -1,5 +1,6 @@
 //! The texts of the messages Kinoteka shows when a file can't be played or a
-//! recent file no longer exists or can't be reached (REQ-PLAY-008).
+//! recent file no longer exists or can't be reached (REQ-PLAY-008), and the
+//! main window's title (REQ-UI-006).
 
 use std::path::Path;
 
@@ -52,6 +53,15 @@ pub fn not_local(url: &str) -> Message {
 /// full path (AC-CONF-005.4).
 pub fn cannot_open_conf(path: &Path) -> Message {
     Message { title: "Can't open mpv.conf".into(), text: path.display().to_string() }
+}
+
+/// The main window's title: the current file's name, shown as it is, then
+/// `Kinoteka`; just `Kinoteka` with no file (AC-UI-006.1).
+pub fn window_title(current: Option<&Path>) -> String {
+    match current {
+        Some(path) => format!("{} — Kinoteka", name(path)),
+        None => "Kinoteka".into(),
+    }
 }
 
 /// The file name alone, not the full path; the whole path if it has none.
@@ -121,6 +131,18 @@ mod tests {
                     .into(),
             }
         );
+    }
+
+    #[test]
+    fn ac_ui_006_1_title_with_file() {
+        let dir = Path::new("videos");
+        assert_eq!(window_title(Some(&dir.join("Show S01E02.mkv"))), "Show S01E02.mkv — Kinoteka");
+        assert_eq!(window_title(Some(&dir.join("Кино & Co.mkv"))), "Кино & Co.mkv — Kinoteka");
+    }
+
+    #[test]
+    fn ac_ui_006_1_title_without_file() {
+        assert_eq!(window_title(None), "Kinoteka");
     }
 
     // The texts are plain text and are never escaped; QML shows them with

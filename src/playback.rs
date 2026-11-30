@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use crate::mpv::MpvEvent;
-use crate::mpv::config::{MSG_EXIT_FS, MSG_OPEN, MSG_TOGGLE_FS, MSG_TOGGLE_PAUSE};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PlaybackState {
@@ -217,26 +216,6 @@ fn fmt_time(seconds: f64, long: bool) -> String {
     if long { format!("{h}:{m:02}:{s:02}") } else { format!("{}:{s:02}", t / 60) }
 }
 
-/// What a client message from mpv's key bindings asks for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UiRequest {
-    ToggleFullscreen,
-    ExitFullscreen,
-    TogglePause,
-    Open,
-}
-
-/// Maps a `script-message` sent by our mpv key bindings to a request.
-pub fn ui_request(args: &[String]) -> Option<UiRequest> {
-    match args.first().map(String::as_str) {
-        Some(MSG_TOGGLE_FS) => Some(UiRequest::ToggleFullscreen),
-        Some(MSG_EXIT_FS) => Some(UiRequest::ExitFullscreen),
-        Some(MSG_TOGGLE_PAUSE) => Some(UiRequest::TogglePause),
-        Some(MSG_OPEN) => Some(UiRequest::Open),
-        _ => None,
-    }
-}
-
 /// Absolute seek; keyframe seeks while dragging, exact on release.
 pub fn seek_command(seconds: f64, exact: bool) -> Vec<String> {
     let mode = if exact { "absolute+exact" } else { "absolute+keyframes" };
@@ -250,9 +229,10 @@ pub fn slider_volume(v: f64) -> f64 {
     v.clamp(0.0, 100.0)
 }
 
-/// Sets mpv's volume to `v`, clamped to 0–100 (AC-PLAY-007.1).
+/// Sets mpv's volume to `v`, clamped to 0–100 (AC-PLAY-007.1) and rounded to
+/// a whole number: the slider has no step.
 pub fn volume_command(v: f64) -> Vec<String> {
-    vec!["set".into(), "volume".into(), slider_volume(v).to_string()]
+    vec!["set".into(), "volume".into(), slider_volume(v).round().to_string()]
 }
 
 /// mpv's `volume` as `get_property_string` returns it ("40.000000").
@@ -379,17 +359,6 @@ mod tests {
         let before = s.clone();
         s.apply(&MpvEvent::VideoReconfig);
         assert_eq!(s, before);
-    }
-
-    #[test]
-    fn ui_message_mapping() {
-        let args = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        assert_eq!(ui_request(&args(&["kinoteka-toggle-fullscreen"])), Some(UiRequest::ToggleFullscreen));
-        assert_eq!(ui_request(&args(&["kinoteka-exit-fullscreen"])), Some(UiRequest::ExitFullscreen));
-        assert_eq!(ui_request(&args(&["kinoteka-toggle-pause"])), Some(UiRequest::TogglePause));
-        assert_eq!(ui_request(&args(&["kinoteka-open"])), Some(UiRequest::Open));
-        assert_eq!(ui_request(&args(&["osc-visibility", "auto"])), None);
-        assert_eq!(ui_request(&[]), None);
     }
 
     #[test]
@@ -534,6 +503,15 @@ mod tests {
         assert_eq!(volume_command(40.0), ["set", "volume", "40"]);
         assert_eq!(volume_command(150.0), ["set", "volume", "100"]);
         assert_eq!(volume_command(-1.0), ["set", "volume", "0"]);
+    }
+
+    /// The volume slider has no step (it would draw tick marks), so the
+    /// volume is rounded here.
+    #[test]
+    fn volume_command_rounds_to_whole_numbers() {
+        assert_eq!(volume_command(40.4), ["set", "volume", "40"]);
+        assert_eq!(volume_command(40.6), ["set", "volume", "41"]);
+        assert_eq!(volume_command(99.7), ["set", "volume", "100"]);
     }
 
     #[test]

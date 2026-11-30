@@ -290,9 +290,8 @@ overlay _(My call)_):
 | Double-click | Toggle full screen     | exists                   |
 
 Shortcuts work wherever the focus is in Kinoteka's windows, including when
-the video has it. On Windows the prototype lets mpv's window take keyboard
-and mouse input; the builder either moves input to Qt (D-3.1) or binds these
-keys in mpv as the prototype does for F11 and Esc.
+the video has it. Qt handles all keyboard and mouse input on both platforms
+(D-3.1), so shortcuts follow the key, whatever the keyboard layout.
 
 **Command line.** Passing a file on the command line opens it, as now. The
 packages register Kinoteka as an "Open with" choice for video files
@@ -465,7 +464,7 @@ Update this section in the same change that implements any part of the MVP.
   configuration folder out of virtualisation in the manifest or documents
   the real path and opens that one.
 - **Shortcuts on Windows** while mpv's own window has the focus (see area
-  3). _Handling:_ D-3.1, or mpv key bindings as for F11 and Esc.
+  3). _Handling:_ D-3.1, done in plan 21a: Qt handles all input.
 - **GPU detection picks the wrong `hwdec`.** _Handling:_ it only sets a
   default in a file the user can edit; `auto-safe` is the fallback.
 

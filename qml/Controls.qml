@@ -116,7 +116,8 @@ ColumnLayout {
             Layout.preferredWidth: 120
             from: 0
             to: 100
-            stepSize: 1
+            // No stepSize: the styles draw a tick mark per step (101 here).
+            // The player rounds the volume itself.
             enabled: !root.player.muted
             focusPolicy: Qt.NoFocus
             onMoved: root.player.setVolume(value)

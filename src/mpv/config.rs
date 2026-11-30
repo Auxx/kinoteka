@@ -1,17 +1,8 @@
-//! mpv options and key bindings.
+//! mpv options.
 
 use std::path::Path;
 
 use crate::conf::filter::is_ignored;
-
-/// Client message sent by mpv when the user asks to toggle full screen.
-pub const MSG_TOGGLE_FS: &str = "kinoteka-toggle-fullscreen";
-/// Client message sent by mpv when the user asks to leave full screen.
-pub const MSG_EXIT_FS: &str = "kinoteka-exit-fullscreen";
-/// Client message sent by mpv when the user asks to play or pause.
-pub const MSG_TOGGLE_PAUSE: &str = "kinoteka-toggle-pause";
-/// Client message sent by mpv when the user asks to open a file.
-pub const MSG_OPEN: &str = "kinoteka-open";
 
 /// Kinoteka's own options, set before `mpv_initialize` (and again after it,
 /// see [`reapply_after_init`]). Playback options such as `profile` and
@@ -22,10 +13,10 @@ pub fn mpv_options() -> Vec<(&'static str, &'static str)> {
         ("vo", "gpu-next"),
         ("target-colorspace-hint", "yes"),
         ("keep-open", "yes"),
-        // Only our own bindings; mpv's defaults (q = quit, etc.) are off.
+        // Input is handled by Qt (D-3.1); mpv's default bindings (q = quit,
+        // etc.) are off.
         ("input-default-bindings", "no"),
-        ("input-vo-keyboard", "yes"),
-        // Turned on in full screen only.
+        // Qt hides the cursor in full screen.
         ("cursor-autohide", "no"),
         // Full-screen controls are Qt's; mpv's OSC stays off.
         ("osc", "no"),
@@ -62,19 +53,16 @@ pub const BEFORE_INIT_ONLY: &[&str] = &["wid", "config", "config-dir"];
 /// `mpv_initialize`, so `profile=pseudo-gui` and the like change nothing
 /// (AC-CONF-004.6).
 pub fn pinned_after_init() -> Vec<(&'static str, &'static str)> {
-    let mut pinned = vec![
+    vec![
         // pseudo-gui, encoding
         ("force-window", "no"),
         // pseudo-gui; libmpv keeps running with no file
         ("idle", "yes"),
         // encoding
         ("resume-playback", "yes"),
-    ];
-    // libmpv. Windows sets it itself.
-    if cfg!(not(windows)) {
-        pinned.push(("input-vo-keyboard", "no"));
-    }
-    pinned
+        // libmpv. Qt handles the keyboard on both platforms (D-3.1).
+        ("input-vo-keyboard", "no"),
+    ]
 }
 
 /// Sets, as properties of an initialised `mpv`, Kinoteka's own options from
@@ -90,15 +78,12 @@ pub fn reapply_after_init(mpv: &super::Mpv, own: &[(&str, &str)]) {
     }
 }
 
-/// Own options Kinoteka changes itself while playing, so they aren't kept.
-const SET_AT_RUNTIME: &[&str] = &["cursor-autohide"];
-
 /// The options to keep at their values once mpv has started (see
-/// `Mpv::start_events`): those [`reapply_after_init`] sets, except the ones
-/// Kinoteka changes itself. A profile applied through `profile-cond` while a
-/// file plays can't change them either (AC-CONF-004.6).
+/// `Mpv::start_events`): those [`reapply_after_init`] sets. A profile applied
+/// through `profile-cond` while a file plays can't change them either
+/// (AC-CONF-004.6).
 pub fn guarded_options<'a>(own: &[(&'a str, &'a str)]) -> Vec<&'a str> {
-    let own = own.iter().map(|(k, _)| *k).filter(|k| is_reapplied(k) && !SET_AT_RUNTIME.contains(k));
+    let own = own.iter().map(|(k, _)| *k).filter(|k| is_reapplied(k));
     own.chain(pinned_after_init().into_iter().map(|(k, _)| k)).collect()
 }
 
@@ -148,26 +133,6 @@ fn with_no_config<'a>(own: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
     opts
 }
 
-/// Key bindings installed with mpv's `keybind` command, as (key, command).
-/// They fire when mpv's video window has the focus.
-#[cfg(windows)]
-pub fn mpv_keybindings() -> Vec<(&'static str, &'static str)> {
-    vec![
-        ("MBTN_LEFT_DBL", "script-message kinoteka-toggle-fullscreen"),
-        ("F11", "script-message kinoteka-toggle-fullscreen"),
-        ("ESC", "script-message kinoteka-exit-fullscreen"),
-        ("SPACE", "script-message kinoteka-toggle-pause"),
-        ("Alt+ENTER", "script-message kinoteka-toggle-fullscreen"),
-        ("Alt+KP_ENTER", "script-message kinoteka-toggle-fullscreen"),
-        // mpv matches the character the key types, not the key: Caps Lock
-        // and the Russian layout give other characters (AC-UI-003.7).
-        ("Ctrl+o", "script-message kinoteka-open"),
-        ("Ctrl+O", "script-message kinoteka-open"),
-        ("Ctrl+щ", "script-message kinoteka-open"),
-        ("Ctrl+Щ", "script-message kinoteka-open"),
-    ]
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -199,7 +164,6 @@ mod tests {
                 ("target-colorspace-hint", "yes"),
                 ("keep-open", "yes"),
                 ("input-default-bindings", "no"),
-                ("input-vo-keyboard", "yes"),
                 ("cursor-autohide", "no"),
                 ("osc", "no"),
             ]
@@ -218,27 +182,21 @@ mod tests {
         );
     }
 
+    /// mpv's video window takes no keyboard on either platform: Qt handles
+    /// the shortcuts (REQ-UI-003, D-3.1).
+    #[test]
+    fn pinned_after_init_turns_off_vo_keyboard() {
+        assert_eq!(get(&pinned_after_init(), "input-vo-keyboard"), Some("no"));
+    }
+
+    /// Kinoteka no longer changes `cursor-autohide` at run time (Qt hides
+    /// the cursor), so a profile can't change it either. Only Windows sets
+    /// it: on Linux mpv has no window of its own.
     #[cfg(windows)]
     #[test]
-    fn keybindings() {
-        let k = mpv_keybindings();
-        let get = |key: &str| k.iter().find(|(x, _)| *x == key).map(|(_, c)| *c);
-        assert_eq!(get("MBTN_LEFT_DBL"), Some("script-message kinoteka-toggle-fullscreen"));
-        assert_eq!(get("F11"), Some("script-message kinoteka-toggle-fullscreen"));
-        assert_eq!(get("ESC"), Some("script-message kinoteka-exit-fullscreen"));
-        assert_eq!(get("SPACE"), Some("script-message kinoteka-toggle-pause"));
-        assert_eq!(get("Alt+ENTER"), Some("script-message kinoteka-toggle-fullscreen"));
-        assert_eq!(get("Alt+KP_ENTER"), Some("script-message kinoteka-toggle-fullscreen"));
-        // mpv matches the character typed: Caps Lock and the Russian layout
-        // (AC-UI-003.7).
-        for key in ["Ctrl+o", "Ctrl+O", "Ctrl+щ", "Ctrl+Щ"] {
-            assert_eq!(get(key), Some("script-message kinoteka-open"), "{key}");
-        }
-        assert_eq!(k.len(), 10);
-        assert_eq!(MSG_TOGGLE_FS, "kinoteka-toggle-fullscreen");
-        assert_eq!(MSG_EXIT_FS, "kinoteka-exit-fullscreen");
-        assert_eq!(MSG_TOGGLE_PAUSE, "kinoteka-toggle-pause");
-        assert_eq!(MSG_OPEN, "kinoteka-open");
+    fn cursor_autohide_is_guarded() {
+        let own = mpv_options();
+        assert!(guarded_options(&own).contains(&"cursor-autohide"));
     }
 
     /// Every ignored option that a built-in profile of this libmpv sets is

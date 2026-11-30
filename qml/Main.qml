@@ -13,7 +13,7 @@ ApplicationWindow {
     minimumWidth: 640
     height: 720 + menuBar.implicitHeight + controls.implicitHeight
     visible: true
-    title: "Kinoteka"
+    title: mpvPlayer.windowTitle
 
     Player {
         id: mpvPlayer
@@ -21,6 +21,12 @@ ApplicationWindow {
 
     menuBar: MenuBar {
         visible: !mpvPlayer.fullscreen
+        // FluentWinUI3 pads the menu bar like a toolbar (8 px above and below,
+        // a 48 px background); other Windows apps, and KDE, have no padding
+        // round it. As tall as its entries.
+        topPadding: 0
+        bottomPadding: 0
+        implicitHeight: implicitContentHeight
         PopupMenu {
             title: qsTr("&File")
             Action {
@@ -84,8 +90,9 @@ ApplicationWindow {
                     height: visible ? implicitHeight : 0
                     onChosen: i => mpvPlayer.selectAudio(i)
                 }
+                // Only above tracks (AC-UI-001.5).
                 MenuSeparator {
-                    visible: !mpvPlayer.tracksLoading
+                    visible: !mpvPlayer.tracksLoading && mpvPlayer.audioTracks.length > 0
                     height: visible ? implicitHeight : 0
                 }
                 // Until the file has loaded and mpv has listed its tracks
@@ -127,8 +134,9 @@ ApplicationWindow {
                     height: visible ? implicitHeight : 0
                     onChosen: i => mpvPlayer.selectSubtitle(i)
                 }
+                // Only above tracks (AC-UI-001.5).
                 MenuSeparator {
-                    visible: !mpvPlayer.tracksLoading
+                    visible: !mpvPlayer.tracksLoading && mpvPlayer.subtitleTracks.length > 0
                     height: visible ? implicitHeight : 0
                 }
                 // Until the file has loaded and mpv has listed its tracks
@@ -193,14 +201,6 @@ ApplicationWindow {
         ]
         onAccepted: mpvPlayer.openUrl(selectedFile.toString())
     }
-    // Ctrl+O from mpv's key binding, when its video window has the keyboard
-    // (Windows).
-    Connections {
-        target: mpvPlayer
-        function onOpenRequested() {
-            fileDialog.open()
-        }
-    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -225,9 +225,9 @@ ApplicationWindow {
             onWidthChanged: syncVideoRect()
             onHeightChanged: syncVideoRect()
 
-            // Input over the video reaches Qt on Linux (the video surface
-            // ignores input). On Windows mpv's own window takes the mouse and
-            // its key bindings handle these instead.
+            // Input over the video reaches Qt on both platforms (D-3.1): the
+            // Linux video surface ignores input, and on Windows the video
+            // host window lets the mouse through and mpv's window takes none.
             TapHandler {
                 onDoubleTapped: mpvPlayer.toggleFullscreen()
             }
@@ -284,11 +284,12 @@ ApplicationWindow {
         }
     }
 
-    // Keys when a Qt window has the focus; mpv's own key bindings cover the
-    // case where its video window has it (REQ-UI-003). Window shortcuts, not
+    // Every shortcut is Qt's, on both platforms (REQ-UI-003): mpv's video
+    // window never takes the keyboard. Qt matches them by key, so they work
+    // with any keyboard layout (AC-UI-003.7). Window shortcuts, not
     // application ones: an open menu is its own window and keeps Space for
     // itself, and a dialog of Kinoteka's takes no shortcuts (AC-UI-003.3).
-    // Toggles don't repeat while the key is held, as mpv's bindings don't.
+    // Toggles don't repeat while the key is held.
     Shortcut {
         sequence: "Space"
         enabled: mpvPlayer.hasFile

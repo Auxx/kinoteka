@@ -4,8 +4,8 @@
 
 This file covers what the user sees and touches in Kinoteka's main window:
 the menu bar, the control bar below the video and its full-screen form, the
-keyboard and mouse input, the About window, and opening a file from the
-command line. It is MVP area 3,
+keyboard and mouse input, the About window, opening a file from the
+command line, and the window title. It is MVP area 3,
 [Main window](../product/mvp.md#3-main-window-req-ui). What
 the menu entries and controls do is in [playback](playback.md) and
 [configuration](configuration.md); this file says where they are, what they
@@ -44,6 +44,8 @@ entries, with the mnemonic (`&`) and shortcut each has, are: _(My call.)_
 All submenus are ordinary cascading submenus. A text Kinoteka doesn't write
 itself (a file name, a track label) shows as it is: an `&` in it is not
 taken as a mnemonic. _(My call.)_ The menu bar is hidden in full screen.
+It is as tall as its entries, with no padding above or below them, as in
+other Windows and KDE apps. (Owner report, 2026-11-30.)
 
 **Acceptance criteria**
 
@@ -51,7 +53,8 @@ taken as a mnemonic. _(My call.)_ The menu bar is hidden in full screen.
   that order, with those texts, mnemonics and separators. _(My call.)_
 - **AC-UI-001.2** Every menu and submenu opens as its own native window
   above the video, with no open or close animation, on both platforms
-  (D-1.2).
+  (D-1.2). Each opens on the main window's monitor, also when the window is
+  snapped to a screen edge or maximised. (Owner report, 2026-11-30.)
 - **AC-UI-001.3** A Recent files entry shows the file name, with an `&` in
   it shown as `&`; hovering it shows the full path as a tooltip, which also
   appears above the video, so two files with the same name in different
@@ -65,7 +68,9 @@ taken as a mnemonic. _(My call.)_ The menu bar is hidden in full screen.
   mpv's active track, also right after the user picks one. While a file the
   user opened is loading, each submenu shows a disabled **Loading tracks…**
   entry in place of the tracks; an open submenu fills in and resizes by
-  itself once they are known. (Owner decision, 2026-11-30.)
+  itself once they are known. (Owner decision, 2026-11-30.) The separator
+  under No audio / No subtitles shows only when tracks follow it. (Owner
+  report, 2026-11-30.)
 - **AC-UI-001.6** Exit closes Kinoteka exactly as the window's close button
   does: the position is saved, and an open About window or message window
   closes with it.
@@ -128,7 +133,8 @@ window on Wayland (D-1.2).
   duration).
 - **AC-UI-002.5** Mute shows a muted icon while muted and the volume icon
   otherwise; the volume slider shows the volume and is disabled while muted
-  (AC-PLAY-007.2).
+  (AC-PLAY-007.2). The volume slider is a plain slider, with no tick marks.
+  (Owner report, 2026-11-30.)
 - **AC-UI-002.6** The icons are the platform's: Segoe Fluent Icons glyphs
   on Windows 11, the icon theme's on Linux (Breeze on KDE). Each is visible
   and tinted to the text colour in the light and the dark theme of each
@@ -156,11 +162,10 @@ window on Wayland (D-1.2).
 
 These work wherever the focus is in Kinoteka's main window, the full-screen
 controls included, and whether or not a file is loaded (Space does nothing
-then). On Linux, Qt handles all input over the video (D-3.1). On Windows,
-mpv's video window takes the keyboard and mouse when it has the focus, so
-each shortcut is bound twice: as a Qt shortcut and as an mpv key binding,
-as F11 and Esc are now. Moving Windows input to Qt (D-3.1) stays deferred.
-_(My call.)_
+then). Qt handles all keyboard and mouse input on both platforms, the video
+included (D-3.1); mpv's video window takes no input, so the video can't be
+dragged and the shortcuts match keys, not the characters they type. (Owner
+report, 2026-11-30.)
 
 In full screen, the cursor over the video is hidden after 2 seconds without
 mouse movement and shown again when the mouse moves, as in the prototypes.
@@ -170,7 +175,8 @@ mouse movement and shown again when the mouse moves, as in the prototypes.
 - **AC-UI-003.1** Each input in the table does its action, in the window and
   in full screen, on both platforms.
 - **AC-UI-003.2** On Windows, each shortcut also works after a click on the
-  video, when mpv's video window has the keyboard focus.
+  video, and a press and drag on the video does nothing. (Owner report,
+  2026-11-30.)
 - **AC-UI-003.3** While a menu is open, keys go to the menu: Space activates
   the highlighted entry, it doesn't play or pause. Shortcuts don't fire while
   a dialog of Kinoteka's (the file dialog, a message, About) has the focus.
@@ -183,10 +189,9 @@ mouse movement and shown again when the mouse moves, as in the prototypes.
 - **AC-UI-003.6** Ctrl+O in full screen shows the file dialog above the
   video; if a platform shows it below the video, Kinoteka leaves full screen
   first. _(My call.)_
-- **AC-UI-003.7** Shortcuts still work with a non-Latin keyboard layout
-  active (Russian): Ctrl+O is the key marked `O`. Where mpv's binding on
-  Windows can't do this, the README says so as a known limitation.
-  _(My call.)_
+- **AC-UI-003.7** Shortcuts work with any keyboard layout active: Ctrl+O is
+  the key marked `O` on a Russian (standard or Mnemonic) or any other
+  layout. (Owner report, 2026-11-30.)
 - **AC-UI-003.8** In full screen the cursor over the video hides after 2
   seconds without movement and comes back when the mouse moves; it never
   hides over the expanded full-screen controls.
@@ -243,6 +248,19 @@ _(My call.)_
   played starts Kinoteka anyway and shows the error (REQ-PLAY-008).
 - **AC-UI-005.4** With no file on the command line, Kinoteka starts with no
   file open; it doesn't reopen the last file (AC-PLAY-004.2).
+
+## REQ-UI-006: Window title
+
+The main window's title is `{file name} — Kinoteka` while there is a current
+file, and `Kinoteka` with none, so the title bar and the taskbar say which
+file of a folder is playing. The file name shows as it is. (Owner request,
+2026-11-30.)
+
+**Acceptance criteria**
+
+- **AC-UI-006.1** The title follows the current file however it was opened
+  (Open, Recent files, Previous/Next, auto-advance, the command line), also
+  when it can't be played; with no file it is `Kinoteka`.
 
 ## Open questions
 
