@@ -63,10 +63,13 @@ impl PlaybackState {
             // A replaced, stopped or failed file. With keep-open, reaching
             // the end does not end the file, so this is never a normal EOF.
             // mpv ends the old file before it loads the new one, so a load
-            // asked for is still pending.
-            MpvEvent::EndFile { .. } => {
-                let (paused, loading, play_on_load) = (self.paused, self.loading, self.play_on_load);
-                *self = PlaybackState { paused, loading, play_on_load, ..Default::default() };
+            // asked for is still pending, unless this end is the file asked
+            // for failing: then the load is over, and a file mpv opens next
+            // counts as its own.
+            MpvEvent::EndFile { error } => {
+                let failed = error.is_some();
+                let (paused, loading, play_on_load) = (self.paused, self.loading && !failed, self.play_on_load);
+                *self = PlaybackState { paused, loading, play_on_load: play_on_load && !failed, ..Default::default() };
             }
             MpvEvent::ClientMessage(_) | MpvEvent::VideoReconfig | MpvEvent::Log { .. } | MpvEvent::Shutdown => {}
         }
@@ -361,6 +364,18 @@ mod tests {
         let t = Instant::now();
         assert!(!due_for_save(t, t));
         assert!(!due_for_save(t, t + Duration::from_millis(29_999)));
+    }
+
+    #[test]
+    fn a_failed_load_ends_loading() {
+        let mut s = playing(9.9, 10.0);
+        s.start_loading();
+        s.apply(&MpvEvent::EndFile { error: None });
+        s.apply(&MpvEvent::EndFile { error: Some("unrecognized file format".into()) });
+        assert!(!s.is_loading());
+        // A file mpv opens next is not unpaused for the failed request.
+        s.apply(&MpvEvent::FileLoaded);
+        assert_eq!(s.take_load_commands(), cmds(&[]));
     }
 
     #[test]

@@ -129,9 +129,9 @@ use crate::geometry::physical_rect;
 use crate::mpv::config::mpv_keybindings;
 use crate::mpv::config::{guarded_options, mpv_options, start_mpv};
 use crate::mpv::{Mpv, MpvEvent, log_level};
-use crate::paths::url_to_path;
+use crate::paths::{is_url, url_to_path};
 use crate::playback::{FsRequest, PlaybackState, due_for_save, fs_request, loadfile_command, seek_command};
-use crate::state::{AppState, STATE_FILE};
+use crate::state::{AppState, Saver};
 #[cfg(windows)]
 use crate::video_host::VideoHost;
 
@@ -151,11 +151,19 @@ pub struct PlayerRust {
     state: PlaybackState,
     /// Recent files, saved positions, volume: `state.json` (plan 10).
     app_state: AppState,
-    /// When `state.json` was last written, for the save every 30 s.
+    /// Writes `state.json` off the UI thread.
+    saver: Saver,
+    /// When `state.json` was last saved, for the save every 30 s.
     last_save: Instant,
     /// The current file: the one most recently opened, even if it failed
     /// (REQ-PLAY-002). `None` until the first file is opened.
     current_path: Option<PathBuf>,
+    /// The file asked for with `loadfile`, until it loads or fails.
+    requested_path: Option<PathBuf>,
+    /// The file mpv has loaded, whose position mpv reports: positions are
+    /// recorded for it (REQ-PLAY-004). It differs from `current_path` while a
+    /// new file loads, after one fails, and for a URL (never recorded).
+    playing_path: Option<PathBuf>,
     // Windows: mpv must shut down before its window goes away. Linux: the
     // video surface (and its render context) must go before mpv, because
     // mpv_terminate_destroy waits for the render context to be freed.
@@ -185,8 +193,11 @@ impl Default for PlayerRust {
             recent_files: recent_list(&app_state),
             state: PlaybackState::default(),
             app_state,
+            saver: Saver::new(app_dirs::data_dir()),
             last_save: Instant::now(),
             current_path: None,
+            requested_path: None,
+            playing_path: None,
             mpv: None,
             #[cfg(windows)]
             host: None,
@@ -406,6 +417,8 @@ impl qobject::Player {
         // Also with no file open: the volume is saved here too (plan 14).
         self.as_mut().file_stopped(false);
         let mut rust = self.as_mut().rust_mut();
+        // The last state reaches the disk before Kinoteka exits.
+        rust.saver.finish();
         #[cfg(target_os = "linux")]
         {
             rust.video = None;
@@ -485,10 +498,15 @@ impl qobject::Player {
         log::debug!("command {cmd:?}");
         let args: Vec<&OsStr> = cmd.iter().map(|a| a.as_os_str()).collect();
         let sent = self.mpv.as_ref().map(|mpv| mpv.command_os(&args));
-        self.as_mut().rust_mut().current_path = Some(path);
+        self.as_mut().rust_mut().current_path = Some(path.clone());
         match sent {
-            Some(Ok(())) => self.as_mut().rust_mut().state.start_loading(),
+            Some(Ok(())) => {
+                let mut rust = self.as_mut().rust_mut();
+                rust.requested_path = Some(path);
+                rust.state.start_loading();
+            }
             // No events will follow: it failed as a file does (AC-PLAY-002.2).
+            // The file before goes on playing, and its positions stay its own.
             Some(Err(e)) => {
                 log::error!("{e}");
                 self.as_mut().update_neighbours();
@@ -504,25 +522,42 @@ impl qobject::Player {
         self.save_state();
     }
 
-    /// Records the current file's position in Recent files, without saving.
-    /// Nothing is recorded while a file is loading: the position mpv last
-    /// reported may still be the file's before it.
+    /// Records the position of the file mpv has loaded in Recent files,
+    /// without saving.
     fn record_stop(self: Pin<&mut Self>, at_end: bool) {
         let mut rust = self.rust_mut();
         let rust = &mut *rust;
         let s = &rust.state;
-        if let (Some(path), Some(position), true, false) = (&rust.current_path, s.position, s.has_file, s.is_loading())
-        {
+        if let (Some(path), Some(position), true) = (&rust.playing_path, s.position, s.has_file) {
             rust.app_state.stopped(path, position, s.duration, at_end || s.eof);
         }
     }
 
-    /// Writes `state.json`; playback goes on if it can't (AC-PLAY-004.6).
+    /// Queues `state.json` to be written; playback goes on if it can't be
+    /// (AC-PLAY-004.6).
     fn save_state(mut self: Pin<&mut Self>) {
-        if let Err(e) = self.app_state.save(&app_dirs::data_dir()) {
-            log::error!("can't save {STATE_FILE}: {e}");
-        }
+        self.saver.save(&self.app_state);
         self.as_mut().rust_mut().last_save = Instant::now();
+    }
+
+    /// A file mpv opened itself (dropped on its window, a playlist entry)
+    /// becomes the current file too (REQ-PLAY-002). A local file also goes on
+    /// Recent files and starts at its saved position (REQ-PLAY-004,
+    /// REQ-PLAY-005); a URL doesn't.
+    fn mpv_opened(mut self: Pin<&mut Self>, path: String) {
+        let url = is_url(&path);
+        let path = PathBuf::from(path);
+        self.as_mut().rust_mut().current_path = Some(path.clone());
+        if url {
+            return;
+        }
+        if let Some(start) = self.app_state.resume_position(&path) {
+            self.run(&seek_command(start, true));
+        }
+        self.as_mut().rust_mut().app_state.opened(&path);
+        self.as_mut().rust_mut().playing_path = Some(path);
+        self.as_mut().save_state();
+        self.refresh_recent();
     }
 
     fn refresh_recent(mut self: Pin<&mut Self>) {
@@ -586,22 +621,25 @@ impl qobject::Player {
         }
         // mpv ended the file itself (a file dropped on its window, a playlist
         // entry): it stopped where it was (REQ-PLAY-004).
-        if matches!(e, MpvEvent::EndFile { .. }) && !self.state.is_loading() {
-            self.as_mut().file_stopped(false);
+        // A file Kinoteka replaced was recorded in `open_path`.
+        if matches!(e, MpvEvent::EndFile { .. }) {
+            if !self.state.is_loading() {
+                self.as_mut().file_stopped(false);
+            }
+            self.as_mut().rust_mut().playing_path = None;
         }
-        // A file mpv opened itself becomes the current file too
-        // (REQ-PLAY-002), and goes on Recent files (REQ-PLAY-005).
-        if e == MpvEvent::FileLoaded
-            && !self.state.is_loading()
-            && let Some(path) = self.mpv.as_ref().and_then(|mpv| mpv.get_property_string("path"))
-        {
-            let path = PathBuf::from(path);
-            self.as_mut().rust_mut().app_state.opened(&path);
-            self.as_mut().rust_mut().current_path = Some(path);
-            self.as_mut().save_state();
-            self.as_mut().refresh_recent();
+        if e == MpvEvent::FileLoaded {
+            if self.state.is_loading() {
+                let mut rust = self.as_mut().rust_mut();
+                rust.playing_path = rust.requested_path.take();
+            } else if let Some(path) = self.mpv.as_ref().and_then(|mpv| mpv.get_property_string("path")) {
+                self.as_mut().mpv_opened(path);
+            }
         }
         let ended = self.as_mut().rust_mut().state.apply(&e);
+        if !self.state.is_loading() {
+            self.as_mut().rust_mut().requested_path = None;
+        }
         // While a file plays, its position is saved every 30 s (AC-PLAY-004.2).
         if matches!(e, MpvEvent::TimePos(Some(_)))
             && self.state.has_file

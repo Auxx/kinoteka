@@ -19,7 +19,8 @@ rustup-init -y --default-toolchain none
 
 Then add `~/.cargo/bin` to `PATH` (Fish: `fish_add_path ~/.cargo/bin`). The
 Rust version pinned in `rust-toolchain.toml` is installed on the first build.
-The build uses the system Qt (`qmake6`) and the system libmpv (`pkg-config mpv`).
+The build uses the system Qt (`qmake6`) and the system libmpv (`pkg-config mpv`),
+which must be mpv 0.38 or newer (client API 2.3).
 
 ### Build and run
 
