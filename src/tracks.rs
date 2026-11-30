@@ -65,7 +65,12 @@ pub fn label(t: &Track) -> String {
         (None, Some(lang)) => lang.clone(),
         (None, None) => "Track".to_owned(),
     };
-    let layout = t.channels.as_deref().map(|c| c.split('(').next().unwrap_or(c).trim()).filter(|c| !c.is_empty());
+    // `5.1(side)` -> `5.1`; mpv's `unknown6` (only a channel count) is no layout.
+    let layout = t
+        .channels
+        .as_deref()
+        .map(|c| c.split('(').next().unwrap_or(c).trim())
+        .filter(|c| !c.is_empty() && !c.starts_with("unknown"));
     let details: Vec<String> = t.codec.iter().map(|c| c.to_uppercase()).chain(layout.map(str::to_owned)).collect();
     if details.is_empty() { format!("{}: {name}", t.id) } else { format!("{}: {name} ({})", t.id, details.join(" ")) }
 }
@@ -190,6 +195,14 @@ mod tests {
         assert_eq!(label(&only_title), "2: Director");
         let only_channels = Track { channels: Some("stereo".into()), ..track(4, TrackKind::Audio) };
         assert_eq!(label(&only_channels), "4: Track (stereo)");
+    }
+
+    /// Before a track is decoded mpv may know only its channel count
+    /// (`unknown6`): that is no layout.
+    #[test]
+    fn label_without_an_unknown_layout() {
+        let t = Track { codec: Some("ac3".into()), channels: Some("unknown6".into()), ..track(1, TrackKind::Audio) };
+        assert_eq!(label(&t), "1: Track (AC3)");
     }
 
     #[test]

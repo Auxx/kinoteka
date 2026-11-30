@@ -20,6 +20,9 @@ pub enum MpvEvent {
     ClientMessage(Vec<String>),
     /// The video output was (re)configured; mpv's window exists now.
     VideoReconfig,
+    /// `track-list`, `aid` or `sid` changed: the tracks or the active one
+    /// (REQ-PLAY-006). Read them with `track-list/...`.
+    TracksChanged,
     /// A message from mpv's own log at warning level or above, such as a bad
     /// line in `mpv.conf` (AC-CONF-003.2). `level` is mpv's name for it.
     Log {
@@ -153,6 +156,10 @@ impl Mpv {
             (2, "duration", MPV_FORMAT_DOUBLE),
             (3, "pause", MPV_FORMAT_FLAG),
             (4, "eof-reached", MPV_FORMAT_FLAG),
+            // Change notifications only: the tracks are read on demand.
+            (5, "track-list", MPV_FORMAT_NONE),
+            (6, "aid", MPV_FORMAT_NONE),
+            (7, "sid", MPV_FORMAT_NONE),
         ] {
             // SAFETY: valid handle and name.
             unsafe { mpv_observe_property(self.ctx.0, id, cstr(name).as_ptr(), fmt) };
@@ -280,6 +287,7 @@ unsafe fn decode(ev: &mpv_event) -> Option<MpvEvent> {
                     b"duration" => Some(MpvEvent::Duration(double())),
                     b"pause" => Some(MpvEvent::Pause(flag())),
                     b"eof-reached" => Some(MpvEvent::EofReached(flag())),
+                    b"track-list" | b"aid" | b"sid" => Some(MpvEvent::TracksChanged),
                     _ => None,
                 }
             }
