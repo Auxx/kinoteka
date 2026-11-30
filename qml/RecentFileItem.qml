@@ -1,0 +1,33 @@
+import QtQuick
+import QtQuick.Controls
+
+// One entry of File → Recent files (AC-UI-001.3).
+MenuItem {
+    id: item
+
+    required property string modelData
+    readonly property string fileName: modelData.split(/[\\/]/).pop()
+
+    // `&` doubled so the item sets no mnemonic from the name (AC-UI-001.3).
+    text: fileName.replace(/&/g, "&&")
+
+    // The name shown as it is. The styles' own labels don't: KDE's shows
+    // `&&` as `&&` and reads `<i>` as markup.
+    contentItem: Label {
+        text: item.fileName
+        textFormat: Text.PlainText
+        elide: Text.ElideRight
+        verticalAlignment: Text.AlignVCenter
+        font: item.font
+        color: item.highlighted ? item.palette.highlightedText : item.palette.text
+    }
+
+    // The full path tells files with the same name apart; its own window, or
+    // the menu's window clips it.
+    ToolTip {
+        popupType: Popup.Window
+        visible: item.hovered
+        delay: 500
+        text: item.modelData
+    }
+}

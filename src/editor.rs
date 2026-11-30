@@ -45,23 +45,39 @@ pub fn open_conf(config_dir: &Path, editor: Editor, system_open: impl FnOnce(&Pa
     if defaults::ensure_mpv_conf(config_dir, gpu::detect)? {
         log::info!("created {}", path.display());
     }
-    let program = match editor {
-        Editor::System => {
-            return if system_open(&path) {
-                Ok(path)
-            } else {
-                Err(io::Error::other("the desktop has no program to open it"))
-            };
+    if editor == Editor::System {
+        return if system_open(&path) {
+            Ok(path)
+        } else {
+            Err(io::Error::other("the desktop has no program to open it"))
+        };
+    }
+    // An associated program can fail to start directly (a packaged app);
+    // Notepad is then the fallback (AC-CONF-005.1).
+    let mut error = None;
+    for program in programs(editor) {
+        // Not through a shell: the path is the program's one argument.
+        match Command::new(&program).arg(&path).spawn() {
+            Ok(_) => return Ok(path),
+            Err(e) => {
+                log::warn!("can't start {}: {e}", program.display());
+                error = Some(io::Error::new(e.kind(), format!("can't start {}: {e}", program.display())));
+            }
         }
-        Editor::Program(program) => program,
-        Editor::Notepad => PathBuf::from("notepad.exe"),
-    };
-    // Not through a shell: the path is the program's one argument.
-    Command::new(&program)
-        .arg(&path)
-        .spawn()
-        .map_err(|e| io::Error::new(e.kind(), format!("can't start {}: {e}", program.display())))?;
-    Ok(path)
+    }
+    Err(error.unwrap_or_else(|| io::Error::other("no program to open it")))
+}
+
+/// Notepad, started by name from the system folder.
+const NOTEPAD: &str = "notepad.exe";
+
+/// The programs to try, in order, for an editor that isn't the desktop's.
+fn programs(editor: Editor) -> Vec<PathBuf> {
+    match editor {
+        Editor::System => vec![],
+        Editor::Program(program) => vec![program, PathBuf::from(NOTEPAD)],
+        Editor::Notepad => vec![PathBuf::from(NOTEPAD)],
+    }
 }
 
 /// Windows: the `.conf` program, else the `.txt` program, else Notepad, so
@@ -132,6 +148,16 @@ mod tests {
             Editor::Program(PathBuf::from("txt.exe"))
         );
         assert_eq!(windows_editor(None, p("openwith.EXE")), Editor::Notepad);
+    }
+
+    #[test]
+    fn ac_conf_005_1_notepad_when_the_program_fails() {
+        assert_eq!(
+            programs(Editor::Program(PathBuf::from("txt.exe"))),
+            [PathBuf::from("txt.exe"), PathBuf::from(NOTEPAD)]
+        );
+        assert_eq!(programs(Editor::Notepad), [PathBuf::from(NOTEPAD)]);
+        assert!(programs(Editor::System).is_empty());
     }
 
     #[test]

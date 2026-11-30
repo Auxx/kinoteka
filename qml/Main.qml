@@ -33,22 +33,9 @@ ApplicationWindow {
                 enabled: mpvPlayer.recentFiles.length > 0
                 Instantiator {
                     model: mpvPlayer.recentFiles
-                    delegate: MenuItem {
-                        id: recentItem
-                        required property string modelData
+                    delegate: RecentFileItem {
                         required property int index
-                        // The file name; a `&` in it is not a mnemonic
-                        // (AC-UI-001.3).
-                        text: modelData.split(/[\\/]/).pop().replace(/&/g, "&&")
                         onTriggered: mpvPlayer.openRecent(index)
-                        // The full path tells files with the same name apart;
-                        // its own window, or the menu's window clips it.
-                        ToolTip {
-                            popupType: Popup.Window
-                            visible: recentItem.hovered
-                            delay: 500
-                            text: recentItem.modelData
-                        }
                     }
                     onObjectAdded: (index, object) => recentMenu.insertItem(index, object)
                     onObjectRemoved: (index, object) => recentMenu.removeItem(object)
