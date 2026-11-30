@@ -47,6 +47,9 @@ pub mod qobject {
         #[qproperty(QStringList, recent_files, READ, NOTIFY)]
         /// The current file's audio tracks, labelled (REQ-PLAY-006).
         #[qproperty(QStringList, audio_tracks, READ, NOTIFY)]
+        /// True while a file asked for is loading: the track lists are
+        /// empty until it has loaded (the menus say so).
+        #[qproperty(bool, tracks_loading)]
         /// The index in `audioTracks` of the active one; -1 for none.
         #[qproperty(i32, audio_index, READ, NOTIFY)]
         /// The current file's subtitle tracks, labelled (REQ-PLAY-006).
@@ -203,6 +206,7 @@ pub struct PlayerRust {
     fullscreen: bool,
     recent_files: QStringList,
     audio_tracks: QStringList,
+    tracks_loading: bool,
     audio_index: i32,
     subtitle_tracks: QStringList,
     subtitle_index: i32,
@@ -261,6 +265,7 @@ impl Default for PlayerRust {
             fullscreen: false,
             recent_files: recent_list(&app_state),
             audio_tracks: QStringList::default(),
+            tracks_loading: false,
             audio_index: -1,
             subtitle_tracks: QStringList::default(),
             subtitle_index: -1,
@@ -660,6 +665,7 @@ impl qobject::Player {
                 // the new file with the old file's id (AC-PLAY-006.6). Its
                 // own tracks follow as mpv reports them.
                 self.as_mut().refresh_tracks(false);
+                self.as_mut().set_tracks_loading(true);
             }
             // No events will follow: it failed as a file does (AC-PLAY-002.2).
             // The file before goes on playing, and its positions stay its own.
@@ -920,6 +926,7 @@ impl qobject::Player {
         self.as_mut().set_duration(s.duration.unwrap_or(0.0));
         self.as_mut().set_paused(s.paused);
         self.as_mut().set_has_file(s.has_file);
+        self.as_mut().set_tracks_loading(s.is_loading());
         self.as_mut().set_seekable(s.seekable());
         self.as_mut().set_time_text(QString::from(&s.time_text()));
         // A failed file stays the current file and keeps its neighbours
