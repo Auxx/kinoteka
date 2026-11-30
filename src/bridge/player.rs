@@ -142,7 +142,7 @@ pub mod qobject {
 }
 
 use std::ffi::OsStr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::time::Instant;
 
@@ -168,8 +168,8 @@ use crate::mpv::config::{guarded_options, mpv_options, start_mpv};
 use crate::mpv::{Mpv, MpvEvent, log_level};
 use crate::paths::{is_url, url_to_path};
 use crate::playback::{
-    FsRequest, LoadKind, PlaybackState, due_for_save, fs_request, loadfile_command, parse_mute, parse_volume,
-    seek_command, slider_volume, volume_command,
+    FsRequest, LoadKind, PlaybackState, due_for_save, ended_file, fs_request, loadfile_command, parse_mute,
+    parse_volume, seek_command, slider_volume, volume_command,
 };
 use crate::state::{AppState, Saver};
 use crate::tracks::{TrackKind, TrackMenu, menu, read_tracks, select_command};
@@ -778,9 +778,9 @@ impl qobject::Player {
         }
         log::debug!("event {e:?}");
         if let MpvEvent::EndFile { error: Some(err), entry } = &e {
-            // A file asked for before the last one can fail too.
-            let requested = self.requests.iter().find(|(id, _)| id == entry).map(|(_, p)| p);
-            let path = requested.or(self.current_path.as_ref()).cloned().unwrap_or_default();
+            let path = ended_file(*entry, &self.requests, self.playing_path.as_deref(), self.current_path.as_deref())
+                .map(Path::to_path_buf)
+                .unwrap_or_default();
             log::error!("can't play {}: {err}", path.display());
             self.as_mut().show_message(messages::cannot_play(&path, err));
         }

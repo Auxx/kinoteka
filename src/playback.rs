@@ -1,6 +1,7 @@
 //! Playback state mirrored from mpv, and the commands the controls send.
 
 use std::ffi::{OsStr, OsString};
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use crate::mpv::MpvEvent;
@@ -185,6 +186,21 @@ impl PlaybackState {
             vec![pause_command(true)]
         }
     }
+}
+
+/// The file the playlist entry `entry` was, for the message when it fails
+/// (AC-PLAY-008.1): a file Kinoteka asked for (`requests`, by entry), else
+/// the file mpv had loaded (`playing`: the file playing before one asked
+/// for, or one mpv opened itself), else the current file (a request whose
+/// entry mpv didn't say).
+pub fn ended_file<'a>(
+    entry: i64,
+    requests: &'a [(i64, PathBuf)],
+    playing: Option<&'a Path>,
+    current: Option<&'a Path>,
+) -> Option<&'a Path> {
+    let requested = requests.iter().find(|(id, _)| *id == entry).map(|(_, p)| p.as_path());
+    requested.or(playing).or(current)
 }
 
 fn pause_command(pause: bool) -> Vec<String> {
@@ -625,6 +641,31 @@ mod tests {
         s.start_loading(Some(5));
         s.apply(&MpvEvent::StartFile { entry: 2 });
         assert_eq!(s.load_kind(), LoadKind::Own);
+    }
+
+    fn requests() -> Vec<(i64, PathBuf)> {
+        vec![(2, PathBuf::from("/v/b.mkv")), (3, PathBuf::from("/v/c.mkv"))]
+    }
+
+    #[test]
+    fn ac_play_008_1_a_failed_request_is_named_after_its_file() {
+        let (playing, current) = (Path::new("/v/a.mkv"), Path::new("/v/c.mkv"));
+        let r = requests();
+        assert_eq!(ended_file(2, &r, Some(playing), Some(current)), Some(Path::new("/v/b.mkv")));
+        assert_eq!(ended_file(3, &r, None, Some(current)), Some(Path::new("/v/c.mkv")));
+    }
+
+    #[test]
+    fn ac_play_008_1_the_playing_file_failing_is_named_after_it() {
+        // A fails with a read error while B is asked for.
+        let r = requests();
+        let named = ended_file(1, &r, Some(Path::new("/v/a.mkv")), Some(Path::new("/v/c.mkv")));
+        assert_eq!(named, Some(Path::new("/v/a.mkv")));
+    }
+
+    #[test]
+    fn a_request_without_an_entry_is_named_after_the_current_file() {
+        assert_eq!(ended_file(7, &[], None, Some(Path::new("/v/c.mkv"))), Some(Path::new("/v/c.mkv")));
     }
 
     #[test]
