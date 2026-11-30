@@ -357,9 +357,6 @@ impl qobject::Player {
                 log::error!("{e}");
             }
         }
-        log::info!("kinoteka-version = {}", env!("CARGO_PKG_VERSION"));
-        log::info!("configuration folder = {}", app_dirs::config_dir().display());
-        log::info!("data folder = {}", app_dirs::data_dir().display());
         for p in ["mpv-version", "ffmpeg-version"] {
             log::info!("{p} = {}", mpv.get_property_string(p).unwrap_or_default());
         }
