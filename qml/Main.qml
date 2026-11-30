@@ -35,7 +35,13 @@ ApplicationWindow {
                     model: mpvPlayer.recentFiles
                     delegate: RecentFileItem {
                         required property int index
-                        onTriggered: mpvPlayer.openRecent(index)
+                        // After the menu has handled the click: opening
+                        // reorders Recent files, which replaces this entry
+                        // before the menu's own handler could close it.
+                        onTriggered: {
+                            const i = index
+                            Qt.callLater(() => mpvPlayer.openRecent(i))
+                        }
                     }
                     onObjectAdded: (index, object) => recentMenu.insertItem(index, object)
                     onObjectRemoved: (index, object) => recentMenu.removeItem(object)
