@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use crate::mpv::MpvEvent;
-use crate::mpv::config::{MSG_EXIT_FS, MSG_TOGGLE_FS};
+use crate::mpv::config::{MSG_EXIT_FS, MSG_OPEN, MSG_TOGGLE_FS, MSG_TOGGLE_PAUSE};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PlaybackState {
@@ -27,7 +27,7 @@ pub struct PlaybackState {
     /// The playlist entry mpv started opening last (`StartFile`).
     started: Option<i64>,
     /// The file asked for starts playing once it loads, unless Play/Pause
-    /// was pressed while it loaded.
+    /// was pressed while it loaded with an earlier file still shown.
     play_on_load: bool,
 }
 
@@ -175,8 +175,12 @@ impl PlaybackState {
     /// Commands for the Play/Pause button. At the end of a file (mpv stays
     /// paused there because of keep-open) Play restarts from the beginning.
     /// The press also cancels the play on load of a file still loading:
-    /// the user's choice wins.
+    /// the user's choice wins. With no file shown it does nothing, like the
+    /// disabled button (REQ-UI-003), so the first file always starts playing.
     pub fn toggle_commands(&mut self) -> Vec<Vec<String>> {
+        if !self.has_file {
+            return Vec::new();
+        }
         self.play_on_load = false;
         if self.eof {
             vec![vec!["seek".into(), "0".into(), "absolute+exact".into()], pause_command(false)]
@@ -215,16 +219,20 @@ fn fmt_time(seconds: f64, long: bool) -> String {
 
 /// What a client message from mpv's key bindings asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FsRequest {
-    Toggle,
-    Exit,
+pub enum UiRequest {
+    ToggleFullscreen,
+    ExitFullscreen,
+    TogglePause,
+    Open,
 }
 
 /// Maps a `script-message` sent by our mpv key bindings to a request.
-pub fn fs_request(args: &[String]) -> Option<FsRequest> {
+pub fn ui_request(args: &[String]) -> Option<UiRequest> {
     match args.first().map(String::as_str) {
-        Some(MSG_TOGGLE_FS) => Some(FsRequest::Toggle),
-        Some(MSG_EXIT_FS) => Some(FsRequest::Exit),
+        Some(MSG_TOGGLE_FS) => Some(UiRequest::ToggleFullscreen),
+        Some(MSG_EXIT_FS) => Some(UiRequest::ExitFullscreen),
+        Some(MSG_TOGGLE_PAUSE) => Some(UiRequest::TogglePause),
+        Some(MSG_OPEN) => Some(UiRequest::Open),
         _ => None,
     }
 }
@@ -335,6 +343,15 @@ mod tests {
         assert_eq!(s.toggle_commands(), cmds(&[&["set", "pause", "no"]]));
     }
 
+    /// Space from mpv's key binding on Windows with no file loaded does
+    /// nothing (REQ-UI-003): no `pause` change carries over to the next file.
+    #[test]
+    fn ac_ui_003_1_toggle_without_file_does_nothing() {
+        let mut s = PlaybackState { play_on_load: true, ..Default::default() };
+        assert!(s.toggle_commands().is_empty());
+        assert!(s.play_on_load);
+    }
+
     #[test]
     fn toggle_commands_at_eof_restarts() {
         let mut s = playing(10.0, 10.0);
@@ -365,12 +382,14 @@ mod tests {
     }
 
     #[test]
-    fn fullscreen_message_mapping() {
+    fn ui_message_mapping() {
         let args = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        assert_eq!(fs_request(&args(&["kinoteka-toggle-fullscreen"])), Some(FsRequest::Toggle));
-        assert_eq!(fs_request(&args(&["kinoteka-exit-fullscreen"])), Some(FsRequest::Exit));
-        assert_eq!(fs_request(&args(&["osc-visibility", "auto"])), None);
-        assert_eq!(fs_request(&[]), None);
+        assert_eq!(ui_request(&args(&["kinoteka-toggle-fullscreen"])), Some(UiRequest::ToggleFullscreen));
+        assert_eq!(ui_request(&args(&["kinoteka-exit-fullscreen"])), Some(UiRequest::ExitFullscreen));
+        assert_eq!(ui_request(&args(&["kinoteka-toggle-pause"])), Some(UiRequest::TogglePause));
+        assert_eq!(ui_request(&args(&["kinoteka-open"])), Some(UiRequest::Open));
+        assert_eq!(ui_request(&args(&["osc-visibility", "auto"])), None);
+        assert_eq!(ui_request(&[]), None);
     }
 
     #[test]

@@ -8,6 +8,10 @@ use crate::conf::filter::is_ignored;
 pub const MSG_TOGGLE_FS: &str = "kinoteka-toggle-fullscreen";
 /// Client message sent by mpv when the user asks to leave full screen.
 pub const MSG_EXIT_FS: &str = "kinoteka-exit-fullscreen";
+/// Client message sent by mpv when the user asks to play or pause.
+pub const MSG_TOGGLE_PAUSE: &str = "kinoteka-toggle-pause";
+/// Client message sent by mpv when the user asks to open a file.
+pub const MSG_OPEN: &str = "kinoteka-open";
 
 /// Kinoteka's own options, set before `mpv_initialize` (and again after it,
 /// see [`reapply_after_init`]). Playback options such as `profile` and
@@ -152,6 +156,15 @@ pub fn mpv_keybindings() -> Vec<(&'static str, &'static str)> {
         ("MBTN_LEFT_DBL", "script-message kinoteka-toggle-fullscreen"),
         ("F11", "script-message kinoteka-toggle-fullscreen"),
         ("ESC", "script-message kinoteka-exit-fullscreen"),
+        ("SPACE", "script-message kinoteka-toggle-pause"),
+        ("Alt+ENTER", "script-message kinoteka-toggle-fullscreen"),
+        ("Alt+KP_ENTER", "script-message kinoteka-toggle-fullscreen"),
+        // mpv matches the character the key types, not the key: Caps Lock
+        // and the Russian layout give other characters (AC-UI-003.7).
+        ("Ctrl+o", "script-message kinoteka-open"),
+        ("Ctrl+O", "script-message kinoteka-open"),
+        ("Ctrl+щ", "script-message kinoteka-open"),
+        ("Ctrl+Щ", "script-message kinoteka-open"),
     ]
 }
 
@@ -213,8 +226,19 @@ mod tests {
         assert_eq!(get("MBTN_LEFT_DBL"), Some("script-message kinoteka-toggle-fullscreen"));
         assert_eq!(get("F11"), Some("script-message kinoteka-toggle-fullscreen"));
         assert_eq!(get("ESC"), Some("script-message kinoteka-exit-fullscreen"));
+        assert_eq!(get("SPACE"), Some("script-message kinoteka-toggle-pause"));
+        assert_eq!(get("Alt+ENTER"), Some("script-message kinoteka-toggle-fullscreen"));
+        assert_eq!(get("Alt+KP_ENTER"), Some("script-message kinoteka-toggle-fullscreen"));
+        // mpv matches the character typed: Caps Lock and the Russian layout
+        // (AC-UI-003.7).
+        for key in ["Ctrl+o", "Ctrl+O", "Ctrl+щ", "Ctrl+Щ"] {
+            assert_eq!(get(key), Some("script-message kinoteka-open"), "{key}");
+        }
+        assert_eq!(k.len(), 10);
         assert_eq!(MSG_TOGGLE_FS, "kinoteka-toggle-fullscreen");
         assert_eq!(MSG_EXIT_FS, "kinoteka-exit-fullscreen");
+        assert_eq!(MSG_TOGGLE_PAUSE, "kinoteka-toggle-pause");
+        assert_eq!(MSG_OPEN, "kinoteka-open");
     }
 
     /// Every ignored option that a built-in profile of this libmpv sets is

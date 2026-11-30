@@ -125,7 +125,7 @@ pub mod qobject {
         #[qinvokable]
         fn toggle_mute(self: Pin<&mut Player>);
 
-        /// Play/Pause button.
+        /// Play/Pause button, Space.
         #[qinvokable]
         fn toggle_pause(self: Pin<&mut Player>);
 
@@ -133,7 +133,7 @@ pub mod qobject {
         #[qinvokable]
         fn seek(self: Pin<&mut Player>, seconds: f64, exact: bool);
 
-        /// Double-click on the video, F11.
+        /// Double-click on the video, F11, Alt+Enter.
         #[qinvokable]
         fn toggle_fullscreen(self: Pin<&mut Player>);
 
@@ -151,6 +151,11 @@ pub mod qobject {
         /// reached: the message window's title and plain text (REQ-PLAY-008).
         #[qsignal]
         fn error_occurred(self: Pin<&mut Player>, title: QString, text: QString);
+
+        /// Ctrl+O pressed while mpv's video window has the keyboard (Windows,
+        /// REQ-UI-003): QML opens the file dialog.
+        #[qsignal]
+        fn open_requested(self: Pin<&mut Player>);
     }
 
     impl cxx_qt::Threading for Player {}
@@ -184,8 +189,8 @@ use crate::mpv::config::{guarded_options, mpv_options, start_mpv};
 use crate::mpv::{Mpv, MpvEvent, log_level};
 use crate::paths::{is_url, url_to_path};
 use crate::playback::{
-    FsRequest, LoadKind, PlaybackState, due_for_save, ended_file, fs_request, loadfile_command, parse_mute,
-    parse_volume, seek_command, slider_volume, volume_command,
+    LoadKind, PlaybackState, UiRequest, due_for_save, ended_file, loadfile_command, parse_mute, parse_volume,
+    seek_command, slider_volume, ui_request, volume_command,
 };
 use crate::state::{AppState, Saver};
 use crate::tracks::{TrackKind, TrackMenu, menu, read_tracks, select_command};
@@ -860,9 +865,11 @@ impl qobject::Player {
             _ => {}
         }
         if let MpvEvent::ClientMessage(args) = &e {
-            match fs_request(args) {
-                Some(FsRequest::Toggle) => self.as_mut().toggle_fullscreen(),
-                Some(FsRequest::Exit) => self.as_mut().exit_fullscreen(),
+            match ui_request(args) {
+                Some(UiRequest::ToggleFullscreen) => self.as_mut().toggle_fullscreen(),
+                Some(UiRequest::ExitFullscreen) => self.as_mut().exit_fullscreen(),
+                Some(UiRequest::TogglePause) => self.as_mut().toggle_pause(),
+                Some(UiRequest::Open) => self.as_mut().open_requested(),
                 None => {}
             }
             return;
