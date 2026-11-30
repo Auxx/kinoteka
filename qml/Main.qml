@@ -13,7 +13,7 @@ ApplicationWindow {
     minimumWidth: 640
     height: 720 + menuBar.implicitHeight + controls.implicitHeight
     visible: true
-    title: "Kinoteka"
+    title: mpvPlayer.windowTitle
 
     Player {
         id: mpvPlayer

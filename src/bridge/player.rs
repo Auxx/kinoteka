@@ -66,6 +66,9 @@ pub mod qobject {
         #[qproperty(QString, app_version, READ, CONSTANT)]
         /// mpv's `mpv-version`; empty until mpv has started (REQ-UI-004).
         #[qproperty(QString, mpv_version, READ, NOTIFY)]
+        /// The main window's title: the current file's name and Kinoteka
+        /// (REQ-UI-006).
+        #[qproperty(QString, window_title, READ, NOTIFY)]
         type Player = super::PlayerRust;
 
         /// Creates the video child window inside `item`'s window and starts mpv.
@@ -213,6 +216,7 @@ pub struct PlayerRust {
     video_patterns: QStringList,
     app_version: QString,
     mpv_version: QString,
+    window_title: QString,
     /// The menus behind `audio_tracks` and `subtitle_tracks`, with mpv's ids.
     audio_menu: TrackMenu,
     subtitle_menu: TrackMenu,
@@ -273,6 +277,7 @@ impl Default for PlayerRust {
             video_patterns: open_dialog_patterns().iter().map(|p| QString::from(p.as_str())).collect(),
             app_version: QString::from(crate::app_version()),
             mpv_version: QString::default(),
+            window_title: QString::from(&messages::window_title(None)),
             audio_menu: TrackMenu::default(),
             subtitle_menu: TrackMenu::default(),
             state: PlaybackState::default(),
@@ -637,7 +642,7 @@ impl qobject::Player {
         log::debug!("command {cmd:?}");
         let args: Vec<&OsStr> = cmd.iter().map(|a| a.as_os_str()).collect();
         let sent = self.mpv.as_ref().map(|mpv| mpv.command_os_int(&args, "playlist_entry_id"));
-        self.as_mut().rust_mut().current_path = Some(path.clone());
+        self.as_mut().set_current_path(path.clone());
         match sent {
             Some(Ok(entry)) => {
                 if entry.is_none() {
@@ -695,10 +700,21 @@ impl qobject::Player {
     /// becomes the current file too (REQ-PLAY-002). A local file also goes on
     /// Recent files and starts at its saved position (REQ-PLAY-004,
     /// REQ-PLAY-005); a URL doesn't.
+    /// Makes `path` the current file, and the window title follow it
+    /// (AC-UI-006.1).
+    fn set_current_path(mut self: Pin<&mut Self>, path: PathBuf) {
+        let title = QString::from(&messages::window_title(Some(&path)));
+        self.as_mut().rust_mut().current_path = Some(path);
+        if title != self.window_title {
+            self.as_mut().rust_mut().window_title = title;
+            self.as_mut().window_title_changed();
+        }
+    }
+
     fn mpv_opened(mut self: Pin<&mut Self>, path: String) {
         let url = is_url(&path);
         let path = PathBuf::from(path);
-        self.as_mut().rust_mut().current_path = Some(path.clone());
+        self.as_mut().set_current_path(path.clone());
         if url {
             return;
         }

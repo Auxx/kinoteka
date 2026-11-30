@@ -4,8 +4,8 @@
 
 This file covers what the user sees and touches in Kinoteka's main window:
 the menu bar, the control bar below the video and its full-screen form, the
-keyboard and mouse input, the About window, and opening a file from the
-command line. It is MVP area 3,
+keyboard and mouse input, the About window, opening a file from the
+command line, and the window title. It is MVP area 3,
 [Main window](../product/mvp.md#3-main-window-req-ui). What
 the menu entries and controls do is in [playback](playback.md) and
 [configuration](configuration.md); this file says where they are, what they
@@ -248,6 +248,19 @@ _(My call.)_
   played starts Kinoteka anyway and shows the error (REQ-PLAY-008).
 - **AC-UI-005.4** With no file on the command line, Kinoteka starts with no
   file open; it doesn't reopen the last file (AC-PLAY-004.2).
+
+## REQ-UI-006: Window title
+
+The main window's title is `{file name} — Kinoteka` while there is a current
+file, and `Kinoteka` with none, so the title bar and the taskbar say which
+file of a folder is playing. The file name shows as it is. (Owner request,
+2026-11-30.)
+
+**Acceptance criteria**
+
+- **AC-UI-006.1** The title follows the current file however it was opened
+  (Open, Recent files, Previous/Next, auto-advance, the command line), also
+  when it can't be played; with no file it is `Kinoteka`.
 
 ## Open questions
 
