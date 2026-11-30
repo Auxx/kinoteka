@@ -55,7 +55,6 @@ pub fn cannot_open_conf(path: &Path) -> Message {
     Message { title: "Can't open mpv.conf".into(), text: path.display().to_string() }
 }
 
-/// The file name alone, not the full path; the whole path if it has none.
 /// The main window's title: the current file's name, shown as it is, then
 /// `Kinoteka`; just `Kinoteka` with no file (AC-UI-006.1).
 pub fn window_title(current: Option<&Path>) -> String {
@@ -65,6 +64,7 @@ pub fn window_title(current: Option<&Path>) -> String {
     }
 }
 
+/// The file name alone, not the full path; the whole path if it has none.
 fn name(path: &Path) -> String {
     path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned()
 }

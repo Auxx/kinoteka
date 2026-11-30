@@ -696,10 +696,6 @@ impl qobject::Player {
         self.as_mut().rust_mut().last_save = Instant::now();
     }
 
-    /// A file mpv opened itself (dropped on its window, a playlist entry)
-    /// becomes the current file too (REQ-PLAY-002). A local file also goes on
-    /// Recent files and starts at its saved position (REQ-PLAY-004,
-    /// REQ-PLAY-005); a URL doesn't.
     /// Makes `path` the current file, and the window title follow it
     /// (AC-UI-006.1).
     fn set_current_path(mut self: Pin<&mut Self>, path: PathBuf) {
@@ -711,6 +707,10 @@ impl qobject::Player {
         }
     }
 
+    /// A file mpv opened itself (dropped on its window, a playlist entry)
+    /// becomes the current file too (REQ-PLAY-002). A local file also goes on
+    /// Recent files and starts at its saved position (REQ-PLAY-004,
+    /// REQ-PLAY-005); a URL doesn't.
     fn mpv_opened(mut self: Pin<&mut Self>, path: String) {
         let url = is_url(&path);
         let path = PathBuf::from(path);

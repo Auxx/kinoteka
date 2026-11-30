@@ -290,9 +290,8 @@ overlay _(My call)_):
 | Double-click | Toggle full screen     | exists                   |
 
 Shortcuts work wherever the focus is in Kinoteka's windows, including when
-the video has it. On Windows the prototype lets mpv's window take keyboard
-and mouse input; the builder either moves input to Qt (D-3.1) or binds these
-keys in mpv as the prototype does for F11 and Esc.
+the video has it. Qt handles all keyboard and mouse input on both platforms
+(D-3.1), so shortcuts follow the key, whatever the keyboard layout.
 
 **Command line.** Passing a file on the command line opens it, as now. The
 packages register Kinoteka as an "Open with" choice for video files

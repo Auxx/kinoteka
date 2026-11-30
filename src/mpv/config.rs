@@ -1,4 +1,4 @@
-//! mpv options and key bindings.
+//! mpv options.
 
 use std::path::Path;
 
@@ -13,7 +13,8 @@ pub fn mpv_options() -> Vec<(&'static str, &'static str)> {
         ("vo", "gpu-next"),
         ("target-colorspace-hint", "yes"),
         ("keep-open", "yes"),
-        // Only our own bindings; mpv's defaults (q = quit, etc.) are off.
+        // Input is handled by Qt (D-3.1); mpv's default bindings (q = quit,
+        // etc.) are off.
         ("input-default-bindings", "no"),
         // Qt hides the cursor in full screen.
         ("cursor-autohide", "no"),
@@ -78,8 +79,9 @@ pub fn reapply_after_init(mpv: &super::Mpv, own: &[(&str, &str)]) {
 }
 
 /// The options to keep at their values once mpv has started (see
-/// `Mpv::start_events`): those [`reapply_after_init`] sets. A profile applied through `profile-cond` while a
-/// file plays can't change them either (AC-CONF-004.6).
+/// `Mpv::start_events`): those [`reapply_after_init`] sets. A profile applied
+/// through `profile-cond` while a file plays can't change them either
+/// (AC-CONF-004.6).
 pub fn guarded_options<'a>(own: &[(&'a str, &'a str)]) -> Vec<&'a str> {
     let own = own.iter().map(|(k, _)| *k).filter(|k| is_reapplied(k));
     own.chain(pinned_after_init().into_iter().map(|(k, _)| k)).collect()
@@ -188,14 +190,13 @@ mod tests {
     }
 
     /// Kinoteka no longer changes `cursor-autohide` at run time (Qt hides
-    /// the cursor), so a profile can't change it either.
+    /// the cursor), so a profile can't change it either. Only Windows sets
+    /// it: on Linux mpv has no window of its own.
+    #[cfg(windows)]
     #[test]
     fn cursor_autohide_is_guarded() {
         let own = mpv_options();
-        let guarded = guarded_options(&own);
-        if get(&own, "cursor-autohide").is_some() {
-            assert!(guarded.contains(&"cursor-autohide"));
-        }
+        assert!(guarded_options(&own).contains(&"cursor-autohide"));
     }
 
     /// Every ignored option that a built-in profile of this libmpv sets is
