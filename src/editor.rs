@@ -1,5 +1,6 @@
 //! The outside editor **Edit mpv.conf** opens `mpv.conf` in (REQ-CONF-005).
 
+use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -40,6 +41,11 @@ pub fn platform_editor() -> Editor {
 /// Opens `config_dir/mpv.conf` with `editor`, creating it first if it is
 /// missing (AC-CONF-005.3). `system_open` asks the desktop to open a file and
 /// says whether it could. Returns the file's path.
+///
+/// Limit: on Linux `system_open` only knows whether the request to the
+/// desktop could be made, not whether a program opened the file (see
+/// `kinoteka_open_file` in `cpp/helpers.h`). A desktop with no program for
+/// the file gives `Ok` and nothing opens, with no error shown.
 pub fn open_conf(config_dir: &Path, editor: Editor, system_open: impl FnOnce(&Path) -> bool) -> io::Result<PathBuf> {
     let path = config_dir.join(MPV_CONF);
     if defaults::ensure_mpv_conf(config_dir, gpu::detect)? {
@@ -55,7 +61,7 @@ pub fn open_conf(config_dir: &Path, editor: Editor, system_open: impl FnOnce(&Pa
     // An associated program can fail to start directly (a packaged app);
     // Notepad is then the fallback (AC-CONF-005.1).
     let mut error = None;
-    for program in programs(editor) {
+    for program in programs(editor, notepad_path(std::env::var_os("SystemRoot"))) {
         // Not through a shell: the path is the program's one argument.
         match Command::new(&program).arg(&path).spawn() {
             Ok(_) => return Ok(path),
@@ -68,15 +74,21 @@ pub fn open_conf(config_dir: &Path, editor: Editor, system_open: impl FnOnce(&Pa
     Err(error.unwrap_or_else(|| io::Error::other("no program to open it")))
 }
 
-/// Notepad, started by name from the system folder.
 const NOTEPAD: &str = "notepad.exe";
 
+/// Notepad in the system folder under `system_root` (`%SystemRoot%`). By its
+/// full path: a bare name would first be looked up in Kinoteka's own folder.
+/// The bare name only when `system_root` is unknown.
+fn notepad_path(system_root: Option<OsString>) -> PathBuf {
+    system_root.map_or_else(|| PathBuf::from(NOTEPAD), |root| PathBuf::from(root).join("System32").join(NOTEPAD))
+}
+
 /// The programs to try, in order, for an editor that isn't the desktop's.
-fn programs(editor: Editor) -> Vec<PathBuf> {
+fn programs(editor: Editor, notepad: PathBuf) -> Vec<PathBuf> {
     match editor {
         Editor::System => vec![],
-        Editor::Program(program) => vec![program, PathBuf::from(NOTEPAD)],
-        Editor::Notepad => vec![PathBuf::from(NOTEPAD)],
+        Editor::Program(program) => vec![program, notepad],
+        Editor::Notepad => vec![notepad],
     }
 }
 
@@ -152,12 +164,20 @@ mod tests {
 
     #[test]
     fn ac_conf_005_1_notepad_when_the_program_fails() {
+        let notepad = PathBuf::from("notepad");
         assert_eq!(
-            programs(Editor::Program(PathBuf::from("txt.exe"))),
-            [PathBuf::from("txt.exe"), PathBuf::from(NOTEPAD)]
+            programs(Editor::Program(PathBuf::from("txt.exe")), notepad.clone()),
+            [PathBuf::from("txt.exe"), notepad.clone()]
         );
-        assert_eq!(programs(Editor::Notepad), [PathBuf::from(NOTEPAD)]);
-        assert!(programs(Editor::System).is_empty());
+        assert_eq!(programs(Editor::Notepad, notepad.clone()), vec![notepad.clone()]);
+        assert!(programs(Editor::System, notepad).is_empty());
+    }
+
+    #[test]
+    fn notepad_from_the_system_folder() {
+        let root = Path::new("C:").join("Windows");
+        assert_eq!(notepad_path(Some(root.clone().into_os_string())), root.join("System32").join(NOTEPAD));
+        assert_eq!(notepad_path(None), PathBuf::from(NOTEPAD));
     }
 
     #[test]

@@ -6,7 +6,8 @@ MenuItem {
     id: item
 
     required property string modelData
-    readonly property string fileName: modelData.split(/[\\/]/).pop()
+    // `\` separates folders only on Windows; on Linux it can be part of a name.
+    readonly property string fileName: modelData.split(Qt.platform.os === "windows" ? /[\\/]/ : /\//).pop()
 
     // `&` doubled so the item sets no mnemonic from the name (AC-UI-001.3).
     text: fileName.replace(/&/g, "&&")
@@ -24,10 +25,20 @@ MenuItem {
 
     // The full path tells files with the same name apart; its own window, or
     // the menu's window clips it.
+    readonly property alias pathToolTip: pathToolTip
     ToolTip {
+        id: pathToolTip
         popupType: Popup.Window
         visible: item.hovered
         delay: 500
         text: item.modelData
+        // The path as it is, never markup.
+        contentItem: Label {
+            text: pathToolTip.text
+            textFormat: Text.PlainText
+            font: pathToolTip.font
+            wrapMode: Text.Wrap
+            color: pathToolTip.palette.toolTipText
+        }
     }
 }
