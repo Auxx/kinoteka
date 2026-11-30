@@ -16,6 +16,7 @@ fn main() {
         "qml/FsOverlay.qml",
         "qml/FsOverlayWayland.qml",
         "qml/ErrorDialog.qml",
+        "qml/PopupMenu.qml",
     ]))
     .qt_module("Quick")
     .qt_module("QuickControls2")

@@ -19,18 +19,51 @@ ApplicationWindow {
 
     menuBar: MenuBar {
         visible: !mpvPlayer.fullscreen
-        Menu {
+        PopupMenu {
             title: qsTr("&File")
-            // A separate native window: popups drawn inside the main window's
-            // scene would end up underneath mpv's native video window.
-            popupType: Popup.Window
-            // No open/close animation: the window would show at full size for
-            // a frame before the style's animation starts.
-            enter: Transition {}
-            exit: Transition {}
             Action {
-                text: qsTr("&Open file…")
+                text: qsTr("&Open…")
+                shortcut: "Ctrl+O"
                 onTriggered: fileDialog.open()
+            }
+            PopupMenu {
+                id: recentMenu
+                title: qsTr("&Recent files")
+                // The submenu's entry follows this (AC-UI-001.4).
+                enabled: mpvPlayer.recentFiles.length > 0
+                Instantiator {
+                    model: mpvPlayer.recentFiles
+                    delegate: MenuItem {
+                        id: recentItem
+                        required property string modelData
+                        required property int index
+                        // The file name; a `&` in it is not a mnemonic
+                        // (AC-UI-001.3).
+                        text: modelData.split(/[\\/]/).pop().replace(/&/g, "&&")
+                        onTriggered: mpvPlayer.openRecent(index)
+                        // The full path tells files with the same name apart;
+                        // its own window, or the menu's window clips it.
+                        ToolTip {
+                            popupType: Popup.Window
+                            visible: recentItem.hovered
+                            delay: 500
+                            text: recentItem.modelData
+                        }
+                    }
+                    onObjectAdded: (index, object) => recentMenu.insertItem(index, object)
+                    onObjectRemoved: (index, object) => recentMenu.removeItem(object)
+                }
+                MenuSeparator {}
+                Action {
+                    text: qsTr("&Clear list")
+                    onTriggered: mpvPlayer.clearRecent()
+                }
+            }
+            MenuSeparator {}
+            Action {
+                text: qsTr("E&xit")
+                // The same shutdown as the close button, saving the state.
+                onTriggered: mainWindow.close()
             }
         }
     }
