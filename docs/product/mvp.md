@@ -465,7 +465,7 @@ Update this section in the same change that implements any part of the MVP.
   configuration folder out of virtualisation in the manifest or documents
   the real path and opens that one.
 - **Shortcuts on Windows** while mpv's own window has the focus (see area
-  3). _Handling:_ D-3.1, or mpv key bindings as for F11 and Esc.
+  3). _Handling:_ D-3.1, done in plan 21a: Qt handles all input.
 - **GPU detection picks the wrong `hwdec`.** _Handling:_ it only sets a
   default in a file the user can edit; `auto-safe` is the fallback.
 

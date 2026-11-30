@@ -57,10 +57,10 @@ explicitly confirmed; they can be revisited cheaply.
 
 - **D-3.1** On Linux, **Qt handles all input over the video**: the video
   surface ignores input, so double-click, cursor hiding and shortcuts are
-  QML, and mpv only receives commands. The Windows prototype instead lets
-  mpv's window handle the mouse; the real app should move Windows to host
-  input too, so both platforms share one input path. _(My call.)_ (Linux
-  prototype, 2026-11-29.)
+  QML, and mpv only receives commands. Windows does the same: Kinoteka's
+  video host window is transparent to the mouse and mpv's window stays
+  disabled, so both platforms share one input path. _(My call.)_ (Linux
+  prototype, 2026-11-29; Windows in plan 21a, 2026-11-30.)
 
 ## Consequences for the architecture
 

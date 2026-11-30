@@ -156,11 +156,10 @@ window on Wayland (D-1.2).
 
 These work wherever the focus is in Kinoteka's main window, the full-screen
 controls included, and whether or not a file is loaded (Space does nothing
-then). On Linux, Qt handles all input over the video (D-3.1). On Windows,
-mpv's video window takes the keyboard and mouse when it has the focus, so
-each shortcut is bound twice: as a Qt shortcut and as an mpv key binding,
-as F11 and Esc are now. Moving Windows input to Qt (D-3.1) stays deferred.
-_(My call.)_
+then). Qt handles all keyboard and mouse input on both platforms, the video
+included (D-3.1); mpv's video window takes no input, so the video can't be
+dragged and the shortcuts match keys, not the characters they type. (Owner
+report, 2026-11-30.)
 
 In full screen, the cursor over the video is hidden after 2 seconds without
 mouse movement and shown again when the mouse moves, as in the prototypes.
@@ -170,7 +169,8 @@ mouse movement and shown again when the mouse moves, as in the prototypes.
 - **AC-UI-003.1** Each input in the table does its action, in the window and
   in full screen, on both platforms.
 - **AC-UI-003.2** On Windows, each shortcut also works after a click on the
-  video, when mpv's video window has the keyboard focus.
+  video, and a press and drag on the video does nothing. (Owner report,
+  2026-11-30.)
 - **AC-UI-003.3** While a menu is open, keys go to the menu: Space activates
   the highlighted entry, it doesn't play or pause. Shortcuts don't fire while
   a dialog of Kinoteka's (the file dialog, a message, About) has the focus.
@@ -183,10 +183,9 @@ mouse movement and shown again when the mouse moves, as in the prototypes.
 - **AC-UI-003.6** Ctrl+O in full screen shows the file dialog above the
   video; if a platform shows it below the video, Kinoteka leaves full screen
   first. _(My call.)_
-- **AC-UI-003.7** Shortcuts still work with a non-Latin keyboard layout
-  active (Russian): Ctrl+O is the key marked `O`. Where mpv's binding on
-  Windows can't do this, the README says so as a known limitation.
-  _(My call.)_
+- **AC-UI-003.7** Shortcuts work with any keyboard layout active: Ctrl+O is
+  the key marked `O` on a Russian (standard or Mnemonic) or any other
+  layout. (Owner report, 2026-11-30.)
 - **AC-UI-003.8** In full screen the cursor over the video hides after 2
   seconds without movement and comes back when the mouse moves; it never
   hides over the expanded full-screen controls.

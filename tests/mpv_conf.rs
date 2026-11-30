@@ -155,12 +155,14 @@ fn ac_conf_004_6_builtin_profiles_applied_later_change_nothing() {
 }
 
 #[test]
-fn guarded_options_skip_what_kinoteka_changes_itself() {
+fn guarded_options_skip_before_init_and_unlisted() {
     let own = [("vo", "gpu-next"), ("cursor-autohide", "no"), ("wid", "1"), ("log-file", "x")];
     let guarded = guarded_options(&own);
     assert!(guarded.contains(&"vo"));
     assert!(guarded.contains(&"force-window"));
-    for name in ["cursor-autohide", "wid", "log-file"] {
+    // Qt hides the cursor now; mpv's setting stays as Kinoteka set it.
+    assert!(guarded.contains(&"cursor-autohide"));
+    for name in ["wid", "log-file"] {
         assert!(!guarded.contains(&name), "{name}");
     }
 }

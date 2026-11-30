@@ -151,11 +151,6 @@ pub mod qobject {
         /// reached: the message window's title and plain text (REQ-PLAY-008).
         #[qsignal]
         fn error_occurred(self: Pin<&mut Player>, title: QString, text: QString);
-
-        /// Ctrl+O pressed while mpv's video window has the keyboard (Windows,
-        /// REQ-UI-003): QML opens the file dialog.
-        #[qsignal]
-        fn open_requested(self: Pin<&mut Player>);
     }
 
     impl cxx_qt::Threading for Player {}
@@ -183,14 +178,12 @@ use crate::folder::{FileStatus, Neighbours, file_status, neighbours, open_dialog
 #[cfg(windows)]
 use crate::geometry::physical_rect;
 use crate::messages::{self, Message};
-#[cfg(windows)]
-use crate::mpv::config::mpv_keybindings;
 use crate::mpv::config::{guarded_options, mpv_options, start_mpv};
 use crate::mpv::{Mpv, MpvEvent, log_level};
 use crate::paths::{is_url, url_to_path};
 use crate::playback::{
-    LoadKind, PlaybackState, UiRequest, due_for_save, ended_file, loadfile_command, parse_mute, parse_volume,
-    seek_command, slider_volume, ui_request, volume_command,
+    LoadKind, PlaybackState, due_for_save, ended_file, loadfile_command, parse_mute, parse_volume, seek_command,
+    slider_volume, volume_command,
 };
 use crate::state::{AppState, Saver};
 use crate::tracks::{TrackKind, TrackMenu, menu, read_tracks, select_command};
@@ -380,12 +373,6 @@ impl qobject::Player {
             v if v.is_null() => return log::error!("video item has no window"),
             v => v,
         };
-        #[cfg(windows)]
-        for (key, cmd) in mpv_keybindings() {
-            if let Err(e) = mpv.command(&["keybind", key, cmd]) {
-                log::error!("{e}");
-            }
-        }
         let mpv_version = mpv.get_property_string("mpv-version").unwrap_or_default();
         log::info!("mpv-version = {mpv_version}");
         log::info!("ffmpeg-version = {}", mpv.get_property_string("ffmpeg-version").unwrap_or_default());
@@ -593,10 +580,6 @@ impl qobject::Player {
             return;
         }
         self.as_mut().rust_mut().fullscreen = on;
-        if let Some(mpv) = &self.mpv {
-            // Hide the cursor over the video after 2 s, in full screen only.
-            let _ = mpv.set_property_string("cursor-autohide", if on { "2000" } else { "no" });
-        }
         self.fullscreen_changed();
     }
 
@@ -835,13 +818,6 @@ impl qobject::Player {
         if e == MpvEvent::VideoReconfig {
             self.as_mut().apply_video_color();
         }
-        #[cfg(windows)]
-        if e == MpvEvent::VideoReconfig {
-            // mpv (re)created its window, disabled; give it the mouse back.
-            if let Some(host) = &self.host {
-                host.enable_children();
-            }
-        }
         // AppState follows what mpv has; the saves a file stop, the 30 s save
         // and shutdown already do write it (REQ-PLAY-007).
         match e {
@@ -864,14 +840,8 @@ impl qobject::Player {
             }
             _ => {}
         }
-        if let MpvEvent::ClientMessage(args) = &e {
-            match ui_request(args) {
-                Some(UiRequest::ToggleFullscreen) => self.as_mut().toggle_fullscreen(),
-                Some(UiRequest::ExitFullscreen) => self.as_mut().exit_fullscreen(),
-                Some(UiRequest::TogglePause) => self.as_mut().toggle_pause(),
-                Some(UiRequest::Open) => self.as_mut().open_requested(),
-                None => {}
-            }
+        // No key bindings send messages any more: Qt handles input (D-3.1).
+        if let MpvEvent::ClientMessage(_) = &e {
             return;
         }
         // mpv ended the file itself (a file dropped on its window, a playlist
