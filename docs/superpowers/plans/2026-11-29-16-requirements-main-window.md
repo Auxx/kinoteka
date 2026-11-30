@@ -23,8 +23,11 @@ D-1.1, D-1.2, D-3.1.
 - The format of `docs/requirements/releases.md` (plan 01).
 - Decisions the later plans make, written in now for the owner's review
   _(plan's calls)_:
-  - Icons are SVG files bundled with Kinoteka (`qml/icons/`), drawn for it,
-    tinted with the style's text colour; the same set on both platforms.
+  - Icons come from the platform's icon theme by their freedesktop names
+    (Segoe Fluent Icons on Windows, the user's theme on Linux), with
+    Breeze's copies bundled as the fallback; tinted with the style's
+    text colour. (Owner decision, 2026-11-30, replacing a bundled set drawn
+    for Kinoteka.)
   - Shortcuts are bound twice: as Qt shortcuts, and as mpv key bindings on
     Windows for when mpv's video window has the focus (as F11 and Esc are
     now). Moving Windows input to Qt (D-3.1) stays deferred.

@@ -273,9 +273,10 @@ overlay _(My call)_):
   (Play/Pause shows a play or pause icon instead of text), the time text
   (`position / duration`, as now), empty space, **Mute** (icon shows muted or
   not) and the **volume slider**.
-- Icon buttons have tooltips. The icons' source (theme icons or bundled
-  ones) is the builder's choice, as long as both platforms show the same
-  set. _(My call.)_
+- Icon buttons have tooltips. The icons come from the platform's icon theme
+  (Segoe Fluent Icons on Windows, the user's theme on Linux, Breeze on KDE),
+  with Breeze's copies bundled as the fallback. (Owner decision,
+  2026-11-30.)
 
 **Keyboard and mouse.**
 

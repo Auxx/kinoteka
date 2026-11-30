@@ -81,11 +81,20 @@ holds:
   duration); empty space; **Mute** as an icon button; the volume slider
   (0–100).
 
-The icons are SVG files bundled with Kinoteka (`qml/icons/`), drawn for it,
-and tinted with the style's text colour, so they follow light and dark
-themes; both platforms show the same set. _(My call.)_ Each icon button has a
-tooltip. No control in the bar takes the keyboard focus, so a shortcut like
-Space always reaches Kinoteka (REQ-UI-003). _(My call.)_
+The icons come from the platform's icon theme, by their standard
+freedesktop names (`media-skip-backward`, `media-playback-start`,
+`media-playback-pause`, `media-skip-forward`, `audio-volume-high`,
+`audio-volume-muted`), so they look like the system's own: on Windows the
+Segoe Fluent Icons glyphs Qt maps those names to, on Linux the user's icon
+theme (Breeze on KDE). Kinoteka bundles Breeze's copies of these six icons
+and uses one whenever the theme lacks it or no theme is known (the AppImage,
+which runs without KDE's platform theme). Icons are tinted with the style's
+text colour, so they follow light and dark themes. (Owner decision,
+2026-11-30.)
+
+Each icon button has a tooltip. No control in the bar takes the keyboard
+focus, so a shortcut like Space always reaches Kinoteka (REQ-UI-003).
+_(My call.)_
 
 In full screen the control bar is replaced by the **full-screen controls**:
 the same bar, over the bottom of the video. They are collapsed to a thin,
@@ -103,8 +112,9 @@ window on Wayland (D-1.2).
   remaining width, Mute and the volume slider. At the window's minimum width
   nothing overlaps; the space shrinks first.
 - **AC-UI-002.2** Previous and Next are enabled as AC-PLAY-002.2 says.
-  Play/Pause is disabled with no file loaded; it shows a play icon when paused, at the
-  end of a file or with no file, and a pause icon while playing. Its tooltip
+  Play/Pause is disabled with no file loaded; it shows a play icon when
+  paused, at the end of a file or with no file, and a pause icon while
+  playing. Its tooltip
   says what a click does: `Play` or `Pause`. The others' tooltips are
   `Previous`, `Next`, and `Mute` or `Unmute`. _(My call.)_
 - **AC-UI-002.3** The full-screen controls have every control the control
@@ -116,12 +126,16 @@ window on Wayland (D-1.2).
 - **AC-UI-002.5** Mute shows a muted icon while muted and the volume icon
   otherwise; the volume slider shows the volume and is disabled while muted
   (AC-PLAY-007.2).
-- **AC-UI-002.6** The icons are visible and tinted to the text colour in the
-  light and the dark theme of each platform's style, and both platforms show
-  the same icons. _(My call.)_
-- **AC-UI-002.7** Tooltips appear above the video, in the window and in
+- **AC-UI-002.6** The icons are the platform's: Segoe Fluent Icons glyphs
+  on Windows 11, the icon theme's on Linux (Breeze on KDE). Each is visible
+  and tinted to the text colour in the light and the dark theme of each
+  platform's style.
+- **AC-UI-002.7** Every icon shows in every package and development build:
+  where the icon theme lacks one, or no theme is known (the AppImage),
+  Kinoteka's bundled Breeze copy is used. No button is ever blank.
+- **AC-UI-002.8** Tooltips appear above the video, in the window and in
   full screen (D-1.2).
-- **AC-UI-002.8** In full screen, the full-screen controls are collapsed
+- **AC-UI-002.9** In full screen, the full-screen controls are collapsed
   until the mouse enters the strip at the bottom edge, and collapse when it
   leaves; a drag on the seek bar or the volume slider that ends outside them
   collapses them only once the button is released.
