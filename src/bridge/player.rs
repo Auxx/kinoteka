@@ -407,9 +407,13 @@ impl qobject::Player {
     }
 
     fn open_url(self: Pin<&mut Self>, url: &QString) {
-        match url_to_path(&url.to_string()) {
+        let url = url.to_string();
+        match url_to_path(&url) {
             Ok(path) => self.open_path(path),
-            Err(e) => log::error!("{e}"),
+            Err(e) => {
+                log::error!("{e}");
+                self.show_message(messages::not_local(&url));
+            }
         }
     }
 
@@ -614,8 +618,9 @@ impl qobject::Player {
             // No events will follow: it failed as a file does (AC-PLAY-002.2).
             // The file before goes on playing, and its positions stay its own.
             Some(Err(e)) => {
-                log::error!("{e}");
+                log::error!("can't play {}: {e}", path.display());
                 self.as_mut().update_neighbours();
+                self.show_message(messages::cannot_play(&path, &e.to_string()));
             }
             None => {}
         }

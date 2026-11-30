@@ -25,6 +25,16 @@ pub fn recent_file_missing(path: &Path) -> Message {
     }
 }
 
+/// The message for a file the file dialog gave as a URL that isn't a local
+/// file (`smb://…`): mpv is never asked, so the reason is Kinoteka's
+/// (AC-PLAY-008.1). The URL is shown as it is, since there is no local name.
+pub fn not_local(url: &str) -> Message {
+    Message {
+        title: "Can't play this file".into(),
+        text: format!("{url}\n\nKinoteka can only play files on this computer or on a mounted drive."),
+    }
+}
+
 /// The file name alone, not the full path; the whole path if it has none.
 fn name(path: &Path) -> String {
     path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned()
@@ -63,6 +73,22 @@ mod tests {
         );
     }
 
+    #[test]
+    fn ac_play_008_1_not_local_text() {
+        assert_eq!(
+            not_local("smb://nas/films/Ep%201.mkv"),
+            Message {
+                title: "Can't play this file".into(),
+                text: "smb://nas/films/Ep%201.mkv\n\n\
+                       Kinoteka can only play files on this computer or on a mounted drive."
+                    .into(),
+            }
+        );
+    }
+
+    // The texts are plain text and are never escaped; QML shows them with
+    // `Text.PlainText` (qml/ErrorDialog.qml), which is what keeps a name like
+    // this from being read as markup (AC-PLAY-008.5).
     #[test]
     fn names_are_not_markup() {
         let path = Path::new("/x/<b>&amp;.mkv");
