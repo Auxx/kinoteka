@@ -5,6 +5,8 @@ pub mod qobject {
     unsafe extern "C++" {
         include!("cxx-qt-lib/qstring.h");
         type QString = cxx_qt_lib::QString;
+        include!("cxx-qt-lib/qstringlist.h");
+        type QStringList = cxx_qt_lib::QStringList;
 
         include!("helpers.h");
         type QQuickItem;
@@ -39,6 +41,8 @@ pub mod qobject {
         #[qproperty(bool, has_previous)]
         #[qproperty(bool, has_next)]
         #[qproperty(bool, fullscreen, READ, NOTIFY)]
+        /// Recent files: full paths, newest first (REQ-PLAY-005).
+        #[qproperty(QStringList, recent_files, READ, NOTIFY)]
         type Player = super::PlayerRust;
 
         /// Creates the video child window inside `item`'s window and starts mpv.
@@ -65,6 +69,15 @@ pub mod qobject {
         /// Next button: the file after the current one in the folder list.
         #[qinvokable]
         fn play_next(self: Pin<&mut Player>);
+
+        /// Recent files entry `index`: opens it at its saved position, or
+        /// removes it when the file no longer exists (AC-PLAY-005.3, 005.4).
+        #[qinvokable]
+        fn open_recent(self: Pin<&mut Player>, index: i32);
+
+        /// Empties Recent files, with every saved position (AC-PLAY-005.5).
+        #[qinvokable]
+        fn clear_recent(self: Pin<&mut Player>);
 
         /// Play/Pause button.
         #[qinvokable]
@@ -95,9 +108,10 @@ pub mod qobject {
 use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::pin::Pin;
+use std::time::Instant;
 
 use cxx_qt::{CxxQtType, Threading};
-use cxx_qt_lib::QString;
+use cxx_qt_lib::{QString, QStringList};
 
 use crate::app_dirs;
 #[cfg(target_os = "linux")]
@@ -115,8 +129,9 @@ use crate::geometry::physical_rect;
 use crate::mpv::config::mpv_keybindings;
 use crate::mpv::config::{guarded_options, mpv_options, start_mpv};
 use crate::mpv::{Mpv, MpvEvent, log_level};
-use crate::paths::url_to_path;
-use crate::playback::{FsRequest, PlaybackState, fs_request, seek_command};
+use crate::paths::{is_url, url_to_path};
+use crate::playback::{FsRequest, PlaybackState, due_for_save, fs_request, loadfile_command, seek_command};
+use crate::state::{AppState, Saver};
 #[cfg(windows)]
 use crate::video_host::VideoHost;
 
@@ -132,10 +147,23 @@ pub struct PlayerRust {
     has_previous: bool,
     has_next: bool,
     fullscreen: bool,
+    recent_files: QStringList,
     state: PlaybackState,
+    /// Recent files, saved positions, volume: `state.json` (plan 10).
+    app_state: AppState,
+    /// Writes `state.json` off the UI thread.
+    saver: Saver,
+    /// When `state.json` was last saved, for the save every 30 s.
+    last_save: Instant,
     /// The current file: the one most recently opened, even if it failed
     /// (REQ-PLAY-002). `None` until the first file is opened.
     current_path: Option<PathBuf>,
+    /// The file asked for with `loadfile`, until it loads or fails.
+    requested_path: Option<PathBuf>,
+    /// The file mpv has loaded, whose position mpv reports: positions are
+    /// recorded for it (REQ-PLAY-004). It differs from `current_path` while a
+    /// new file loads, after one fails, and for a URL (never recorded).
+    playing_path: Option<PathBuf>,
     // Windows: mpv must shut down before its window goes away. Linux: the
     // video surface (and its render context) must go before mpv, because
     // mpv_terminate_destroy waits for the render context to be freed.
@@ -149,6 +177,7 @@ pub struct PlayerRust {
 impl Default for PlayerRust {
     fn default() -> Self {
         let o = options();
+        let app_state = AppState::load(&app_dirs::data_dir());
         Self {
             initial_screen: o.screen.map_or(-1, |s| s as i32),
             quit_after: o.quit_after.map_or(0, |s| s as i32),
@@ -161,8 +190,14 @@ impl Default for PlayerRust {
             has_previous: false,
             has_next: false,
             fullscreen: false,
+            recent_files: recent_list(&app_state),
             state: PlaybackState::default(),
+            app_state,
+            saver: Saver::new(app_dirs::data_dir()),
+            last_save: Instant::now(),
             current_path: None,
+            requested_path: None,
+            playing_path: None,
             mpv: None,
             #[cfg(windows)]
             host: None,
@@ -318,6 +353,27 @@ impl qobject::Player {
         }
     }
 
+    fn open_recent(mut self: Pin<&mut Self>, index: i32) {
+        let Some(path) = usize::try_from(index).ok().and_then(|i| self.app_state.recent_paths().into_iter().nth(i))
+        else {
+            return;
+        };
+        if path.exists() {
+            return self.open_path(path);
+        }
+        // Plan 15 adds the message window (AC-PLAY-005.4).
+        log::warn!("{} no longer exists; removed it from Recent files", path.display());
+        self.as_mut().rust_mut().app_state.remove(&path);
+        self.as_mut().save_state();
+        self.refresh_recent();
+    }
+
+    fn clear_recent(mut self: Pin<&mut Self>) {
+        self.as_mut().rust_mut().app_state.clear_recent();
+        self.as_mut().save_state();
+        self.refresh_recent();
+    }
+
     fn toggle_pause(mut self: Pin<&mut Self>) {
         for cmd in self.as_mut().rust_mut().state.toggle_commands() {
             self.run(&cmd);
@@ -358,7 +414,11 @@ impl qobject::Player {
                 log::debug!("{p} = {}", mpv.get_property_string(p).unwrap_or_default());
             }
         }
+        // Also with no file open: the volume is saved here too (plan 14).
+        self.as_mut().file_stopped(false);
         let mut rust = self.as_mut().rust_mut();
+        // The last state reaches the disk before Kinoteka exits.
+        rust.saver.finish();
         #[cfg(target_os = "linux")]
         {
             rust.video = None;
@@ -422,20 +482,89 @@ impl qobject::Player {
     ///
     /// The path is only made absolute: removing `..` as text would be wrong
     /// after a symbolic link on Linux (Windows removes it as the OS does).
+    ///
+    /// The file playing is stopped first, so its position is saved; the new
+    /// one goes to the top of Recent files and starts at its saved position
+    /// (REQ-PLAY-004, REQ-PLAY-005). Reopening the file that is playing
+    /// restarts it where it is.
     fn open_path(mut self: Pin<&mut Self>, path: PathBuf) {
         let path = std::path::absolute(&path).unwrap_or(path);
-        log::debug!("command loadfile {path:?}");
-        let args = [OsStr::new("loadfile"), path.as_os_str(), OsStr::new("replace")];
+        self.as_mut().record_stop(false);
+        let start = self.app_state.resume_position(&path);
+        self.as_mut().rust_mut().app_state.opened(&path);
+        self.as_mut().save_state();
+        self.as_mut().refresh_recent();
+        let cmd = loadfile_command(path.as_os_str(), start);
+        log::debug!("command {cmd:?}");
+        let args: Vec<&OsStr> = cmd.iter().map(|a| a.as_os_str()).collect();
         let sent = self.mpv.as_ref().map(|mpv| mpv.command_os(&args));
-        self.as_mut().rust_mut().current_path = Some(path);
+        self.as_mut().rust_mut().current_path = Some(path.clone());
         match sent {
-            Some(Ok(())) => self.as_mut().rust_mut().state.start_loading(),
+            Some(Ok(())) => {
+                let mut rust = self.as_mut().rust_mut();
+                rust.requested_path = Some(path);
+                rust.state.start_loading();
+            }
             // No events will follow: it failed as a file does (AC-PLAY-002.2).
+            // The file before goes on playing, and its positions stay its own.
             Some(Err(e)) => {
                 log::error!("{e}");
                 self.as_mut().update_neighbours();
             }
             None => {}
+        }
+    }
+
+    /// Records that the current file stopped where mpv last reported it, and
+    /// saves `state.json` (REQ-PLAY-004). `at_end`: it played to the end.
+    fn file_stopped(mut self: Pin<&mut Self>, at_end: bool) {
+        self.as_mut().record_stop(at_end);
+        self.save_state();
+    }
+
+    /// Records the position of the file mpv has loaded in Recent files,
+    /// without saving.
+    fn record_stop(self: Pin<&mut Self>, at_end: bool) {
+        let mut rust = self.rust_mut();
+        let rust = &mut *rust;
+        let s = &rust.state;
+        if let (Some(path), Some(position), true) = (&rust.playing_path, s.position, s.has_file) {
+            rust.app_state.stopped(path, position, s.duration, at_end || s.eof);
+        }
+    }
+
+    /// Queues `state.json` to be written; playback goes on if it can't be
+    /// (AC-PLAY-004.6).
+    fn save_state(mut self: Pin<&mut Self>) {
+        self.saver.save(&self.app_state);
+        self.as_mut().rust_mut().last_save = Instant::now();
+    }
+
+    /// A file mpv opened itself (dropped on its window, a playlist entry)
+    /// becomes the current file too (REQ-PLAY-002). A local file also goes on
+    /// Recent files and starts at its saved position (REQ-PLAY-004,
+    /// REQ-PLAY-005); a URL doesn't.
+    fn mpv_opened(mut self: Pin<&mut Self>, path: String) {
+        let url = is_url(&path);
+        let path = PathBuf::from(path);
+        self.as_mut().rust_mut().current_path = Some(path.clone());
+        if url {
+            return;
+        }
+        if let Some(start) = self.app_state.resume_position(&path) {
+            self.run(&seek_command(start, true));
+        }
+        self.as_mut().rust_mut().app_state.opened(&path);
+        self.as_mut().rust_mut().playing_path = Some(path);
+        self.as_mut().save_state();
+        self.refresh_recent();
+    }
+
+    fn refresh_recent(mut self: Pin<&mut Self>) {
+        let list = recent_list(&self.app_state);
+        if list != self.recent_files {
+            self.as_mut().rust_mut().recent_files = list;
+            self.recent_files_changed();
         }
     }
 
@@ -490,15 +619,35 @@ impl qobject::Player {
             }
             return;
         }
-        // A file mpv opened itself (dropped on its window, a playlist entry)
-        // becomes the current file too (REQ-PLAY-002).
-        if e == MpvEvent::FileLoaded
-            && !self.state.is_loading()
-            && let Some(path) = self.mpv.as_ref().and_then(|mpv| mpv.get_property_string("path"))
-        {
-            self.as_mut().rust_mut().current_path = Some(PathBuf::from(path));
+        // mpv ended the file itself (a file dropped on its window, a playlist
+        // entry): it stopped where it was (REQ-PLAY-004).
+        // A file Kinoteka replaced was recorded in `open_path`.
+        if matches!(e, MpvEvent::EndFile { .. }) {
+            if !self.state.is_loading() {
+                self.as_mut().file_stopped(false);
+            }
+            self.as_mut().rust_mut().playing_path = None;
+        }
+        if e == MpvEvent::FileLoaded {
+            if self.state.is_loading() {
+                let mut rust = self.as_mut().rust_mut();
+                rust.playing_path = rust.requested_path.take();
+            } else if let Some(path) = self.mpv.as_ref().and_then(|mpv| mpv.get_property_string("path")) {
+                self.as_mut().mpv_opened(path);
+            }
         }
         let ended = self.as_mut().rust_mut().state.apply(&e);
+        if !self.state.is_loading() {
+            self.as_mut().rust_mut().requested_path = None;
+        }
+        // While a file plays, its position is saved every 30 s (AC-PLAY-004.2).
+        if matches!(e, MpvEvent::TimePos(Some(_)))
+            && self.state.has_file
+            && !self.state.paused
+            && due_for_save(self.last_save, Instant::now())
+        {
+            self.as_mut().file_stopped(false);
+        }
         // The file asked for starts playing (REQ-PLAY-002).
         for cmd in self.as_mut().rust_mut().state.take_load_commands() {
             self.run(&cmd);
@@ -515,9 +664,18 @@ impl qobject::Player {
         if matches!(e, MpvEvent::FileLoaded | MpvEvent::EndFile { error: Some(_) }) {
             self.as_mut().update_neighbours();
         }
+        // The end of a file is a stop: it is finished (AC-PLAY-004.3).
+        if ended {
+            self.as_mut().file_stopped(true);
+        }
         // Auto-advance (REQ-PLAY-003); after the last file, stay on its last frame.
         if ended && let Some(next) = self.as_mut().update_neighbours().next {
             self.open_path(next);
         }
     }
+}
+
+/// Recent files as QML gets them: full paths, newest first.
+fn recent_list(state: &AppState) -> QStringList {
+    state.recent_paths().iter().map(|p| QString::from(&*p.to_string_lossy())).collect()
 }

@@ -54,8 +54,13 @@ fn main() {
         link_mpv();
         println!("cargo::rerun-if-changed={MPV_DIR}");
     } else {
-        // System libmpv (Fedora's mpv-devel).
-        pkg_config::probe_library("mpv").expect("libmpv not found; install mpv-devel (see README.md)");
+        // System libmpv (Fedora's mpv-devel). mpv.pc carries the client API
+        // version: 2.3 is mpv 0.38, the first whose `loadfile` takes the index
+        // argument that the resume command (`start=`) needs.
+        pkg_config::Config::new()
+            .atleast_version("2.3")
+            .probe("mpv")
+            .expect("libmpv 2.3 (mpv 0.38) or newer not found; install mpv-devel (see README.md)");
         // The video surface drives its own EGL on the Wayland surface.
         for lib in ["egl", "wayland-egl", "wayland-client"] {
             pkg_config::probe_library(lib).unwrap_or_else(|e| panic!("{lib} not found: {e}"));

@@ -3,6 +3,8 @@
 
 use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
+use std::sync::mpsc::{Sender, channel};
+use std::thread::JoinHandle;
 
 use serde::{Deserialize, Serialize};
 
@@ -155,6 +157,59 @@ impl AppState {
 
     fn index_of(&self, normalized: &Path) -> Option<usize> {
         self.recent.iter().position(|r| same_path(&r.path, normalized))
+    }
+}
+
+/// Writes `state.json` on its own thread, so a slow disk never holds up the
+/// UI. Saves are written in order; when several are queued only the newest
+/// is written. Errors are logged and playback goes on (AC-PLAY-004.6).
+pub struct Saver {
+    tx: Option<Sender<AppState>>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Saver {
+    pub fn new(data_dir: PathBuf) -> Saver {
+        let (tx, rx) = channel::<AppState>();
+        let thread = std::thread::Builder::new().name("state-saver".into()).spawn(move || {
+            while let Ok(mut state) = rx.recv() {
+                while let Ok(newer) = rx.try_recv() {
+                    state = newer;
+                }
+                if let Err(e) = state.save(&data_dir) {
+                    log::error!("can't save {STATE_FILE}: {e}");
+                }
+            }
+        });
+        match thread {
+            Ok(thread) => Saver { tx: Some(tx), thread: Some(thread) },
+            Err(e) => {
+                log::error!("can't start the thread that saves {STATE_FILE}: {e}; not saving");
+                Saver { tx: None, thread: None }
+            }
+        }
+    }
+
+    /// Queues `state` to be written.
+    pub fn save(&self, state: &AppState) {
+        if let Some(tx) = &self.tx {
+            let _ = tx.send(state.clone());
+        }
+    }
+
+    /// Writes what is queued and stops the thread; later saves are ignored.
+    /// Call before exit, so the last state reaches the disk.
+    pub fn finish(&mut self) {
+        self.tx = None;
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+impl Drop for Saver {
+    fn drop(&mut self) {
+        self.finish();
     }
 }
 
@@ -492,5 +547,26 @@ mod tests {
         state.opened(Path::new("a.mkv"));
         assert_eq!(state.recent_paths(), vec![p("a.mkv")]);
         assert!(state.recent_paths()[0].is_absolute());
+    }
+
+    #[test]
+    fn the_saver_writes_the_latest_state() {
+        let t = tempfile::tempdir().unwrap();
+        let mut saver = Saver::new(t.path().to_path_buf());
+        saver.save(&state_with(&["a.mkv"]));
+        saver.save(&state_with(&["b.mkv", "a.mkv"]));
+        saver.finish();
+        assert_eq!(AppState::load(t.path()).recent_paths(), vec![p("b.mkv"), p("a.mkv")]);
+    }
+
+    #[test]
+    fn the_saver_ignores_saves_after_finish() {
+        let t = tempfile::tempdir().unwrap();
+        let mut saver = Saver::new(t.path().to_path_buf());
+        saver.save(&state_with(&["a.mkv"]));
+        saver.finish();
+        saver.save(&state_with(&["b.mkv"]));
+        saver.finish();
+        assert_eq!(AppState::load(t.path()).recent_paths(), vec![p("a.mkv")]);
     }
 }

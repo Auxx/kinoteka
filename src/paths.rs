@@ -12,6 +12,16 @@ pub fn url_to_path(url: &str) -> Result<PathBuf, String> {
     parsed.to_file_path().map_err(|()| format!("not a local file path: {url}"))
 }
 
+/// Whether mpv's `path` is a URL (`https://…`, `dvd://…`) rather than a file
+/// path: a scheme (a letter, then letters, digits, `+`, `-`, `.`) and `://`.
+/// A Windows drive (`C:\`) has no `//` after the colon.
+pub fn is_url(path: &str) -> bool {
+    let Some((scheme, _)) = path.split_once("://") else { return false };
+    let mut chars = scheme.chars();
+    chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -32,6 +42,18 @@ mod tests {
     #[test]
     fn url_to_path_unc() {
         assert_eq!(url_to_path("file://server/share/x.mkv").unwrap(), PathBuf::from(r"\\server\share\x.mkv"));
+    }
+
+    #[test]
+    fn urls_are_not_file_paths() {
+        assert!(is_url("https://host/v.mp4"));
+        assert!(is_url("dvd://1"));
+        assert!(is_url("ytdl://x"));
+        assert!(!is_url("/home/u/v.mkv"));
+        assert!(!is_url(r"C:\Videos\v.mkv"));
+        assert!(!is_url(r"\\server\share\v.mkv"));
+        assert!(!is_url("://x"));
+        assert!(!is_url("a b://c"));
     }
 
     #[test]
