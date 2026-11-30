@@ -1,5 +1,8 @@
 //! Playback state mirrored from mpv, and the commands the controls send.
 
+use std::ffi::{OsStr, OsString};
+use std::time::{Duration, Instant};
+
 use crate::mpv::MpvEvent;
 use crate::mpv::config::{MSG_EXIT_FS, MSG_TOGGLE_FS};
 
@@ -138,10 +141,34 @@ pub fn seek_command(seconds: f64, exact: bool) -> Vec<String> {
     vec!["seek".into(), seconds.to_string(), mode.into()]
 }
 
+/// How often the position of a playing file is saved, so a crash loses at
+/// most this much (AC-PLAY-004.2).
+pub const SAVE_EVERY: Duration = Duration::from_secs(30);
+
+/// Whether [`SAVE_EVERY`] has passed since the save at `last`.
+pub fn due_for_save(last: Instant, now: Instant) -> bool {
+    now.saturating_duration_since(last) >= SAVE_EVERY
+}
+
+/// The `loadfile` command for `path`, starting at `start` seconds when the
+/// file has a saved position (REQ-PLAY-004). The path stays an `OsStr`: on
+/// Linux a file name need not be text. `f64`'s `Display` always writes a dot,
+/// whatever the locale.
+pub fn loadfile_command(path: &OsStr, start: Option<f64>) -> Vec<OsString> {
+    let mut cmd: Vec<OsString> = vec!["loadfile".into(), path.into(), "replace".into()];
+    if let Some(s) = start {
+        // mpv >= 0.38 takes the playlist index before the per-file options.
+        cmd.push("-1".into());
+        cmd.push(format!("start={s}").into());
+    }
+    cmd
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::mpv::MpvEvent;
+    use std::time::{Duration, Instant};
 
     fn cmds(v: &[&[&str]]) -> Vec<Vec<String>> {
         v.iter().map(|c| c.iter().map(|s| s.to_string()).collect()).collect()
@@ -308,6 +335,32 @@ mod tests {
         let mut s = PlaybackState::default();
         s.apply(&MpvEvent::FileLoaded);
         assert_eq!(s.take_load_commands(), cmds(&[]));
+    }
+
+    #[test]
+    fn loadfile_without_a_position() {
+        let p = std::ffi::OsStr::new("/v/a.mkv");
+        assert_eq!(loadfile_command(p, None), ["loadfile", "/v/a.mkv", "replace"]);
+    }
+
+    #[test]
+    fn loadfile_with_a_position() {
+        let p = std::ffi::OsStr::new("/v/a.mkv");
+        assert_eq!(loadfile_command(p, Some(1164.2)), ["loadfile", "/v/a.mkv", "replace", "-1", "start=1164.2"]);
+    }
+
+    #[test]
+    fn due_after_30s() {
+        let t = Instant::now();
+        assert!(due_for_save(t, t + SAVE_EVERY));
+        assert!(due_for_save(t, t + Duration::from_secs(45)));
+    }
+
+    #[test]
+    fn not_due_before_30s() {
+        let t = Instant::now();
+        assert!(!due_for_save(t, t));
+        assert!(!due_for_save(t, t + Duration::from_millis(29_999)));
     }
 
     #[test]
