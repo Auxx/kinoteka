@@ -26,17 +26,20 @@ MenuItem {
         checked: item.active
         ActionGroup.group: item.group
         onTriggered: item.chosen(item.trackIndex)
+        // The bullet always shows mpv's active track (AC-UI-001.5). A click
+        // checks the clicked entry and the exclusive group unchecks the
+        // previous one; KDE's mnemonic toggles an entry without triggering
+        // it. Whatever changed it, the entry takes its value from the player
+        // again, after the change has finished (doing it at once fights the
+        // exclusive group); the bullet moves once mpv reports the switch.
+        onCheckedChanged: () => {
+            if (trackAction.checked !== item.active)
+                Qt.callLater(item.rebind)
+        }
     }
 
-    // The bullet always shows mpv's active track (AC-UI-001.5). A click
-    // checks the clicked entry and the exclusive group unchecks the previous
-    // one, so after any click every entry of the submenu takes its value
-    // from the player again; the bullet moves once mpv reports the switch.
-    Connections {
-        target: item.group
-        function onTriggered() {
-            trackAction.checked = Qt.binding(() => item.active)
-        }
+    function rebind() {
+        trackAction.checked = Qt.binding(() => item.active)
     }
 
     // The label shown as it is. The styles' own labels don't: KDE's shows
@@ -47,6 +50,9 @@ MenuItem {
         elide: Text.ElideRight
         verticalAlignment: Text.AlignVCenter
         font: item.font
+        // Clear of the radio bullet, which the styles draw at the same x.
+        leftPadding: !item.mirrored && item.indicator ? item.indicator.width + item.spacing : 0
+        rightPadding: item.mirrored && item.indicator ? item.indicator.width + item.spacing : 0
         color: item.highlighted ? item.palette.highlightedText : item.palette.text
     }
 }
