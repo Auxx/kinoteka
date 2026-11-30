@@ -27,7 +27,7 @@ pub struct PlaybackState {
     /// The playlist entry mpv started opening last (`StartFile`).
     started: Option<i64>,
     /// The file asked for starts playing once it loads, unless Play/Pause
-    /// was pressed while it loaded.
+    /// was pressed while it loaded with an earlier file still shown.
     play_on_load: bool,
 }
 
@@ -175,9 +175,9 @@ impl PlaybackState {
     /// Commands for the Play/Pause button. At the end of a file (mpv stays
     /// paused there because of keep-open) Play restarts from the beginning.
     /// The press also cancels the play on load of a file still loading:
-    /// the user's choice wins.
+    /// the user's choice wins. With no file shown it does nothing, like the
+    /// disabled button (REQ-UI-003), so the first file always starts playing.
     pub fn toggle_commands(&mut self) -> Vec<Vec<String>> {
-        // Like the disabled Play/Pause button: nothing without a file.
         if !self.has_file {
             return Vec::new();
         }

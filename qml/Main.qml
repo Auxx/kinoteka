@@ -25,7 +25,9 @@ ApplicationWindow {
             title: qsTr("&File")
             Action {
                 text: qsTr("&Open…")
-                shortcut: "Ctrl+O"
+                // Handed to the full-screen Shortcut below while the menu
+                // bar is hidden.
+                shortcut: mpvPlayer.fullscreen ? "" : "Ctrl+O"
                 onTriggered: fileDialog.open()
             }
             PopupMenu {
@@ -286,19 +288,30 @@ ApplicationWindow {
     // case where its video window has it (REQ-UI-003). Window shortcuts, not
     // application ones: an open menu is its own window and keeps Space for
     // itself, and a dialog of Kinoteka's takes no shortcuts (AC-UI-003.3).
-    // Ctrl+O is the File → Open action's.
+    // Toggles don't repeat while the key is held, as mpv's bindings don't.
     Shortcut {
         sequence: "Space"
         enabled: mpvPlayer.hasFile
+        autoRepeat: false
         onActivated: mpvPlayer.togglePause()
     }
     Shortcut {
         sequences: ["Alt+Return", "Alt+Enter"]
+        autoRepeat: false
         onActivated: mpvPlayer.toggleFullscreen()
     }
     Shortcut {
         sequence: "F11"
+        autoRepeat: false
         onActivated: mpvPlayer.toggleFullscreen()
+    }
+    // Ctrl+O is the File → Open action's while the menu bar shows; in full
+    // screen the menu bar is hidden, so this one takes over. Never both at
+    // once: two shortcuts with the same keys in one window block each other.
+    Shortcut {
+        sequence: "Ctrl+O"
+        enabled: mpvPlayer.fullscreen
+        onActivated: fileDialog.open()
     }
     Shortcut {
         sequence: "Esc"
