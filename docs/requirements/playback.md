@@ -200,9 +200,13 @@ position. The list and the positions survive restarts.
   Windows (`C:\A.mkv`, `c:\a.mkv`). _(My call.)_
 - **AC-PLAY-005.3** Choosing an entry opens its file, at its saved position
   (REQ-PLAY-004).
-- **AC-PLAY-005.4** Choosing an entry whose file no longer exists shows an
-  error (REQ-PLAY-008) and removes the entry, with its saved position.
-  _(My call.)_
+- **AC-PLAY-005.4** Choosing an entry whose file no longer exists (its
+  folder can be read, and the file isn't in it) shows an error
+  (REQ-PLAY-008) and removes the entry, with its saved position.
+  _(My call.)_ When the file's folder can't be read (an unplugged drive, a
+  network share that is down, a deleted folder), Kinoteka shows an error and
+  keeps the entry and its saved position, so the file can be played again
+  once the drive is back. (Owner decision, 2026-11-30.)
 - **AC-PLAY-005.5** The list can be cleared; clearing also drops every saved
   position. _(My call.)_
 - **AC-PLAY-005.6** After Kinoteka is closed and started again, the list and
@@ -276,7 +280,8 @@ _(My call.)_
 
 ## REQ-PLAY-008: Playback errors
 
-When a file can't be played, or a recent file no longer exists, Kinoteka
+When a file can't be played, or a recent file no longer exists or can't be
+reached, Kinoteka
 shows a non-modal message window with the file name and the reason (mpv's
 own reason for a file that can't be played); the prototypes only log it.
 _(My call.)_ The message is its own window above the video, in full screen
@@ -288,8 +293,10 @@ too (D-1.2). Nothing skips on to the next file on its own. _(My call.)_
   a non-modal message window with the file name and mpv's reason, and an OK
   button. Kinoteka stays responsive and nothing else is opened.
 - **AC-PLAY-008.2** A recent file that no longer exists shows a message
-  window with the file name, saying it was removed from Recent files
-  (AC-PLAY-005.4).
+  window with the file name, saying it was removed from Recent files; one
+  whose folder can't be read shows a message window with the file name,
+  saying its drive or folder can't be reached and that it stays in Recent
+  files (AC-PLAY-005.4).
 - **AC-PLAY-008.3** Each message is also logged at error level with the
   file's full path.
 - **AC-PLAY-008.4** Another error while a message is showing replaces its

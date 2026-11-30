@@ -1,5 +1,5 @@
 //! The texts of the messages Kinoteka shows when a file can't be played or a
-//! recent file no longer exists (REQ-PLAY-008).
+//! recent file no longer exists or can't be reached (REQ-PLAY-008).
 
 use std::path::Path;
 
@@ -22,6 +22,19 @@ pub fn recent_file_missing(path: &Path) -> Message {
     Message {
         title: "File not found".into(),
         text: format!("{}\n\nIt may have been moved or deleted. It has been removed from Recent files.", name(path)),
+    }
+}
+
+/// The message for a recent file whose folder can't be read: it stays on
+/// Recent files (AC-PLAY-005.4, AC-PLAY-008.2).
+pub fn recent_file_unreachable(path: &Path) -> Message {
+    Message {
+        title: "File not available".into(),
+        text: format!(
+            "{}\n\nIts drive or folder can't be reached. If it is on a removable or network drive, \
+             connect the drive and try again. It stays in Recent files.",
+            name(path)
+        ),
     }
 }
 
@@ -74,6 +87,19 @@ mod tests {
     }
 
     #[test]
+    fn ac_play_008_2_unreachable_text() {
+        assert_eq!(
+            recent_file_unreachable(Path::new(EP1)),
+            Message {
+                title: "File not available".into(),
+                text: "Ep 1.mkv\n\nIts drive or folder can't be reached. If it is on a removable or network \
+                       drive, connect the drive and try again. It stays in Recent files."
+                    .into(),
+            }
+        );
+    }
+
+    #[test]
     fn ac_play_008_1_not_local_text() {
         assert_eq!(
             not_local("smb://nas/films/Ep%201.mkv"),
@@ -94,5 +120,6 @@ mod tests {
         let path = Path::new("/x/<b>&amp;.mkv");
         assert!(cannot_play(path, "x").text.starts_with("<b>&amp;.mkv\n\n"));
         assert!(recent_file_missing(path).text.starts_with("<b>&amp;.mkv\n\n"));
+        assert!(recent_file_unreachable(path).text.starts_with("<b>&amp;.mkv\n\n"));
     }
 }

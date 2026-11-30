@@ -83,7 +83,8 @@ pub mod qobject {
         fn play_next(self: Pin<&mut Player>);
 
         /// Recent files entry `index`: opens it at its saved position, or
-        /// removes it when the file no longer exists (AC-PLAY-005.3, 005.4).
+        /// removes it when the file no longer exists, or keeps it when its
+        /// folder can't be reached (AC-PLAY-005.3, 005.4).
         #[qinvokable]
         fn open_recent(self: Pin<&mut Player>, index: i32);
 
@@ -131,8 +132,8 @@ pub mod qobject {
         #[qinvokable]
         fn shutdown(self: Pin<&mut Player>);
 
-        /// A file can't be played or a recent file no longer exists: the
-        /// message window's title and plain text (REQ-PLAY-008).
+        /// A file can't be played or a recent file is missing or can't be
+        /// reached: the message window's title and plain text (REQ-PLAY-008).
         #[qsignal]
         fn error_occurred(self: Pin<&mut Player>, title: QString, text: QString);
     }
@@ -157,7 +158,7 @@ use crate::cli::options;
 #[cfg(target_os = "linux")]
 use crate::color::{SurfaceColor, VideoColor, mpv_targets, surface_color};
 use crate::conf;
-use crate::folder::{Neighbours, neighbours};
+use crate::folder::{FileStatus, Neighbours, file_status, neighbours};
 #[cfg(windows)]
 use crate::geometry::physical_rect;
 use crate::messages::{self, Message};
@@ -438,14 +439,21 @@ impl qobject::Player {
         else {
             return;
         };
-        if path.exists() {
-            return self.open_path(path);
+        match file_status(&path) {
+            FileStatus::Exists => self.open_path(path),
+            FileStatus::Missing => {
+                log::error!("{} no longer exists; removed it from Recent files", path.display());
+                self.as_mut().rust_mut().app_state.remove(&path);
+                self.as_mut().save_state();
+                self.as_mut().refresh_recent();
+                self.show_message(messages::recent_file_missing(&path));
+            }
+            // An unplugged drive: the entry stays for when it is back.
+            FileStatus::Unreachable => {
+                log::error!("can't reach {}; kept it in Recent files", path.display());
+                self.show_message(messages::recent_file_unreachable(&path));
+            }
         }
-        log::error!("{} no longer exists; removed it from Recent files", path.display());
-        self.as_mut().rust_mut().app_state.remove(&path);
-        self.as_mut().save_state();
-        self.as_mut().refresh_recent();
-        self.show_message(messages::recent_file_missing(&path));
     }
 
     fn clear_recent(mut self: Pin<&mut Self>) {
