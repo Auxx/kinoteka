@@ -23,6 +23,11 @@ pub enum MpvEvent {
     /// `track-list`, `aid` or `sid` changed: the tracks or the active one
     /// (REQ-PLAY-006). Read them with `track-list/...`.
     TracksChanged,
+    /// mpv's `volume`, which can go above 100 up to `volume-max`
+    /// (REQ-PLAY-007).
+    Volume(f64),
+    /// mpv's `mute`.
+    Mute(bool),
     /// A message from mpv's own log at warning level or above, such as a bad
     /// line in `mpv.conf` (AC-CONF-003.2). `level` is mpv's name for it.
     Log {
@@ -160,6 +165,8 @@ impl Mpv {
             (5, "track-list", MPV_FORMAT_NONE),
             (6, "aid", MPV_FORMAT_NONE),
             (7, "sid", MPV_FORMAT_NONE),
+            (8, "volume", MPV_FORMAT_DOUBLE),
+            (9, "mute", MPV_FORMAT_FLAG),
         ] {
             // SAFETY: valid handle and name.
             unsafe { mpv_observe_property(self.ctx.0, id, cstr(name).as_ptr(), fmt) };
@@ -288,6 +295,8 @@ unsafe fn decode(ev: &mpv_event) -> Option<MpvEvent> {
                     b"pause" => Some(MpvEvent::Pause(flag())),
                     b"eof-reached" => Some(MpvEvent::EofReached(flag())),
                     b"track-list" | b"aid" | b"sid" => Some(MpvEvent::TracksChanged),
+                    b"volume" => double().map(MpvEvent::Volume),
+                    b"mute" => Some(MpvEvent::Mute(flag())),
                     _ => None,
                 }
             }

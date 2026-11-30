@@ -74,6 +74,8 @@ impl PlaybackState {
             MpvEvent::ClientMessage(_)
             | MpvEvent::VideoReconfig
             | MpvEvent::TracksChanged
+            | MpvEvent::Volume(_)
+            | MpvEvent::Mute(_)
             | MpvEvent::Log { .. }
             | MpvEvent::Shutdown => {}
         }
@@ -146,6 +148,18 @@ pub fn fs_request(args: &[String]) -> Option<FsRequest> {
 pub fn seek_command(seconds: f64, exact: bool) -> Vec<String> {
     let mode = if exact { "absolute+exact" } else { "absolute+keyframes" };
     vec!["seek".into(), seconds.to_string(), mode.into()]
+}
+
+/// mpv's volume as the slider shows it: 0 to 100. mpv allows up to
+/// `volume-max` (130 by default); a higher volume shows as 100
+/// (AC-PLAY-007.1).
+pub fn slider_volume(v: f64) -> f64 {
+    v.clamp(0.0, 100.0)
+}
+
+/// Sets mpv's volume to `v`, clamped to 0–100 (AC-PLAY-007.1).
+pub fn volume_command(v: f64) -> Vec<String> {
+    vec!["set".into(), "volume".into(), slider_volume(v).to_string()]
 }
 
 /// How often the position of a playing file is saved, so a crash loses at
@@ -388,6 +402,29 @@ mod tests {
         // A file mpv opens next is not unpaused for the failed request.
         s.apply(&MpvEvent::FileLoaded);
         assert_eq!(s.take_load_commands(), cmds(&[]));
+    }
+
+    #[test]
+    fn slider_value_is_clamped() {
+        assert_eq!(slider_volume(130.0), 100.0);
+        assert_eq!(slider_volume(-5.0), 0.0);
+        assert_eq!(slider_volume(42.5), 42.5);
+    }
+
+    #[test]
+    fn volume_command_clamps() {
+        assert_eq!(volume_command(40.0), ["set", "volume", "40"]);
+        assert_eq!(volume_command(150.0), ["set", "volume", "100"]);
+        assert_eq!(volume_command(-1.0), ["set", "volume", "0"]);
+    }
+
+    #[test]
+    fn volume_events_keep_state() {
+        let mut s = playing(10.0, 100.0);
+        let before = s.clone();
+        assert!(!s.apply(&MpvEvent::Volume(40.0)));
+        assert!(!s.apply(&MpvEvent::Mute(true)));
+        assert_eq!(s, before);
     }
 
     #[test]
