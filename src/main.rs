@@ -45,6 +45,9 @@ fn run() -> i32 {
     use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QUrl};
 
     let mut app = QGuiApplication::new();
+    if let Some(app) = app.as_mut() {
+        app.set_application_name(&cxx_qt_lib::QString::from("Kinoteka"));
+    }
     kinoteka::bridge::app::set_quick_style();
     let mut engine = QQmlApplicationEngine::new();
     if let Some(mut engine) = engine.as_mut() {

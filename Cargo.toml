@@ -21,5 +21,6 @@ windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_Input_Ke
 [build-dependencies]
 cc = "1"
 cxx-qt-build = "0.10"
+embed-resource = "3"
 pkg-config = "0.3"
 qt-build-utils = "0.10"

@@ -1,0 +1,4 @@
+// Windows resources compiled into kinoteka.exe by build.rs. Explorer shows
+// the first icon; Qt loads IDI_ICON1 for its windows' title bar and taskbar
+// button (the name qmake's RC_ICONS uses).
+IDI_ICON1 ICON "../icons/kinoteka.ico"

@@ -74,6 +74,9 @@ fn main() {
     if windows {
         link_mpv();
         println!("cargo::rerun-if-changed={MPV_DIR}");
+        // The icon Explorer, the taskbar and the title bar show (REQ-PKG-001).
+        embed_resource::compile("packaging/windows/kinoteka.rc", embed_resource::NONE).manifest_required().unwrap();
+        println!("cargo::rerun-if-changed=packaging/icons/kinoteka.ico");
     } else {
         // System libmpv (Fedora's mpv-devel). mpv.pc carries the client API
         // version: 2.3 is mpv 0.38, the first whose `loadfile` takes the index

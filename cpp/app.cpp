@@ -16,8 +16,10 @@ int kinoteka_exec(const QString& qml_url, const QString& style)
     // Qt sets the locale from the environment; libmpv refuses to start
     // unless numbers are formatted the C way.
     std::setlocale(LC_NUMERIC, "C");
-    // The Wayland app_id; the KWin development rule matches on it.
-    QGuiApplication::setDesktopFileName(QStringLiteral("kinoteka"));
+    QCoreApplication::setApplicationName(QStringLiteral("Kinoteka"));
+    // The Wayland app_id and the desktop entry's name (REQ-PKG-001); the KWin
+    // development rule matches on it.
+    QGuiApplication::setDesktopFileName(QStringLiteral("org.hexmode.Kinoteka"));
     QQuickStyle::setStyle(style);
 
     QQmlApplicationEngine engine;

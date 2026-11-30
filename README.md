@@ -37,7 +37,10 @@ Plain `cargo build` / `cargo test` work too.
 Wayland apps can't choose their own monitor, so a KWin window rule opens
 Kinoteka on the secondary monitor during development. `scripts/run.sh` refuses
 to start without it. The rule matches only windows whose app ID is exactly
-`kinoteka`, and lives in `~/.config/kwinrulesrc` as the group `[kinoteka-dev]`.
+`org.hexmode.Kinoteka`, and lives in `~/.config/kwinrulesrc` as the group
+`[kinoteka-dev]`. A rule installed before the app ID changed from `kinoteka`
+matches nothing, and `scripts/run.sh` asks for it again: run
+`scripts/kwin-rule.sh install` once more.
 
 ```sh
 scripts/kwin-rule.sh install [SCREEN]   # KWin screen index, default 1 (DP-3 on the owner's machine)
