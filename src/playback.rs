@@ -19,6 +19,10 @@ pub struct PlaybackState {
     /// The playlist entry of the file asked for, as `loadfile` returned it;
     /// `None` when mpv didn't say, and then any file that loads is it.
     requested: Option<i64>,
+    /// The playlist entries of the files asked for before `requested` while
+    /// it was loading: mpv may still load one of them before it gets to the
+    /// last request.
+    earlier: Vec<i64>,
     /// The playlist entry mpv started opening last (`StartFile`).
     started: Option<i64>,
     /// The file asked for starts playing once it loads, unless Play/Pause
@@ -34,7 +38,8 @@ pub enum LoadKind {
     /// A file asked for before the last one, which mpv loaded before it got
     /// to the last request: it is about to be replaced, and doesn't count.
     Superseded,
-    /// A file mpv opened itself (dropped on its window, a playlist entry).
+    /// A file mpv opened itself (dropped on its window, a playlist entry),
+    /// also while a file asked for was loading: mpv replaced that one.
     Own,
 }
 
@@ -45,6 +50,11 @@ impl PlaybackState {
     /// not from its neighbour (AC-PLAY-003.1); nor does a file asked for
     /// earlier that mpv loads meanwhile.
     pub fn start_loading(&mut self, entry: Option<i64>) {
+        match (self.loading, self.requested) {
+            (true, Some(previous)) => self.earlier.push(previous),
+            (true, None) => {}
+            (false, _) => self.earlier.clear(),
+        }
         self.loading = true;
         self.requested = entry;
         self.play_on_load = true;
@@ -62,8 +72,10 @@ impl PlaybackState {
             LoadKind::Own
         } else if self.is_requested(self.started) {
             LoadKind::Requested
-        } else {
+        } else if self.started.is_some_and(|s| self.earlier.contains(&s)) {
             LoadKind::Superseded
+        } else {
+            LoadKind::Own
         }
     }
 
@@ -92,11 +104,23 @@ impl PlaybackState {
             MpvEvent::EofReached(e) => self.eof = *e,
             MpvEvent::StartFile { entry } => self.started = Some(*entry),
             // A file asked for before the last one is still waited past.
-            MpvEvent::FileLoaded if self.load_kind() == LoadKind::Superseded => {}
-            MpvEvent::FileLoaded => {
-                self.has_file = true;
-                self.loading = false;
-            }
+            MpvEvent::FileLoaded => match self.load_kind() {
+                // A file asked for before the last one is still waited past.
+                LoadKind::Superseded => {}
+                LoadKind::Requested => {
+                    self.has_file = true;
+                    self.loading = false;
+                }
+                // mpv's own file replaced any file still asked for: the
+                // wait is over, and mpv's file isn't unpaused.
+                LoadKind::Own => {
+                    self.has_file = true;
+                    self.loading = false;
+                    self.requested = None;
+                    self.earlier.clear();
+                    self.play_on_load = false;
+                }
+            },
             // A replaced, stopped or failed file. With keep-open, reaching
             // the end does not end the file, so this is never a normal EOF.
             // mpv ends the old file before it loads the new one, so a load
@@ -111,6 +135,7 @@ impl PlaybackState {
                     paused: self.paused,
                     loading,
                     requested: if loading { self.requested } else { None },
+                    earlier: if loading { std::mem::take(&mut self.earlier) } else { Vec::new() },
                     play_on_load: self.play_on_load && !failed,
                     ..Default::default()
                 };
@@ -570,6 +595,35 @@ mod tests {
     fn a_file_loading_with_nothing_asked_for_is_mpvs_own() {
         let mut s = PlaybackState::default();
         s.apply(&MpvEvent::StartFile { entry: 7 });
+        assert_eq!(s.load_kind(), LoadKind::Own);
+    }
+
+    #[test]
+    fn a_file_mpv_opens_while_one_loads_is_its_own() {
+        // Next asks for entry 3; a file dropped on mpv's window replaces it.
+        let mut s = playing(500.0, 2400.0);
+        s.start_loading(Some(3));
+        s.apply(&MpvEvent::EndFile { error: None, entry: 1 });
+        s.apply(&MpvEvent::StartFile { entry: 3 });
+        s.apply(&MpvEvent::EndFile { error: None, entry: 3 });
+        s.apply(&MpvEvent::StartFile { entry: 4 });
+        assert_eq!(s.load_kind(), LoadKind::Own);
+        s.apply(&MpvEvent::FileLoaded);
+        assert!(!s.is_loading());
+        assert!(s.has_file);
+        assert_eq!(s.take_load_commands(), cmds(&[]), "mpv's own file is not unpaused");
+        s.apply(&MpvEvent::Duration(Some(10.0)));
+        assert!(s.seekable());
+        assert!(s.apply(&MpvEvent::EofReached(true)), "it can end, so auto-advance works");
+    }
+
+    #[test]
+    fn earlier_requests_are_forgotten_once_a_load_is_over() {
+        let mut s = two_quick_requests();
+        s.apply(&MpvEvent::EndFile { error: Some("loading failed".into()), entry: 3 });
+        // A new wait starts afresh: entry 2 is no longer one asked for.
+        s.start_loading(Some(5));
+        s.apply(&MpvEvent::StartFile { entry: 2 });
         assert_eq!(s.load_kind(), LoadKind::Own);
     }
 
