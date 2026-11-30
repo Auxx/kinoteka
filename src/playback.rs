@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use crate::mpv::MpvEvent;
-use crate::mpv::config::{MSG_EXIT_FS, MSG_TOGGLE_FS};
+use crate::mpv::config::{MSG_EXIT_FS, MSG_OPEN, MSG_TOGGLE_FS, MSG_TOGGLE_PAUSE};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PlaybackState {
@@ -215,16 +215,20 @@ fn fmt_time(seconds: f64, long: bool) -> String {
 
 /// What a client message from mpv's key bindings asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FsRequest {
-    Toggle,
-    Exit,
+pub enum UiRequest {
+    ToggleFullscreen,
+    ExitFullscreen,
+    TogglePause,
+    Open,
 }
 
 /// Maps a `script-message` sent by our mpv key bindings to a request.
-pub fn fs_request(args: &[String]) -> Option<FsRequest> {
+pub fn ui_request(args: &[String]) -> Option<UiRequest> {
     match args.first().map(String::as_str) {
-        Some(MSG_TOGGLE_FS) => Some(FsRequest::Toggle),
-        Some(MSG_EXIT_FS) => Some(FsRequest::Exit),
+        Some(MSG_TOGGLE_FS) => Some(UiRequest::ToggleFullscreen),
+        Some(MSG_EXIT_FS) => Some(UiRequest::ExitFullscreen),
+        Some(MSG_TOGGLE_PAUSE) => Some(UiRequest::TogglePause),
+        Some(MSG_OPEN) => Some(UiRequest::Open),
         _ => None,
     }
 }
@@ -365,12 +369,14 @@ mod tests {
     }
 
     #[test]
-    fn fullscreen_message_mapping() {
+    fn ui_message_mapping() {
         let args = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        assert_eq!(fs_request(&args(&["kinoteka-toggle-fullscreen"])), Some(FsRequest::Toggle));
-        assert_eq!(fs_request(&args(&["kinoteka-exit-fullscreen"])), Some(FsRequest::Exit));
-        assert_eq!(fs_request(&args(&["osc-visibility", "auto"])), None);
-        assert_eq!(fs_request(&[]), None);
+        assert_eq!(ui_request(&args(&["kinoteka-toggle-fullscreen"])), Some(UiRequest::ToggleFullscreen));
+        assert_eq!(ui_request(&args(&["kinoteka-exit-fullscreen"])), Some(UiRequest::ExitFullscreen));
+        assert_eq!(ui_request(&args(&["kinoteka-toggle-pause"])), Some(UiRequest::TogglePause));
+        assert_eq!(ui_request(&args(&["kinoteka-open"])), Some(UiRequest::Open));
+        assert_eq!(ui_request(&args(&["osc-visibility", "auto"])), None);
+        assert_eq!(ui_request(&[]), None);
     }
 
     #[test]

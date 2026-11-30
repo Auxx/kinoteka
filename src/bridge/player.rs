@@ -184,8 +184,8 @@ use crate::mpv::config::{guarded_options, mpv_options, start_mpv};
 use crate::mpv::{Mpv, MpvEvent, log_level};
 use crate::paths::{is_url, url_to_path};
 use crate::playback::{
-    FsRequest, LoadKind, PlaybackState, due_for_save, ended_file, fs_request, loadfile_command, parse_mute,
-    parse_volume, seek_command, slider_volume, volume_command,
+    LoadKind, PlaybackState, UiRequest, due_for_save, ended_file, loadfile_command, parse_mute, parse_volume,
+    seek_command, slider_volume, ui_request, volume_command,
 };
 use crate::state::{AppState, Saver};
 use crate::tracks::{TrackKind, TrackMenu, menu, read_tracks, select_command};
@@ -860,10 +860,10 @@ impl qobject::Player {
             _ => {}
         }
         if let MpvEvent::ClientMessage(args) = &e {
-            match fs_request(args) {
-                Some(FsRequest::Toggle) => self.as_mut().toggle_fullscreen(),
-                Some(FsRequest::Exit) => self.as_mut().exit_fullscreen(),
-                None => {}
+            match ui_request(args) {
+                Some(UiRequest::ToggleFullscreen) => self.as_mut().toggle_fullscreen(),
+                Some(UiRequest::ExitFullscreen) => self.as_mut().exit_fullscreen(),
+                _ => {}
             }
             return;
         }
