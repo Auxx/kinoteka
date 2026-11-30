@@ -35,6 +35,17 @@ ApplicationWindow {
         }
     }
 
+    ErrorDialog {
+        id: errorDialog
+        ownerWindow: mainWindow
+    }
+    Connections {
+        target: mpvPlayer
+        function onErrorOccurred(title, text) {
+            errorDialog.show(title, text)
+        }
+    }
+
     FileDialog {
         id: fileDialog
         title: qsTr("Open file")

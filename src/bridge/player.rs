@@ -130,6 +130,11 @@ pub mod qobject {
         /// all its children, mpv's included.
         #[qinvokable]
         fn shutdown(self: Pin<&mut Player>);
+
+        /// A file can't be played or a recent file no longer exists: the
+        /// message window's title and plain text (REQ-PLAY-008).
+        #[qsignal]
+        fn error_occurred(self: Pin<&mut Player>, title: QString, text: QString);
     }
 
     impl cxx_qt::Threading for Player {}
@@ -155,6 +160,7 @@ use crate::conf;
 use crate::folder::{Neighbours, neighbours};
 #[cfg(windows)]
 use crate::geometry::physical_rect;
+use crate::messages::{self, Message};
 #[cfg(windows)]
 use crate::mpv::config::mpv_keybindings;
 use crate::mpv::config::{guarded_options, mpv_options, start_mpv};
@@ -427,11 +433,11 @@ impl qobject::Player {
         if path.exists() {
             return self.open_path(path);
         }
-        // Plan 15 adds the message window (AC-PLAY-005.4).
-        log::warn!("{} no longer exists; removed it from Recent files", path.display());
+        log::error!("{} no longer exists; removed it from Recent files", path.display());
         self.as_mut().rust_mut().app_state.remove(&path);
         self.as_mut().save_state();
-        self.refresh_recent();
+        self.as_mut().refresh_recent();
+        self.show_message(messages::recent_file_missing(&path));
     }
 
     fn clear_recent(mut self: Pin<&mut Self>) {
@@ -714,6 +720,11 @@ impl qobject::Player {
         rust.subtitle_menu = subtitle;
     }
 
+    /// Shows a message window (REQ-PLAY-008); the caller logs it.
+    fn show_message(self: Pin<&mut Self>, message: Message) {
+        self.error_occurred(QString::from(&message.title), QString::from(&message.text));
+    }
+
     fn refresh_recent(mut self: Pin<&mut Self>) {
         let list = recent_list(&self.app_state);
         if list != self.recent_files {
@@ -747,7 +758,9 @@ impl qobject::Player {
         }
         log::debug!("event {e:?}");
         if let MpvEvent::EndFile { error: Some(err) } = &e {
-            log::error!("playback failed: {err}");
+            let path = self.current_path.clone().unwrap_or_default();
+            log::error!("can't play {}: {err}", path.display());
+            self.as_mut().show_message(messages::cannot_play(&path, err));
         }
         if e == MpvEvent::VideoReconfig
             && let Some(mpv) = &self.mpv
