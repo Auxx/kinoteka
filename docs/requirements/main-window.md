@@ -1,6 +1,6 @@
 # Main window
 
-> Status: **Draft**
+> Status: **Approved** (owner, 2026-11-30)
 
 This file covers what the user sees and touches in Kinoteka's main window:
 the menu bar, the control bar below the video and its full-screen form, the
