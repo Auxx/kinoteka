@@ -435,8 +435,8 @@ packages), so packaging problems surface before the final check. _(My call.)_
 | Area                 | Status      | Notes |
 | -------------------- | ----------- | ----- |
 | 1. Configuration     | Built       |       |
-| 2. Playback          | Built       | Requirements written; folder list, state store, Previous/Next, auto-advance, resume, recent files, tracks, volume and mute, and playback errors built; their menus and controls come in plans 18 and 20; Recent files is in the File menu |
-| 3. Main window       | In progress | Requirements written; File menu built; Play menu built; About built |
+| 2. Playback          | Built       | Requirements written; folder list, state store, Previous/Next, auto-advance, resume, recent files, tracks, volume and mute, and playback errors built; their menus and controls are built (plans 18 and 20); Recent files is in the File menu |
+| 3. Main window       | In progress | Requirements written; File menu built; Play menu built; About built; Control bar built |
 | 4. Packages          | Not started |       |
 | 5. CI and releases   | In progress | Requirements written; PR checks built |
 

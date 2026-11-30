@@ -1,4 +1,5 @@
 #include "app.h"
+#include "icons.h"
 
 #include <QtQml/QQmlApplicationEngine>
 #include <QtQuickControls2/QQuickStyle>
@@ -20,6 +21,7 @@ int kinoteka_exec(const QString& qml_url, const QString& style)
     QQuickStyle::setStyle(style);
 
     QQmlApplicationEngine engine;
+    kinoteka_add_icon_provider(engine);
     engine.load(QUrl(qml_url));
     if (engine.rootObjects().isEmpty())
         return 1;

@@ -8,8 +8,8 @@ import QtQuick.Controls
 //
 // Collapsed, it is a transparent 12 px strip along the bottom edge. A
 // subsurface's input region covers the whole surface, alpha or not, so the
-// strip still gets the mouse. When the mouse enters, it expands into the seek
-// bar + Play/Pause row; when it leaves, it collapses (no time-out).
+// strip still gets the mouse. When the mouse enters, it expands into the
+// control bar; when it leaves, it collapses (no time-out).
 Window {
     id: overlay
 
@@ -45,7 +45,7 @@ Window {
         onHoveredChanged: {
             if (hovered)
                 overlay.expanded = true
-            else if (!controls.seeking)
+            else if (!controls.dragging)
                 overlay.expanded = false
         }
     }
@@ -54,6 +54,10 @@ Window {
         id: controls
         player: overlay.player
         visible: overlay.expanded
+        // Always on the dark background: light text and icons in a light
+        // theme too.
+        palette.windowText: "#eff0f1"
+        palette.buttonText: "#eff0f1"
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
@@ -61,7 +65,7 @@ Window {
         anchors.rightMargin: 8
         anchors.bottomMargin: 8
 
-        // Releasing the seek bar outside the window collapses it.
-        onSeekingChanged: if (!seeking && !windowHover.hovered) overlay.expanded = false
+        // Releasing the seek bar or the volume slider outside the window collapses it.
+        onDraggingChanged: if (!dragging && !windowHover.hovered) overlay.expanded = false
     }
 }

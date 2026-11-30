@@ -195,3 +195,12 @@ Set `KINOTEKA_CONFIG_DIR` and `KINOTEKA_DATA_DIR` to point Kinoteka at other
 configuration and data folders (used as given, for tests and development).
 
 Set `KINOTEKA_MPV_LOG=<file>` to write mpv's own log (verbose, with input tracing).
+
+## Licences
+
+Kinoteka is under the MIT licence (`LICENSE`). It ships six icons from KDE's
+Breeze icon theme, in `qml/icons/`, as the fallback for the control bar's
+buttons when the platform's icon theme lacks them. They are under the GNU
+Lesser General Public License, version 3 or later, as their licence file
+`qml/icons/COPYING-ICONS` says; `qml/icons/README.md` names the release they
+come from.

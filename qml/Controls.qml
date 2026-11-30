@@ -2,14 +2,16 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// Seek bar + Play/Pause row. Used below the video in windowed mode and in the
-// full-screen overlay.
+// The control bar: the seek bar over Previous, Play/Pause, Next, the time,
+// Mute and the volume slider. Used below the video in windowed mode and in the
+// full-screen controls.
 ColumnLayout {
     id: root
 
     required property var player
-    // True while the user drags the seek bar (the overlay stays open then).
-    readonly property bool seeking: seekBar.pressed
+    // True while the user drags the seek bar or the volume slider (the
+    // full-screen controls stay open then).
+    readonly property bool dragging: seekBar.pressed || volumeSlider.pressed
 
     spacing: 0
 
@@ -67,39 +69,95 @@ ColumnLayout {
         Layout.rightMargin: 8
         Layout.bottomMargin: 4
 
-        // Temporary text buttons; plan 20 turns them into icons.
-        Button {
-            text: qsTr("Previous")
+        IconButton {
+            iconName: "media-skip-backward"
+            tip: qsTr("Previous")
             enabled: root.player.hasPrevious
-            focusPolicy: Qt.NoFocus
-            Layout.preferredWidth: 90
             onClicked: root.player.playPrevious()
         }
 
-        Button {
-            id: playPause
+        IconButton {
             readonly property bool showPlay: root.player.paused || !root.player.hasFile
-            text: showPlay ? qsTr("Play") : qsTr("Pause")
+            iconName: showPlay ? "media-playback-start" : "media-playback-pause"
+            tip: showPlay ? qsTr("Play") : qsTr("Pause")
             enabled: root.player.hasFile
-            focusPolicy: Qt.NoFocus
-            Layout.preferredWidth: 90
             onClicked: root.player.togglePause()
         }
 
-        Button {
-            text: qsTr("Next")
+        IconButton {
+            iconName: "media-skip-forward"
+            tip: qsTr("Next")
             enabled: root.player.hasNext
-            focusPolicy: Qt.NoFocus
-            Layout.preferredWidth: 90
             onClicked: root.player.playNext()
         }
 
-        Item { Layout.fillWidth: true }
-
         Label {
+            Layout.leftMargin: 8
             text: root.player.timeText
+            // From the palette, so the full-screen controls can make it light.
+            color: palette.windowText
             font.family: "Segoe UI"
             font.features: { "tnum": 1 }
+        }
+
+        // Takes the remaining width; shrinks first in a narrow window.
+        Item { Layout.fillWidth: true }
+
+        IconButton {
+            iconName: root.player.muted ? "audio-volume-muted" : "audio-volume-high"
+            tip: root.player.muted ? qsTr("Unmute") : qsTr("Mute")
+            checkable: true
+            checked: root.player.muted
+            onClicked: root.player.toggleMute()
+        }
+
+        Slider {
+            id: volumeSlider
+            Layout.preferredWidth: 120
+            from: 0
+            to: 100
+            stepSize: 1
+            enabled: !root.player.muted
+            focusPolicy: Qt.NoFocus
+            onMoved: root.player.setVolume(value)
+
+            // Follow mpv's volume (mpv.conf, the saved volume), except while
+            // the user holds the handle.
+            Binding on value {
+                value: root.player.volume
+                when: !volumeSlider.pressed
+                restoreMode: Binding.RestoreNone
+            }
+        }
+    }
+
+    // An icon button: the platform's icon by its freedesktop name, else the
+    // bundled Breeze copy (REQ-UI-002), tinted with the style's text colour.
+    // On Windows the icon comes through `image://themeicon/` (cpp/icons.h),
+    // because Qt Quick's `icon.name` never reaches the Fluent glyphs. On
+    // Linux `icon.name` finds the theme's icon or, in the `hicolor` theme
+    // every loader searches last, the bundled copy (build.rs); `icon.source`
+    // is the bundled copy again, for styles that fall back to it themselves.
+    component IconButton: ToolButton {
+        id: button
+        required property string iconName
+        property string tip
+        readonly property bool platformEngine: Qt.platform.os === "windows"
+
+        display: AbstractButton.IconOnly
+        focusPolicy: Qt.NoFocus
+        icon.name: platformEngine ? "" : iconName
+        icon.source: platformEngine ? "image://themeicon/" + iconName : "icons/" + iconName + ".svg"
+        icon.width: 20
+        icon.height: 20
+        icon.color: palette.buttonText
+
+        // Its own window, so it shows above the video (D-1.2).
+        ToolTip {
+            visible: button.hovered && button.tip !== ""
+            text: button.tip
+            delay: Qt.styleHints.mousePressAndHoldInterval
+            popupType: Popup.Window
         }
     }
 }

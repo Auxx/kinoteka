@@ -491,6 +491,7 @@ dependencies = [
  "dirs",
  "log",
  "pkg-config",
+ "qt-build-utils",
  "serde",
  "serde_json",
  "tempfile",

@@ -6,7 +6,7 @@ import QtQuick.Controls
 // Collapsed, it is a thin, almost invisible strip along the bottom edge of the
 // screen. Being a Qt window, it gets mouse events straight from Windows (mpv's
 // video window never sees them). When the mouse enters the strip, the window
-// expands into the seek bar + Play/Pause row.
+// expands into the control bar.
 Window {
     id: overlay
 
@@ -35,13 +35,14 @@ Window {
     onVisibleChanged: expanded = false
 
     // Enter expands, leave collapses (no time-out: owner's decision at
-    // checkpoint 3). A drag on the seek bar keeps it open until release.
+    // checkpoint 3). A drag on the seek bar or the volume slider keeps it
+    // open until release.
     HoverHandler {
         id: windowHover
         onHoveredChanged: {
             if (hovered)
                 overlay.expanded = true
-            else if (!controls.seeking)
+            else if (!controls.dragging)
                 overlay.expanded = false
         }
     }
@@ -50,6 +51,10 @@ Window {
         id: controls
         player: overlay.player
         visible: overlay.expanded
+        // Always on the dark background: light text and icons in a light
+        // theme too.
+        palette.windowText: "#eff0f1"
+        palette.buttonText: "#eff0f1"
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
@@ -57,7 +62,7 @@ Window {
         anchors.rightMargin: 8
         anchors.bottomMargin: 8
 
-        // Releasing the seek bar outside the window collapses it.
-        onSeekingChanged: if (!seeking && !windowHover.hovered) overlay.expanded = false
+        // Releasing the seek bar or the volume slider outside the window collapses it.
+        onDraggingChanged: if (!dragging && !windowHover.hovered) overlay.expanded = false
     }
 }
