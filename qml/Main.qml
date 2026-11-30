@@ -57,6 +57,67 @@ ApplicationWindow {
                 onTriggered: mainWindow.close()
             }
         }
+        PopupMenu {
+            title: qsTr("&Play")
+            PopupMenu {
+                id: audioMenu
+                title: qsTr("&Audio track")
+                enabled: mpvPlayer.hasFile
+                ActionGroup { id: audioGroup }
+                TrackItem {
+                    trackIndex: -1
+                    activeIndex: mpvPlayer.audioIndex
+                    group: audioGroup
+                    label: qsTr("No audio")
+                    onChosen: i => mpvPlayer.selectAudio(i)
+                }
+                MenuSeparator {}
+                Instantiator {
+                    model: mpvPlayer.audioTracks
+                    delegate: TrackItem {
+                        required property int index
+                        required property string modelData
+                        trackIndex: index
+                        activeIndex: mpvPlayer.audioIndex
+                        group: audioGroup
+                        label: modelData
+                        onChosen: i => mpvPlayer.selectAudio(i)
+                    }
+                    // After No audio and the separator.
+                    onObjectAdded: (index, object) => audioMenu.insertItem(index + 2, object)
+                    onObjectRemoved: (index, object) => audioMenu.removeItem(object)
+                }
+            }
+            PopupMenu {
+                id: subtitleMenu
+                title: qsTr("&Subtitle track")
+                enabled: mpvPlayer.hasFile
+                ActionGroup { id: subtitleGroup }
+                TrackItem {
+                    trackIndex: -1
+                    activeIndex: mpvPlayer.subtitleIndex
+                    group: subtitleGroup
+                    label: qsTr("No subtitles")
+                    onChosen: i => mpvPlayer.selectSubtitle(i)
+                }
+                MenuSeparator {}
+                Instantiator {
+                    model: mpvPlayer.subtitleTracks
+                    delegate: TrackItem {
+                        required property int index
+                        required property string modelData
+                        trackIndex: index
+                        activeIndex: mpvPlayer.subtitleIndex
+                        group: subtitleGroup
+                        label: modelData
+                        onChosen: i => mpvPlayer.selectSubtitle(i)
+                    }
+                    // After No subtitles and the separator.
+                    onObjectAdded: (index, object) => subtitleMenu.insertItem(index + 2, object)
+                    onObjectRemoved: (index, object) => subtitleMenu.removeItem(object)
+                }
+            }
+        }
     }
 
     ErrorDialog {

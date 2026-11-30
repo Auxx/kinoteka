@@ -18,6 +18,7 @@ fn main() {
         "qml/ErrorDialog.qml",
         "qml/PopupMenu.qml",
         "qml/RecentFileItem.qml",
+        "qml/TrackItem.qml",
     ]))
     .qt_module("Quick")
     .qt_module("QuickControls2")
