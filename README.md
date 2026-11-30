@@ -140,6 +140,12 @@ Kinoteka never changes it. Delete it to get the defaults back. Changes apply
 the next time Kinoteka starts. These defaults are the playback options the
 prototypes had built in; Kinoteka itself only sets the options listed below.
 
+The volume and mute are the exception: Kinoteka saves them in `state.json`
+in its data folder and restores them at the next start, so `volume=` and
+`mute=` in `mpv.conf` only apply on the first start, until Kinoteka has
+saved its own. To make `mpv.conf` decide again, delete
+`state.json` (this also clears Recent files).
+
 This is the only file Kinoteka loads: mpv's own configuration
 (`~/.config/mpv`, `%APPDATA%\mpv`, `portable_config`), with its
 `input.conf`, scripts and `watch_later`, has no effect. At each start Kinoteka

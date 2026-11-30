@@ -13,9 +13,17 @@ pub enum MpvEvent {
     Duration(Option<f64>),
     Pause(bool),
     EofReached(bool),
+    /// mpv starts opening the playlist entry `entry`; a `FileLoaded` that
+    /// follows is that entry's.
+    StartFile {
+        entry: i64,
+    },
     FileLoaded,
+    /// The playlist entry `entry` ended: replaced, stopped, or failed with
+    /// `error`.
     EndFile {
         error: Option<String>,
+        entry: i64,
     },
     ClientMessage(Vec<String>),
     /// The video output was (re)configured; mpv's window exists now.
@@ -128,6 +136,27 @@ impl Mpv {
         ptrs.push(std::ptr::null());
         // SAFETY: NULL-terminated array of valid strings that outlive the call.
         check(unsafe { mpv_command(self.ctx.0, ptrs.as_mut_ptr()) }, &format!("command {args:?}"))
+    }
+
+    /// Like [`Mpv::command_os`], and returns the integer field `key` of the
+    /// map the command returns (`playlist_entry_id` for `loadfile`), or
+    /// `None` when the result has no such field.
+    pub fn command_os_int(&self, args: &[&OsStr], key: &str) -> Result<Option<i64>, String> {
+        let owned: Vec<CString> = args.iter().map(|a| os_cstr(a)).collect();
+        let mut ptrs: Vec<*const c_char> = owned.iter().map(|c| c.as_ptr()).collect();
+        ptrs.push(std::ptr::null());
+        let mut node = std::mem::MaybeUninit::<mpv_node>::zeroed();
+        // SAFETY: NULL-terminated array of valid strings that outlive the
+        // call; `node` is written by mpv (MPV_FORMAT_NONE on error).
+        let rc = unsafe { mpv_command_ret(self.ctx.0, ptrs.as_mut_ptr(), node.as_mut_ptr()) };
+        check(rc, &format!("command {args:?}"))?;
+        // SAFETY: mpv filled the node on success.
+        let mut node = unsafe { node.assume_init() };
+        // SAFETY: a node mpv returned, read before it is freed.
+        let value = unsafe { map_int(&node, key) };
+        // SAFETY: the node's contents were allocated by mpv.
+        unsafe { mpv_free_node_contents(&mut node) };
+        Ok(value)
     }
 
     pub fn set_property_string(&self, name: &str, value: &str) -> Result<(), String> {
@@ -257,6 +286,25 @@ unsafe fn keep_guarded(ctx: *mut mpv_handle, ev: &mpv_event, kept: &[(CString, S
     true
 }
 
+/// The integer field `key` of the map `node`, if it is one and has it.
+///
+/// # Safety
+/// `node` must be a node mpv returned, not yet freed.
+unsafe fn map_int(node: &mpv_node, key: &str) -> Option<i64> {
+    if node.format != MPV_FORMAT_NODE_MAP {
+        return None;
+    }
+    unsafe {
+        let list = &*node.u.list;
+        (0..usize::try_from(list.num).unwrap_or(0)).find_map(|i| {
+            let k = CStr::from_ptr(*list.keys.add(i));
+            let v = &*list.values.add(i);
+            // Read the union only when it holds an int64.
+            if k.to_bytes() == key.as_bytes() && v.format == MPV_FORMAT_INT64 { Some(v.u.int64) } else { None }
+        })
+    }
+}
+
 /// Decodes one raw event. Returns `None` for events the app ignores.
 ///
 /// # Safety
@@ -265,6 +313,10 @@ unsafe fn decode(ev: &mpv_event) -> Option<MpvEvent> {
     unsafe {
         match ev.event_id {
             MPV_EVENT_SHUTDOWN => Some(MpvEvent::Shutdown),
+            MPV_EVENT_START_FILE => {
+                let sf = &*(ev.data as *const mpv_event_start_file);
+                Some(MpvEvent::StartFile { entry: sf.playlist_entry_id })
+            }
             MPV_EVENT_FILE_LOADED => Some(MpvEvent::FileLoaded),
             MPV_EVENT_VIDEO_RECONFIG => Some(MpvEvent::VideoReconfig),
             MPV_EVENT_LOG_MESSAGE => {
@@ -275,7 +327,7 @@ unsafe fn decode(ev: &mpv_event) -> Option<MpvEvent> {
             MPV_EVENT_END_FILE => {
                 let ef = &*(ev.data as *const mpv_event_end_file);
                 let error = (ef.reason == MPV_END_FILE_REASON_ERROR).then(|| err_str(ef.error));
-                Some(MpvEvent::EndFile { error })
+                Some(MpvEvent::EndFile { error, entry: ef.playlist_entry_id })
             }
             MPV_EVENT_CLIENT_MESSAGE => {
                 let m = &*(ev.data as *const mpv_event_client_message);

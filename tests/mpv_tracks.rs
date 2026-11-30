@@ -27,7 +27,7 @@ fn load_and_wait(mpv: &Mpv, events: &Receiver<MpvEvent>) {
     loop {
         match events.recv_timeout(Duration::from_secs(10)).expect("file didn't load") {
             MpvEvent::FileLoaded => return,
-            MpvEvent::EndFile { error: Some(e) } => panic!("file failed: {e}"),
+            MpvEvent::EndFile { error: Some(e), .. } => panic!("file failed: {e}"),
             _ => {}
         }
     }

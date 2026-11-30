@@ -24,9 +24,12 @@ pub const FINISHED_FRACTION: f64 = 0.95;
 pub struct AppState {
     /// Newest first, at most [`MAX_RECENT`], no two the same file.
     pub recent: Vec<RecentFile>,
-    /// `None` until the user changes it, so `mpv.conf` decides (AC-PLAY-007.4).
+    /// mpv's volume as last reported. `None` until mpv first reports one
+    /// (the first start, or an older `state.json`), and then `mpv.conf`
+    /// decides; once saved, it wins over `volume=` in `mpv.conf`
+    /// (AC-PLAY-007.3, 007.4).
     pub volume: Option<f64>,
-    /// `None` until the user changes it, so `mpv.conf` decides (AC-PLAY-007.4).
+    /// mpv's mute as last reported; `None` and saved as for `volume`.
     pub muted: Option<bool>,
     /// Set when `state.json` exists but couldn't be read: [`AppState::save`]
     /// then writes nothing, so the file survives this run (AC-PLAY-004.7).

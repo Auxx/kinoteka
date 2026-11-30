@@ -213,6 +213,8 @@ MVP in full unless marked _limited_.
   duplicates. Opening a file moves it to the top.
 - Clicking an entry plays it (from its saved position). If the file no longer
   exists, Kinoteka shows an error and removes it from the list. _(My call.)_
+  If its folder can't be reached (an unplugged drive), the entry stays.
+  (Owner decision, 2026-11-30.)
 - The list and the positions survive restarts.
 
 **Tracks.**

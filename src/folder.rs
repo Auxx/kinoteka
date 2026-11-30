@@ -64,10 +64,42 @@ pub fn neighbours(current: &Path) -> Neighbours {
     result
 }
 
+/// Whether a file can be opened, for a Recent files entry (AC-PLAY-005.4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileStatus {
+    /// The file is there.
+    Exists,
+    /// Its folder can be read and the file isn't in it: moved or deleted.
+    Missing,
+    /// Neither the file nor its folder can be read: an unplugged drive, a
+    /// network share that is down, no permission, or a deleted folder.
+    Unreachable,
+}
+
+/// Whether `path` exists, and if not, whether that is known for sure: only
+/// when its folder can be read is a file that isn't there [`FileStatus::Missing`].
+pub fn file_status(path: &Path) -> FileStatus {
+    match path.try_exists() {
+        Ok(true) => FileStatus::Exists,
+        Ok(false) if path.parent().is_some_and(|dir| std::fs::read_dir(dir).is_ok()) => FileStatus::Missing,
+        _ => FileStatus::Unreachable,
+    }
+}
+
 /// Extensions of the files that are in a folder list, lower case; compared
 /// case-insensitively (REQ-PLAY-001).
 pub const VIDEO_EXTENSIONS: &[&str] =
     &["mkv", "mp4", "m4v", "webm", "avi", "mov", "wmv", "ts", "m2ts", "mts", "mpg", "mpeg", "ogv", "flv"];
+
+/// The Open dialog's patterns for video files: `*.mkv` for each of
+/// [`VIDEO_EXTENSIONS`]. Linux file dialogs match patterns case-sensitively,
+/// so there each also comes in upper case (`*.MKV`); Windows matches without
+/// case. A mixed-case extension (`.Mkv`) is still only under All files.
+pub fn open_dialog_patterns() -> Vec<String> {
+    let lower = VIDEO_EXTENSIONS.iter().map(|e| format!("*.{e}"));
+    let upper = VIDEO_EXTENSIONS.iter().filter(|_| cfg!(not(windows))).map(|e| format!("*.{}", e.to_uppercase()));
+    lower.chain(upper).collect()
+}
 
 /// Whether the path's extension is one of [`VIDEO_EXTENSIONS`].
 pub fn is_video(path: &Path) -> bool {
@@ -387,5 +419,35 @@ mod tests {
         let dir = folder_with(&["Ep 1.mkv", "Ep 2.mkv"]);
         assert_eq!(neighbour_names(&dir.path().join("EP 1.MKV")), (None, Some("Ep 2.mkv".into())));
         assert_eq!(neighbour_names(&dir.path().join("ep 2.mkv")), (Some("Ep 1.mkv".into()), None));
+    }
+
+    #[test]
+    fn open_dialog_patterns_cover_every_video_extension() {
+        let patterns = open_dialog_patterns();
+        for ext in VIDEO_EXTENSIONS {
+            assert!(patterns.contains(&format!("*.{ext}")), "*.{ext}");
+            // Linux dialogs match case-sensitively; Windows' doesn't.
+            let upper = format!("*.{}", ext.to_uppercase());
+            assert_eq!(patterns.contains(&upper), cfg!(not(windows)), "{upper}");
+        }
+    }
+
+    #[test]
+    fn ac_play_005_4_a_file_that_is_there_exists() {
+        let dir = folder_with(&["Ep 1.mkv"]);
+        assert_eq!(file_status(&dir.path().join("Ep 1.mkv")), FileStatus::Exists);
+    }
+
+    #[test]
+    fn ac_play_005_4_a_file_gone_from_a_readable_folder_is_missing() {
+        let dir = folder_with(&["Ep 1.mkv"]);
+        assert_eq!(file_status(&dir.path().join("Ep 2.mkv")), FileStatus::Missing);
+    }
+
+    #[test]
+    fn ac_play_005_4_a_file_whose_folder_is_gone_is_unreachable() {
+        // As on an unplugged drive: the folder itself isn't there.
+        let dir = folder_with(&[]);
+        assert_eq!(file_status(&dir.path().join("Disk").join("Ep 1.mkv")), FileStatus::Unreachable);
     }
 }
