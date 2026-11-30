@@ -47,6 +47,16 @@ pub fn platform_editor() -> Editor {
 /// `kinoteka_open_file` in `cpp/helpers.h`). A desktop with no program for
 /// the file gives `Ok` and nothing opens, with no error shown.
 pub fn open_conf(config_dir: &Path, editor: Editor, system_open: impl FnOnce(&Path) -> bool) -> io::Result<PathBuf> {
+    open_conf_with(config_dir, editor, notepad_path(std::env::var_os("SystemRoot")), system_open)
+}
+
+/// `open_conf` with Notepad at `notepad`.
+fn open_conf_with(
+    config_dir: &Path,
+    editor: Editor,
+    notepad: PathBuf,
+    system_open: impl FnOnce(&Path) -> bool,
+) -> io::Result<PathBuf> {
     let path = config_dir.join(MPV_CONF);
     if defaults::ensure_mpv_conf(config_dir, gpu::detect)? {
         log::info!("created {}", path.display());
@@ -61,7 +71,7 @@ pub fn open_conf(config_dir: &Path, editor: Editor, system_open: impl FnOnce(&Pa
     // An associated program can fail to start directly (a packaged app);
     // Notepad is then the fallback (AC-CONF-005.1).
     let mut error = None;
-    for program in programs(editor, notepad_path(std::env::var_os("SystemRoot"))) {
+    for program in programs(editor, notepad) {
         // Not through a shell: the path is the program's one argument.
         match Command::new(&program).arg(&path).spawn() {
             Ok(_) => return Ok(path),
@@ -203,8 +213,9 @@ mod tests {
     #[test]
     fn ac_conf_005_4_missing_program_is_an_error() {
         let t = tempfile::tempdir().unwrap();
+        // Notepad missing too: no real program may start in a test.
         let program = Editor::Program(t.path().join("no-such-editor"));
-        assert!(open_conf(t.path(), program, |_| true).is_err());
+        assert!(open_conf_with(t.path(), program, t.path().join("no-such-notepad"), |_| true).is_err());
     }
 
     #[cfg(windows)]
