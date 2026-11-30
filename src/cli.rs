@@ -1,5 +1,7 @@
 //! Command-line options.
 
+use std::ffi::OsString;
+use std::path::PathBuf;
 use std::sync::OnceLock;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -7,7 +9,7 @@ pub struct CliOptions {
     /// Index into the list of screens to open the window on.
     pub screen: Option<usize>,
     /// File to open on start.
-    pub file: Option<String>,
+    pub file: Option<PathBuf>,
     /// Testing aid: close the main window after this many seconds, the same
     /// way the window's close button does.
     pub quit_after: Option<u32>,
@@ -16,9 +18,18 @@ pub struct CliOptions {
 }
 
 /// Parses process arguments; the first item is the executable and is skipped.
-pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<CliOptions, String> {
+/// The file may be any name the OS allows; options must be text.
+pub fn parse_args<I: IntoIterator<Item = OsString>>(args: I) -> Result<CliOptions, String> {
     let mut o = CliOptions::default();
     for arg in args.into_iter().skip(1) {
+        let arg = match arg.into_string() {
+            Ok(text) => text,
+            Err(name) if o.file.is_none() && !name.to_string_lossy().starts_with("--") => {
+                o.file = Some(PathBuf::from(name));
+                continue;
+            }
+            Err(name) => return Err(format!("unexpected argument '{}'", name.to_string_lossy())),
+        };
         if let Some(v) = arg.strip_prefix("--screen=") {
             o.screen = Some(v.parse().map_err(|_| format!("invalid --screen value '{v}'"))?);
         } else if arg == "--fullscreen" {
@@ -28,7 +39,7 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<CliOptions,
         } else if arg.starts_with("--") {
             return Err(format!("unknown option '{arg}'"));
         } else if o.file.is_none() {
-            o.file = Some(arg);
+            o.file = Some(PathBuf::from(arg));
         } else {
             return Err(format!("unexpected extra argument '{arg}'"));
         }
@@ -53,7 +64,7 @@ mod tests {
     use super::*;
 
     fn parse(args: &[&str]) -> Result<CliOptions, String> {
-        parse_args(args.iter().map(|s| s.to_string()))
+        parse_args(args.iter().map(OsString::from))
     }
 
     #[test]
@@ -78,7 +89,7 @@ mod tests {
     #[test]
     fn positional_file() {
         let o = parse(&["kinoteka", r"C:\v\a b.mkv"]).unwrap();
-        assert_eq!(o.file.as_deref(), Some(r"C:\v\a b.mkv"));
+        assert_eq!(o.file, Some(PathBuf::from(r"C:\v\a b.mkv")));
     }
 
     #[test]
@@ -92,6 +103,16 @@ mod tests {
     fn fullscreen_flag() {
         assert!(parse(&["kinoteka", "--fullscreen"]).unwrap().fullscreen);
         assert!(!parse(&["kinoteka"]).unwrap().fullscreen);
+    }
+
+    /// Linux file names are bytes; the file is kept as it is.
+    #[cfg(unix)]
+    #[test]
+    fn non_utf8_file() {
+        use std::os::unix::ffi::OsStrExt;
+        let name = std::ffi::OsStr::from_bytes(b"/films/ep\xe92.mkv");
+        let o = parse_args([OsString::from("kinoteka"), name.to_os_string()]).unwrap();
+        assert_eq!(o.file.as_deref().map(|p| p.as_os_str()), Some(name));
     }
 
     #[test]

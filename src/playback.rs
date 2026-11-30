@@ -10,24 +10,64 @@ pub struct PlaybackState {
     pub paused: bool,
     pub eof: bool,
     pub has_file: bool,
+    /// A file was asked for and hasn't loaded yet: events until then may
+    /// still be the old file's.
+    loading: bool,
+    /// The file asked for starts playing once it loads, unless Play/Pause
+    /// was pressed while it loaded.
+    play_on_load: bool,
 }
 
 impl PlaybackState {
-    pub fn apply(&mut self, e: &MpvEvent) {
+    /// Call when a file is asked for. Until it loads, the end of the file
+    /// before it doesn't count, so auto-advance moves on from the file the
+    /// user chose, not from its neighbour (AC-PLAY-003.1).
+    pub fn start_loading(&mut self) {
+        self.loading = true;
+        self.play_on_load = true;
+    }
+
+    /// Whether a file was asked for and hasn't loaded yet. A file that loads
+    /// while this is false was opened by mpv itself (a file dropped on its
+    /// window, a playlist entry).
+    pub fn is_loading(&self) -> bool {
+        self.loading
+    }
+
+    /// Commands to send once the file asked for has loaded: start it playing
+    /// (REQ-PLAY-002). Sending them before would unpause the old file for a
+    /// moment. Empty after the first call, for a file mpv opened itself, and
+    /// when Play/Pause was pressed while the file loaded.
+    pub fn take_load_commands(&mut self) -> Vec<Vec<String>> {
+        if !self.loading && std::mem::take(&mut self.play_on_load) { vec![pause_command(false)] } else { Vec::new() }
+    }
+
+    /// Updates the state from an mpv event. Returns true when this event
+    /// reached the end of the file: `eof` turned from false to true, which
+    /// happens once per end (REQ-PLAY-003), and not while a new file is
+    /// loading.
+    pub fn apply(&mut self, e: &MpvEvent) -> bool {
+        let was_eof = self.eof;
         match e {
             MpvEvent::TimePos(p) => self.position = *p,
             MpvEvent::Duration(d) => self.duration = *d,
             MpvEvent::Pause(p) => self.paused = *p,
             MpvEvent::EofReached(e) => self.eof = *e,
-            MpvEvent::FileLoaded => self.has_file = true,
+            MpvEvent::FileLoaded => {
+                self.has_file = true;
+                self.loading = false;
+            }
             // A replaced, stopped or failed file. With keep-open, reaching
             // the end does not end the file, so this is never a normal EOF.
+            // mpv ends the old file before it loads the new one, so a load
+            // asked for is still pending.
             MpvEvent::EndFile { .. } => {
-                let paused = self.paused;
-                *self = PlaybackState { paused, ..Default::default() };
+                let (paused, loading, play_on_load) = (self.paused, self.loading, self.play_on_load);
+                *self = PlaybackState { paused, loading, play_on_load, ..Default::default() };
             }
             MpvEvent::ClientMessage(_) | MpvEvent::VideoReconfig | MpvEvent::Log { .. } | MpvEvent::Shutdown => {}
         }
+        !was_eof && self.eof && !self.loading
     }
 
     fn known_duration(&self) -> Option<f64> {
@@ -52,16 +92,22 @@ impl PlaybackState {
 
     /// Commands for the Play/Pause button. At the end of a file (mpv stays
     /// paused there because of keep-open) Play restarts from the beginning.
-    pub fn toggle_commands(&self) -> Vec<Vec<String>> {
-        let set = |v: &str| vec!["set".to_string(), "pause".to_string(), v.to_string()];
+    /// The press also cancels the play on load of a file still loading:
+    /// the user's choice wins.
+    pub fn toggle_commands(&mut self) -> Vec<Vec<String>> {
+        self.play_on_load = false;
         if self.eof {
-            vec![vec!["seek".into(), "0".into(), "absolute+exact".into()], set("no")]
+            vec![vec!["seek".into(), "0".into(), "absolute+exact".into()], pause_command(false)]
         } else if self.paused {
-            vec![set("no")]
+            vec![pause_command(false)]
         } else {
-            vec![set("yes")]
+            vec![pause_command(true)]
         }
     }
+}
+
+fn pause_command(pause: bool) -> Vec<String> {
+    vec!["set".into(), "pause".into(), if pause { "yes" } else { "no" }.into()]
 }
 
 fn fmt_time(seconds: f64, long: bool) -> String {
@@ -178,6 +224,90 @@ mod tests {
         assert_eq!(fs_request(&args(&["kinoteka-exit-fullscreen"])), Some(FsRequest::Exit));
         assert_eq!(fs_request(&args(&["osc-visibility", "auto"])), None);
         assert_eq!(fs_request(&[]), None);
+    }
+
+    #[test]
+    fn advances_when_eof_turns_true() {
+        let mut s = playing(9.9, 10.0);
+        assert!(s.apply(&MpvEvent::EofReached(true)));
+    }
+
+    #[test]
+    fn advances_once_per_end() {
+        let mut s = playing(9.9, 10.0);
+        assert!(s.apply(&MpvEvent::EofReached(true)));
+        assert!(!s.apply(&MpvEvent::EofReached(true)));
+    }
+
+    #[test]
+    fn eof_false_does_not_advance() {
+        let mut s = playing(1.0, 10.0);
+        assert!(!s.apply(&MpvEvent::EofReached(false)));
+        assert!(!s.apply(&MpvEvent::TimePos(Some(2.0))));
+    }
+
+    #[test]
+    fn new_file_resets_eof() {
+        let mut s = playing(9.9, 10.0);
+        assert!(s.apply(&MpvEvent::EofReached(true)));
+        s.apply(&MpvEvent::EndFile { error: None });
+        s.apply(&MpvEvent::FileLoaded);
+        assert!(s.apply(&MpvEvent::EofReached(true)));
+    }
+
+    #[test]
+    fn end_while_loading_is_ignored() {
+        // The old file's end, queued before the new file was asked for.
+        let mut s = playing(9.9, 10.0);
+        s.start_loading();
+        assert!(!s.apply(&MpvEvent::EofReached(true)));
+    }
+
+    #[test]
+    fn loading_lasts_past_the_old_files_end() {
+        let mut s = playing(9.9, 10.0);
+        s.start_loading();
+        s.apply(&MpvEvent::EndFile { error: None });
+        assert!(!s.apply(&MpvEvent::EofReached(true)));
+    }
+
+    #[test]
+    fn loaded_file_can_end() {
+        let mut s = playing(9.9, 10.0);
+        s.start_loading();
+        s.apply(&MpvEvent::EofReached(true));
+        s.apply(&MpvEvent::EndFile { error: None });
+        s.apply(&MpvEvent::FileLoaded);
+        assert!(s.apply(&MpvEvent::EofReached(true)));
+    }
+
+    #[test]
+    fn a_file_asked_for_plays_once_loaded() {
+        let mut s = playing(9.9, 10.0);
+        s.apply(&MpvEvent::Pause(true));
+        s.start_loading();
+        assert!(s.is_loading());
+        s.apply(&MpvEvent::EndFile { error: None });
+        s.apply(&MpvEvent::FileLoaded);
+        assert!(!s.is_loading());
+        assert_eq!(s.take_load_commands(), cmds(&[&["set", "pause", "no"]]));
+        assert_eq!(s.take_load_commands(), cmds(&[]));
+    }
+
+    #[test]
+    fn play_pause_while_loading_wins() {
+        let mut s = playing(1.0, 10.0);
+        s.start_loading();
+        s.toggle_commands();
+        s.apply(&MpvEvent::FileLoaded);
+        assert_eq!(s.take_load_commands(), cmds(&[]));
+    }
+
+    #[test]
+    fn a_file_mpv_loads_itself_is_not_unpaused() {
+        let mut s = PlaybackState::default();
+        s.apply(&MpvEvent::FileLoaded);
+        assert_eq!(s.take_load_commands(), cmds(&[]));
     }
 
     #[test]

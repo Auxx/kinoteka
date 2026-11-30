@@ -5,7 +5,7 @@ const MAIN_QML: &str = "qrc:/qt/qml/com/kinoteka/app/qml/Main.qml";
 
 fn main() {
     logging::init(&app_dirs::data_dir());
-    match cli::parse_args(std::env::args()) {
+    match cli::parse_args(std::env::args_os()) {
         Ok(o) => cli::set_options(o),
         Err(e) => {
             log::error!("{e}");

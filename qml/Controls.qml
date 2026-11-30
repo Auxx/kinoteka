@@ -67,6 +67,15 @@ ColumnLayout {
         Layout.rightMargin: 8
         Layout.bottomMargin: 4
 
+        // Temporary text buttons; plan 20 turns them into icons.
+        Button {
+            text: qsTr("Previous")
+            enabled: root.player.hasPrevious
+            focusPolicy: Qt.NoFocus
+            Layout.preferredWidth: 90
+            onClicked: root.player.playPrevious()
+        }
+
         Button {
             id: playPause
             readonly property bool showPlay: root.player.paused || !root.player.hasFile
@@ -75,6 +84,14 @@ ColumnLayout {
             focusPolicy: Qt.NoFocus
             Layout.preferredWidth: 90
             onClicked: root.player.togglePause()
+        }
+
+        Button {
+            text: qsTr("Next")
+            enabled: root.player.hasNext
+            focusPolicy: Qt.NoFocus
+            Layout.preferredWidth: 90
+            onClicked: root.player.playNext()
         }
 
         Item { Layout.fillWidth: true }
