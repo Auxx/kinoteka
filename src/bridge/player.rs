@@ -51,6 +51,10 @@ pub mod qobject {
         #[qproperty(QStringList, subtitle_tracks, READ, NOTIFY)]
         /// The index in `subtitleTracks` of the active one; -1 for none.
         #[qproperty(i32, subtitle_index, READ, NOTIFY)]
+        /// mpv's volume, 0 to 100 (REQ-PLAY-007).
+        #[qproperty(f64, volume, READ, NOTIFY)]
+        /// mpv's mute; the volume stays as it was (AC-PLAY-007.2).
+        #[qproperty(bool, muted, READ, NOTIFY)]
         type Player = super::PlayerRust;
 
         /// Creates the video child window inside `item`'s window and starts mpv.
@@ -95,6 +99,15 @@ pub mod qobject {
         /// subtitles.
         #[qinvokable]
         fn select_subtitle(self: Pin<&mut Player>, index: i32);
+
+        /// Volume slider: sets mpv's volume, clamped to 0–100
+        /// (AC-PLAY-007.1).
+        #[qinvokable]
+        fn set_volume(self: Pin<&mut Player>, value: f64);
+
+        /// Mute button (AC-PLAY-007.2).
+        #[qinvokable]
+        fn toggle_mute(self: Pin<&mut Player>);
 
         /// Play/Pause button.
         #[qinvokable]
@@ -147,7 +160,9 @@ use crate::mpv::config::mpv_keybindings;
 use crate::mpv::config::{guarded_options, mpv_options, start_mpv};
 use crate::mpv::{Mpv, MpvEvent, log_level};
 use crate::paths::{is_url, url_to_path};
-use crate::playback::{FsRequest, PlaybackState, due_for_save, fs_request, loadfile_command, seek_command};
+use crate::playback::{
+    FsRequest, PlaybackState, due_for_save, fs_request, loadfile_command, seek_command, slider_volume, volume_command,
+};
 use crate::state::{AppState, Saver};
 use crate::tracks::{TrackKind, TrackMenu, menu, read_tracks, select_command};
 #[cfg(windows)]
@@ -170,6 +185,8 @@ pub struct PlayerRust {
     audio_index: i32,
     subtitle_tracks: QStringList,
     subtitle_index: i32,
+    volume: f64,
+    muted: bool,
     /// The menus behind `audio_tracks` and `subtitle_tracks`, with mpv's ids.
     audio_menu: TrackMenu,
     subtitle_menu: TrackMenu,
@@ -220,6 +237,9 @@ impl Default for PlayerRust {
             audio_index: -1,
             subtitle_tracks: QStringList::default(),
             subtitle_index: -1,
+            // mpv's defaults until it reports its own.
+            volume: slider_volume(app_state.volume.unwrap_or(100.0)),
+            muted: app_state.muted.unwrap_or(false),
             audio_menu: TrackMenu::default(),
             subtitle_menu: TrackMenu::default(),
             state: PlaybackState::default(),
@@ -299,6 +319,20 @@ impl qobject::Player {
             Ok(m) => m,
             Err(e) => return log::error!("{e}"),
         };
+        // A saved volume or mute wins over mpv.conf; one not saved yet is
+        // left to mpv.conf (AC-PLAY-007.3, 007.4). Set before the events
+        // start, so the first value mpv reports is already this one.
+        let restore = [
+            ("volume", self.app_state.volume.map(|v| v.to_string())),
+            ("mute", self.app_state.muted.map(|m| if m { "yes" } else { "no" }.to_string())),
+        ];
+        for (name, value) in restore {
+            if let Some(value) = value
+                && let Err(e) = mpv.set_property_string(name, &value)
+            {
+                log::error!("{e}");
+            }
+        }
         #[cfg(target_os = "linux")]
         // SAFETY: QML passes a live item; mpv outlives the surface (dropped first).
         let video = match unsafe { kinoteka_video_create(item.cast(), mpv.raw()) } {
@@ -413,6 +447,14 @@ impl qobject::Player {
         self.select_track(TrackKind::Subtitle, index);
     }
 
+    fn set_volume(self: Pin<&mut Self>, value: f64) {
+        self.run(&volume_command(value));
+    }
+
+    fn toggle_mute(self: Pin<&mut Self>) {
+        self.run(&["cycle".into(), "mute".into()]);
+    }
+
     fn toggle_pause(mut self: Pin<&mut Self>) {
         for cmd in self.as_mut().rust_mut().state.toggle_commands() {
             self.run(&cmd);
@@ -453,7 +495,8 @@ impl qobject::Player {
                 log::debug!("{p} = {}", mpv.get_property_string(p).unwrap_or_default());
             }
         }
-        // Also with no file open: the volume is saved here too (plan 14).
+        // Also with no file open: the volume and mute are saved here too
+        // (AC-PLAY-007.3).
         self.as_mut().file_stopped(false);
         let mut rust = self.as_mut().rust_mut();
         // The last state reaches the disk before Kinoteka exits.
@@ -707,6 +750,28 @@ impl qobject::Player {
             if let Some(host) = &self.host {
                 host.enable_children();
             }
+        }
+        // AppState follows what mpv has; the saves a file stop, the 30 s save
+        // and shutdown already do write it (REQ-PLAY-007).
+        match e {
+            MpvEvent::Volume(v) => {
+                self.as_mut().rust_mut().app_state.volume = Some(v);
+                let v = slider_volume(v);
+                if v != self.volume {
+                    self.as_mut().rust_mut().volume = v;
+                    self.as_mut().volume_changed();
+                }
+                return;
+            }
+            MpvEvent::Mute(m) => {
+                self.as_mut().rust_mut().app_state.muted = Some(m);
+                if m != self.muted {
+                    self.as_mut().rust_mut().muted = m;
+                    self.as_mut().muted_changed();
+                }
+                return;
+            }
+            _ => {}
         }
         if let MpvEvent::ClientMessage(args) = &e {
             match fs_request(args) {
