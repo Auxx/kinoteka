@@ -1,0 +1,71 @@
+# Tagging a release (REQ-REL-004): on every push to master, tag the pushed
+# commit vX.Y.Z when it changed the version in Cargo.toml and the tag doesn't
+# exist yet, then run the release build for that tag.
+#
+# A tag pushed with GITHUB_TOKEN doesn't start other workflows, so the release
+# build is called here as a reusable workflow instead of through its tag
+# trigger. A v* tag pushed by hand still starts release.yml on its own.
+#
+# The only thing this workflow writes to the repository is the tag
+# (AC-REL-004.3).
+name: tag-release
+
+on:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  tag:
+    runs-on: ubuntu-24.04
+    # One tag decision at a time; the long release build below stays outside
+    # the group, so a queued push is never held behind it.
+    concurrency:
+      group: tag-release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.decide.outputs.tag }}
+    steps:
+      # The first parent is needed to compare the version.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+
+      # The toolchain pinned in rust-toolchain.toml installs on first use;
+      # xtask needs no Qt. Fails if the version carriers disagree.
+      - name: Decide whether to tag
+        id: decide
+        run: |
+          tag=$(cargo xtask release-tag)
+          if [ -n "$tag" ]; then
+            echo "Tagging $tag"
+          else
+            echo "No release: the version is unchanged or its tag exists"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Push the tag
+        if: steps.decide.outputs.tag != ''
+        env:
+          TAG: ${{ steps.decide.outputs.tag }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag -a "$TAG" -m "Kinoteka ${TAG#v}"
+          git push origin "refs/tags/$TAG"
+
+  release:
+    needs: tag
+    if: needs.tag.outputs.tag != ''
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.tag.outputs.tag }}
+    permissions:
+      contents: write
