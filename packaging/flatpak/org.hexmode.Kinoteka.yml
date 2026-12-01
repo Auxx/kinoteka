@@ -1,0 +1,208 @@
+# The Flatpak (REQ-PKG-005): Kinoteka on the KDE runtime, with libmpv,
+# FFmpeg and libplacebo built from the pinned sources of the AppImage
+# (REQ-PKG-006).
+#
+# Every source of third_party/linux-deps.toml is here again with the same
+# url and sha256, because flatpak-builder needs them in the manifest;
+# `cargo xtask check-pins` (in the PR checks) fails when the two differ. The
+# build options are scripts/build-linux-deps.sh's. To upgrade a library,
+# change both files in the same change (README.md, "Upgrading libmpv").
+#
+# libass and LuaJIT, which the AppImage takes from Ubuntu's packages, are
+# not in the KDE SDK, so they are pinned here only.
+#
+# Built by the release build's `flatpak` job; locally (README.md), with
+# flatpak-builder's folders outside the repository: Cargo hangs on them,
+# even under target/.
+#   flatpak-builder --user --install-deps-from=flathub --install --force-clean \
+#       --state-dir ~/.cache/kinoteka-flatpak/state ~/.cache/kinoteka-flatpak/build \
+#       packaging/flatpak/org.hexmode.Kinoteka.yml
+
+id: org.hexmode.Kinoteka
+# The newest KDE runtime; its Qt is 6.11.3 (AC-PKG-005.1).
+runtime: org.kde.Platform
+runtime-version: '6.11'
+sdk: org.kde.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: kinoteka
+
+# Wayland only, the GPU, audio, and the whole file system read-only for the
+# folder list (AC-PKG-005.2, D-4.5); nothing else.
+finish-args:
+  - --socket=wayland
+  - --device=dri
+  - --socket=pulseaudio
+  - --filesystem=host:ro
+
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /share/pkgconfig
+  - /share/aclocal
+  - /share/doc
+  - /share/man
+  - /share/wayland-protocols
+  - /share/wayland
+  - /share/lua
+  - /bin/wayland-scanner
+  - /bin/luajit*
+  - '*.a'
+  - '*.la'
+
+modules:
+  # NVIDIA's codec headers, for FFmpeg's nvdec.
+  - name: nv-codec-headers
+    buildsystem: simple
+    build-commands:
+      - make PREFIX=/app install
+    sources:
+      - type: archive
+        url: https://github.com/FFmpeg/nv-codec-headers/releases/download/n13.1.15.0/nv-codec-headers-13.1.15.0.tar.gz
+        sha256: 52532ceade3d5c1af62624986f13cf01b63c910576b08c0c278756c5e4b41ad0
+
+  # libwayland: the AppImage's, so both packages run the same one.
+  - name: wayland
+    buildsystem: meson
+    config-opts:
+      - -Dtests=false
+      - -Ddocumentation=false
+      - -Ddtd_validation=false
+    sources:
+      - type: archive
+        url: https://gitlab.freedesktop.org/wayland/wayland/-/releases/1.26.0/downloads/wayland-1.26.0.tar.xz
+        sha256: 64176eaa46e4969903e286f8e5ef8331affc17fdf03ac9b58381d2b23162b7a3
+
+  # color-management-v1 (staging) for Kinoteka's video surface and mpv.
+  - name: wayland-protocols
+    buildsystem: meson
+    config-opts:
+      - -Dtests=false
+    sources:
+      - type: archive
+        url: https://gitlab.freedesktop.org/wayland/wayland-protocols/-/releases/1.50/downloads/wayland-protocols-1.50.tar.xz
+        sha256: 4460c20cfcf68b994a5ee206ed15fc19ad312f16c96075186e83b0e3f4aa48a5
+
+  - name: ffmpeg
+    config-opts:
+      - --enable-shared
+      - --disable-static
+      - --disable-programs
+      - --disable-doc
+      - --enable-libdav1d
+      - --enable-vaapi
+      - --enable-ffnvcodec
+      - --enable-nvdec
+    sources:
+      - type: archive
+        url: https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
+        sha256: 1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
+
+  # OpenGL only: Kinoteka's Linux render path (D-2.1). The release tarball
+  # leaves out the git submodules; the three below are the commits its
+  # 3rdparty/ folder names.
+  - name: libplacebo
+    buildsystem: meson
+    config-opts:
+      - -Dvulkan=disabled
+      - -Dopengl=enabled
+      - -Ddemos=false
+      - -Dtests=false
+    sources:
+      - type: archive
+        url: https://github.com/haasn/libplacebo/archive/refs/tags/v7.387.0.tar.gz
+        sha256: f9e62d3774a9c4cfd198ec3abaa88294aaade2e31c04d5ab02bcf4abc98b1df5
+      - type: archive
+        url: https://github.com/Dav1dde/glad/archive/73db193f853e2ee079bf3ca8a64aa2eaf6459043.tar.gz
+        sha256: 33dbeae44d8315ece57e14eba4b1b4a02ac5406d1c4f49cd20048c91522a6b9a
+        dest: 3rdparty/glad
+      - type: archive
+        url: https://github.com/pallets/jinja/archive/15206881c006c79667fe5154fe80c01c65410679.tar.gz
+        sha256: b88a20dcc2e34072fcf4159325bc6c34cd4b29a81a8b83d15d2f28ba561da296
+        dest: 3rdparty/jinja
+      - type: archive
+        url: https://github.com/pallets/markupsafe/archive/297fc8e356e6836a62087949245d09a28e9f1b13.tar.gz
+        sha256: da7c010c9c81a66ac73036558c1fcb6212b50482f43211cd1254035b94f82414
+        dest: 3rdparty/markupsafe
+
+  # mpv's Lua (mpv.conf's profile-cond); the v2.1 branch of 2026-11.
+  - name: luajit
+    buildsystem: simple
+    build-commands:
+      - make -j $FLATPAK_BUILDER_N_JOBS PREFIX=/app
+      - make install PREFIX=/app
+    sources:
+      - type: archive
+        url: https://github.com/LuaJIT/LuaJIT/archive/b82d612fe6d4d9901e63cb9fb9d7ddd201b03180.tar.gz
+        sha256: f3d3ac2702e8fac5e7db30d8ac8092e5180113f769d6f5ae0ac88d1f79c2ae9e
+
+  # Subtitles; mpv requires it.
+  - name: libass
+    config-opts:
+      - --disable-static
+    sources:
+      - type: archive
+        url: https://github.com/libass/libass/releases/download/0.17.4/libass-0.17.4.tar.xz
+        sha256: 78f1179b838d025e9c26e8fef33f8092f65611444ffa1bfc0cfac6a33511a05a
+
+  # The same release line as the Windows build (AC-PKG-006.3). The interop
+  # features are required, not auto, so a build that loses zero-copy NVDEC
+  # or VA-API fails.
+  - name: mpv
+    buildsystem: meson
+    config-opts:
+      - -Dlibmpv=true
+      - -Dcplayer=false
+      - -Dlua=luajit
+      - -Dwayland=enabled
+      - -Dx11=disabled
+      - -Degl=enabled
+      - -Degl-wayland=enabled
+      - -Dvaapi=enabled
+      - -Dvaapi-wayland=enabled
+      - -Dcuda-hwaccel=enabled
+      - -Dcuda-interop=enabled
+      - -Dpipewire=enabled
+      - -Dpulse=enabled
+      - -Dalsa=enabled
+    sources:
+      - type: archive
+        url: https://github.com/mpv-player/mpv/archive/refs/tags/v0.42.0.tar.gz
+        sha256: bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd
+
+  # Kinoteka. Cargo downloads the crates of Cargo.lock during the build
+  # (D-4.3, AC-PKG-005.6); the SDK's rust-stable has no rustup, so
+  # rust-toolchain.toml is not read.
+  - name: kinoteka
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin
+      build-args:
+        - --share=network
+      env:
+        CARGO_HOME: /run/build/kinoteka/cargo
+        # The KDE SDK names it qmake, not qmake6.
+        QMAKE: qmake
+    build-commands:
+      - cargo build --release --locked
+      - install -Dm755 target/release/kinoteka /app/bin/kinoteka
+      - install -Dm644 packaging/linux/org.hexmode.Kinoteka.desktop /app/share/applications/org.hexmode.Kinoteka.desktop
+      - install -Dm644 packaging/linux/org.hexmode.Kinoteka.metainfo.xml /app/share/metainfo/org.hexmode.Kinoteka.metainfo.xml
+      - install -Dm644 packaging/icons/kinoteka.svg /app/share/icons/hicolor/scalable/apps/org.hexmode.Kinoteka.svg
+      - for size in 16 32 48 64 128 256; do install -Dm644 packaging/icons/kinoteka-$size.png /app/share/icons/hicolor/${size}x${size}/apps/org.hexmode.Kinoteka.png; done
+    sources:
+      - type: dir
+        path: ../..
+        # flatpak-builder's own folders: the release build's action keeps
+        # them in the checkout (.flatpak-builder, flatpak_app, repo).
+        skip:
+          - .git
+          - .flatpak-builder
+          - .idea
+          - .superpowers
+          - flatpak_app
+          - repo
+          - target
+          - out
+          - dist
+          - third_party/mpv

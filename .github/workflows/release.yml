@@ -6,8 +6,7 @@
 # - workflow_dispatch builds and keeps the packages as workflow artifacts,
 #   never publishing. Its tag defaults to v + the version in Cargo.toml.
 #
-# Plan 29 adds the Flatpak job and adds it to publish.needs; the MSIX is
-# built in the windows job (plan 26).
+# The MSIX is built in the windows job (plan 26).
 name: release
 
 on:
@@ -74,6 +73,10 @@ jobs:
       # xtask needs no Qt.
       - name: Version check
         run: cargo xtask check-version
+
+      # The Flatpak builds the pinned Linux sources (AC-PKG-006.2).
+      - name: Pin check
+        run: cargo xtask check-pins
 
   # The NSIS installer (REQ-PKG-002) and the unsigned MSIX (REQ-PKG-003),
   # set up as checks.yml's Windows job.
@@ -175,11 +178,36 @@ jobs:
             out/Kinoteka-*-x86_64.AppImage.zsync
           if-no-files-found: error
 
+  # The Flatpak bundle (REQ-PKG-005) in Flathub's KDE container, from the
+  # manifest that builds the pinned libraries (REQ-PKG-006).
+  flatpak:
+    needs: check
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:kde-6.11
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build the Flatpak bundle
+        uses: flathub-infra/flatpak-github-actions/flatpak-builder@933e9e8ca36e85046ebca8e211f0785c6becac40
+        with:
+          manifest-path: packaging/flatpak/org.hexmode.Kinoteka.yml
+          bundle: Kinoteka-${{ needs.check.outputs.version }}-x86_64.flatpak
+          cache-key: flatpak-${{ hashFiles('packaging/flatpak/org.hexmode.Kinoteka.yml') }}
+          upload-artifact: false
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: flatpak
+          path: Kinoteka-*-x86_64.flatpak
+          if-no-files-found: error
+
   # Only a tag (pushed, or passed by workflow_call) publishes; a manual run
   # stops at the artifacts. Runs only if every package job succeeded
   # (AC-REL-002.4).
   publish:
-    needs: [check, windows, appimage]
+    needs: [check, windows, appimage, flatpak]
     if: github.event_name != 'workflow_dispatch' && (github.ref_type == 'tag' || inputs.tag != '')
     runs-on: ubuntu-24.04
     permissions:

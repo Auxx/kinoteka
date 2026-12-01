@@ -5,6 +5,11 @@ members = [".", "xtask"]
 name = "kinoteka"
 version = "0.1.0"
 edition = "2024"
+# The Flatpak builds with the KDE SDK's rust-stable extension (D-4.3), which
+# trails rust-toolchain.toml: Clippy's incompatible_msrv lint keeps newer std
+# APIs out, and Cargo prefers dependencies that build with this version.
+# Raise it when the extension's Rust is newer.
+rust-version = "1.98"
 license = "MIT"
 
 [dependencies]

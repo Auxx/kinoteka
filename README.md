@@ -130,6 +130,64 @@ Fedora: linuxdeploy's patchelf corrupts libraries with RELR relocations,
 which Fedora's have, and that AppImage crashes at start. The release build
 runs the same script.
 
+## Installing the Flatpak on Linux
+
+Download `Kinoteka-<version>-x86_64.flatpak` from the
+[GitHub releases](https://github.com/Auxx/kinoteka/releases) and install it
+for your user; Flatpak fetches the KDE runtime (`org.kde.Platform` 6.11) from
+Flathub if it isn't installed yet:
+
+```sh
+flatpak install --user Kinoteka-0.1.0-x86_64.flatpak
+flatpak run org.hexmode.Kinoteka /path/to/video.mkv
+```
+
+Kinoteka isn't on Flathub: to update, install the bundle of the newer
+release the same way. It uses the KDE runtime's Qt and your desktop's KDE
+style, and the pinned libmpv, FFmpeg and libplacebo built into the bundle.
+On NVIDIA, hardware decoding (`nvdec`) needs the Flatpak NVIDIA driver
+extension matching your driver (`flatpak list` shows
+`org.freedesktop.Platform.GL.nvidia-…`); `flatpak update` installs it.
+
+The Flatpak may use Wayland (no X11), the GPU, audio, and **read the whole
+file system, read-only** (`--filesystem=host:ro`): Previous, Next and
+auto-advance move through the other videos in the folder of the file you
+open, and a sandbox that could read only the file you picked couldn't list
+them. It can't write anywhere outside its own folders. It also keeps the KDE
+runtime's default permissions for the colour scheme (reading `kdeglobals`,
+listening for theme changes).
+
+Inside the Flatpak, `mpv.conf` is in the sandbox's own configuration folder,
+`~/.var/app/org.hexmode.Kinoteka/config/Kinoteka/mpv.conf`, and the state
+and the log are in `~/.var/app/org.hexmode.Kinoteka/data/Kinoteka/`: Flatpak
+sets `XDG_CONFIG_HOME` and `XDG_DATA_HOME` for the app. **File → Edit
+mpv.conf** opens that file.
+
+To build the Flatpak yourself (with `flatpak-builder` and Flathub as a
+remote), keep flatpak-builder's folders outside the repository (here
+`~/.cache/kinoteka-flatpak`): Cargo hangs when they are inside it, even
+under `target/`.
+
+```sh
+flatpak-builder --user --install-deps-from=flathub --install --force-clean \
+    --state-dir ~/.cache/kinoteka-flatpak/state ~/.cache/kinoteka-flatpak/build \
+    packaging/flatpak/org.hexmode.Kinoteka.yml
+# or a bundle:
+flatpak-builder --user --install-deps-from=flathub --force-clean \
+    --state-dir ~/.cache/kinoteka-flatpak/state --repo ~/.cache/kinoteka-flatpak/repo ~/.cache/kinoteka-flatpak/build \
+    packaging/flatpak/org.hexmode.Kinoteka.yml
+mkdir -p out
+flatpak build-bundle --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo \
+    ~/.cache/kinoteka-flatpak/repo out/Kinoteka-0.1.0-x86_64.flatpak org.hexmode.Kinoteka
+```
+
+The manifest [`packaging/flatpak/org.hexmode.Kinoteka.yml`](packaging/flatpak/org.hexmode.Kinoteka.yml)
+builds the pinned libraries (below) with the same options as
+`scripts/build-linux-deps.sh`, then Kinoteka with the SDK's `rust-stable`
+extension. Cargo downloads the crates during the build, which Flathub
+wouldn't allow. The release build builds the bundle in Flathub's KDE
+container.
+
 ## Linux (Fedora, KDE Plasma on Wayland)
 
 ### Prerequisites
@@ -189,7 +247,13 @@ To upgrade a library, change its `version`, `url` and `sha256` in
 `linux-deps.toml` (`sha256sum` the downloaded tarball) and rebuild the
 prefix; libraries of the old versions stay in it, so after an upgrade that
 changes library versions, build into a fresh folder. libplacebo's git submodules (glad, jinja, markupsafe) are pinned next
-to it, at the commits its `3rdparty/` folder names. Upgrade mpv on both
+to it, at the commits its `3rdparty/` folder names. Change the same `url`
+and `sha256` in the Flatpak manifest
+(`packaging/flatpak/org.hexmode.Kinoteka.yml`), in the same change:
+`cargo xtask check-pins`, part of the PR checks, fails when a source of
+`linux-deps.toml` isn't in the manifest with the same `url` and `sha256`.
+The manifest also pins libass and LuaJIT, which the KDE SDK lacks (the
+AppImage takes them from Ubuntu). Upgrade mpv on both
 platforms together: here and in `third_party/libmpv.toml` (Windows, see
 "libmpv" below), on the same release line.
 
@@ -304,11 +368,12 @@ unknown option exits with 2.
 
 Every pull request and every push to `master` runs the PR checks
 (`.github/workflows/checks.yml`) on a Windows and a Linux runner. Run the same
-four commands locally before pushing (on Windows, after
+five commands locally before pushing (on Windows, after
 `. ./scripts/dev-env.ps1`):
 
 ```sh
 cargo xtask check-version
+cargo xtask check-pins
 cargo fmt --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
