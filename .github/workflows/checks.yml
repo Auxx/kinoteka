@@ -65,34 +65,42 @@ jobs:
         run: cargo test
 
   linux:
-    runs-on: ubuntu-latest
-    # Ubuntu's Qt and wayland-protocols are too old for the Linux build; plan
-    # 24 moves this job to Ubuntu 24.04 with the pinned libraries.
-    container: registry.fedoraproject.org/fedora:45
-    env:
-      QMAKE: qmake6
+    # Ubuntu 24.04 with Qt 6.12.1 from the Qt installer and the pinned
+    # libraries (D-4.1); the AppImage builds on the same base.
+    runs-on: ubuntu-24.04
     steps:
-      # The packages from README "Prerequisites", plus a C++ compiler and git
-      # (for actions/checkout).
-      - name: Install packages
-        run: >
-          dnf install -y rustup gcc-c++ git
-          qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtdeclarative-devel qt6-qtwayland-devel
-          mpv-devel wayland-protocols-devel wayland-utils vulkan-headers
-          desktop-file-utils appstream
-
-      # The toolchain pinned in rust-toolchain.toml installs on first use.
-      - name: Install rustup
-        run: |
-          rustup-init -y --default-toolchain none
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-
       - uses: actions/checkout@v5
 
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.12.1
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          cache: true
+          # The same aqtinstall as the Windows job (see there).
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@8e4ea786f8a4f9dc578516738a137dec80a0362c
+
+      # The Wayland platform plugin and QtGui's private headers (the video
+      # surface's wl_surface) must be part of the install.
+      - name: Point QMAKE at Qt
+        run: |
+          ls "$QT_ROOT_DIR"/plugins/platforms/libqwayland*.so
+          ls "$QT_ROOT_DIR/include/QtGui/6.12.1/QtGui/qpa/qplatformwindow_p.h"
+          echo "QMAKE=$QT_ROOT_DIR/bin/qmake" >> "$GITHUB_ENV"
+
+      - name: Pinned Linux libraries
+        uses: ./.github/actions/linux-deps
+
+      - name: Install the validators
+        run: sudo apt-get install -y -q desktop-file-utils appstream
+
+      # The toolchain pinned in rust-toolchain.toml installs on first use.
       - name: Rust cache
         uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ hashFiles('third_party/libmpv.toml') }}
+          key: ${{ hashFiles('third_party/libmpv.toml', 'third_party/linux-deps.toml') }}
 
       - name: cargo fmt --check
         run: cargo fmt --check

@@ -1,0 +1,53 @@
+# The pinned Linux libraries (third_party/linux-deps.toml, REQ-PKG-006):
+# installs the Ubuntu packages scripts/build-linux-deps.sh needs, restores
+# the built prefix from the Actions cache or builds it, and points the build
+# at it (KINOTEKA_DEPS, LD_LIBRARY_PATH). Needs the repository checked out.
+name: Pinned Linux libraries
+description: Restores or builds the pinned libmpv, FFmpeg and libplacebo prefix.
+
+outputs:
+  prefix:
+    description: The prefix folder (also in KINOTEKA_DEPS).
+    value: ${{ steps.prefix.outputs.prefix }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install the build packages
+      shell: bash
+      run: |
+        sudo apt-get update -q
+        sudo apt-get install -y -q $(scripts/build-linux-deps.sh --list-packages)
+
+    # The libraries carry the prefix as an absolute rpath, so it must be at
+    # the same path in every run that restores it.
+    - name: Prefix folder
+      id: prefix
+      shell: bash
+      run: echo "prefix=$HOME/kinoteka-deps" >> "$GITHUB_OUTPUT"
+
+    - name: Restore the prefix
+      id: cache
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ steps.prefix.outputs.prefix }}
+        key: linux-deps-ubuntu24.04-${{ hashFiles('third_party/linux-deps.toml', 'scripts/build-linux-deps.sh') }}
+
+    - name: Build the prefix
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: scripts/build-linux-deps.sh "${{ steps.prefix.outputs.prefix }}"
+
+    - name: Save the prefix
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ steps.prefix.outputs.prefix }}
+        key: ${{ steps.cache.outputs.cache-primary-key }}
+
+    - name: Use the prefix
+      shell: bash
+      run: |
+        prefix="${{ steps.prefix.outputs.prefix }}"
+        echo "KINOTEKA_DEPS=$prefix" >> "$GITHUB_ENV"
+        echo "LD_LIBRARY_PATH=$prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
