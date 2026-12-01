@@ -23,11 +23,10 @@ env:
 jobs:
   tag:
     runs-on: ubuntu-24.04
-    # One tag decision at a time; the long release build below stays outside
-    # the group, so a queued push is never held behind it.
-    concurrency:
-      group: tag-release
-      cancel-in-progress: false
+    # No concurrency group: GitHub keeps only one pending run per group and
+    # cancels the older one, which could drop the push that changed the
+    # version. Runs for different commits decide independently, and a second
+    # run for the same commit fails at `git push` before releasing anything.
     permissions:
       contents: write
     outputs:

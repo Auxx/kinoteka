@@ -422,8 +422,11 @@ commit's first parent) and no tag `vX.Y.Z` exists on `origin` yet. Then the
 workflow pushes the annotated tag `vX.Y.Z` on the merge commit and runs the
 release build for it, which publishes the GitHub release with the four
 packages. A push that leaves the version alone, or whose tag already exists,
-tags nothing, so re-running the workflow is safe. The workflow writes nothing
-else to the repository.
+tags nothing. The workflow writes nothing else to the repository.
+
+If the release build fails after the tag was pushed, use **Re-run failed
+jobs** on that `tag-release` run: it keeps the tag and builds again. **Re-run
+all jobs** finds the tag already on `origin` and skips the release build.
 
 A tag pushed by the workflow doesn't start other workflows, so the workflow
 calls the release build itself. A `v*` tag pushed by hand starts the release
