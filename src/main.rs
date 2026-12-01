@@ -1,3 +1,7 @@
+// A release build is a GUI program on Windows: no console window; the log
+// file (NF-1) replaces it.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use kinoteka::conf::{defaults, gpu};
 use kinoteka::{app_dirs, cli, logging};
 
