@@ -6,6 +6,38 @@ A libmpv-based desktop video player with correct HDR output. The code is the
 **Linux prototype** (see
 `docs/superpowers/specs/2026-11-29-linux-prototype-design.md`).
 
+## Installing on Windows
+
+Download `Kinoteka-<version>-x64-setup.exe` from the
+[GitHub releases](https://github.com/Auxx/kinoteka/releases) and run it. It
+asks for administrator rights and installs into `Program Files\Kinoteka`, with
+a Start-menu entry. Kinoteka is offered in Explorer's **Open with** for video
+files; the installer doesn't make it the default player.
+
+The installer is not signed, so Windows SmartScreen stops it with "Windows
+protected your PC". Click **More info**, check that the publisher reads
+"Unknown publisher" and the file name is the one you downloaded, then click
+**Run anyway**. Your browser may also warn about the download; keep it.
+
+Installing a newer version over an older one replaces it. Uninstall from
+**Settings → Apps**: the uninstaller removes the program, the Start-menu entry
+and the **Open with** entries, and keeps your `mpv.conf` (`%APPDATA%\Kinoteka`)
+and Kinoteka's state and log (`%LOCALAPPDATA%\Kinoteka`).
+
+To build the installer yourself, with the build environment below and
+[NSIS 3](https://nsis.sourceforge.io) installed:
+
+```powershell
+./scripts/package-windows.ps1 -Version 0.1.0 -Out out   # out\Kinoteka-0.1.0-x64-setup.exe
+```
+
+It makes a release build, assembles the installed files in `dist\kinoteka`
+(`kinoteka.exe`, Qt from `windeployqt`, `libmpv-2.dll`, the MSVC runtime) and
+runs `makensis` on `packaging/windows/kinoteka.nsi`. The release build
+(`.github/workflows/release.yml`) runs the same script for every `v*` tag; run
+it by hand from the Actions tab (**release → Run workflow**) to get the
+installer as a workflow artifact without publishing a release.
+
 ## Linux (Fedora, KDE Plasma on Wayland)
 
 ### Prerequisites

@@ -1,0 +1,147 @@
+# Release build (REQ-REL-002): for a v* tag, check the tag against the
+# version, build the packages and publish the GitHub release with them.
+#
+# - A pushed v* tag builds and publishes.
+# - workflow_call (the tag workflow, plan 31) passes the tag; the same.
+# - workflow_dispatch builds and keeps the packages as workflow artifacts,
+#   never publishing. Its tag defaults to v + the version in Cargo.toml.
+#
+# Plans 26, 27 and 29 add one job per package and add it to publish.needs.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_call:
+    inputs:
+      tag:
+        description: The release tag, vX.Y.Z
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to check against Cargo.toml (default v + its version); nothing is published
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # The tag must be exactly v + Cargo.toml's version, or nothing is built
+  # (AC-REL-002.1). Plan 28 adds the version check here.
+  check:
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check the tag against Cargo.toml
+        id: tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          version=$(python3 -c "import tomllib; print(tomllib.load(open('Cargo.toml', 'rb'))['package']['version'])")
+          if [ -n "$INPUT_TAG" ]; then
+            tag=$INPUT_TAG
+          elif [ "$REF_TYPE" = tag ]; then
+            tag=$REF_NAME
+          else
+            tag=v$version
+          fi
+          if [ "$tag" != "v$version" ]; then
+            echo "::error::the tag $tag is not v + the version in Cargo.toml ($version)"
+            exit 1
+          fi
+          echo "Releasing $tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  # The NSIS installer (REQ-PKG-002), set up as checks.yml's Windows job.
+  windows:
+    needs: check
+    runs-on: windows-latest
+    env:
+      # msvc-dev-cmd below loads the build environment dev-env.ps1 would.
+      KINOTEKA_DEV_ENV: '1'
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: MSVC environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.12.1
+          arch: win64_msvc2022_64
+          cache: true
+          # The same aqtinstall as checks.yml (see there).
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@8e4ea786f8a4f9dc578516738a137dec80a0362c
+
+      - name: Point QMAKE at Qt
+        run: echo "QMAKE=$env:QT_ROOT_DIR\bin\qmake.exe" >> $env:GITHUB_ENV
+
+      - name: Install NSIS if missing
+        run: |
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue) -and
+              -not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) {
+            choco install nsis -y --no-progress
+          }
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ hashFiles('third_party/libmpv.toml') }}
+
+      - name: Build the installer
+        run: ./scripts/package-windows.ps1 -Version ${{ needs.check.outputs.version }} -Out out
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: windows
+          path: out/Kinoteka-*-x64-setup.exe
+          if-no-files-found: error
+
+  # Only a tag (pushed, or passed by workflow_call) publishes; a manual run
+  # stops at the artifacts. Runs only if every package job succeeded
+  # (AC-REL-002.4).
+  publish:
+    needs: [check, windows]
+    if: github.event_name != 'workflow_dispatch' && (github.ref_type == 'tag' || inputs.tag != '')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          path: packages
+          merge-multiple: true
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.check.outputs.tag }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          ls -l packages
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" packages/* --clobber
+          else
+            gh release create "$TAG" --verify-tag --title "Kinoteka $VERSION" --generate-notes packages/*
+          fi
