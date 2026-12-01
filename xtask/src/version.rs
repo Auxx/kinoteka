@@ -50,7 +50,13 @@ pub fn write_root(text: &str, v: &Version) -> String {
         *new.decor_mut() = decor;
         *old = new;
     }
-    doc.to_string()
+    keep_line_endings(text, doc.to_string())
+}
+
+/// `new` with CRLF line endings if `old` had them: toml_edit writes LF, and a
+/// Windows checkout has CRLF.
+fn keep_line_endings(old: &str, new: String) -> String {
+    if old.contains("\r\n") && !new.contains("\r\n") { new.replace('\n', "\r\n") } else { new }
 }
 
 /// The `kinoteka` entry's version in `Cargo.lock`.
@@ -73,7 +79,7 @@ fn write_lock(text: &str, v: &Version, _date: Date) -> String {
             }
         }
     }
-    doc.to_string()
+    keep_line_endings(text, doc.to_string())
 }
 
 /// `<Identity … Version="X.Y.Z.0" …>`: group 2 is the version.
@@ -333,8 +339,19 @@ mod tests {
         let v = repo_version();
         let before = fs::read_to_string(dir.path().join("Cargo.lock")).unwrap();
         let after = write_lock(&before, &Version::new(1, 2, 3), date());
-        let entry = format!("name = \"kinoteka\"\nversion = \"{v}\"");
+        // A Windows checkout has CRLF line endings; they stay.
+        let nl = if before.contains("\r\n") { "\r\n" } else { "\n" };
+        let entry = format!("name = \"kinoteka\"{nl}version = \"{v}\"");
         assert!(before.contains(&entry));
-        assert_eq!(after, before.replacen(&entry, "name = \"kinoteka\"\nversion = \"1.2.3\"", 1));
+        assert_eq!(after, before.replacen(&entry, &format!("name = \"kinoteka\"{nl}version = \"1.2.3\""), 1));
+    }
+
+    #[test]
+    fn write_keeps_crlf_line_endings() {
+        let root = "[package]\r\nname = \"kinoteka\"\r\nversion = \"0.1.0\"\r\n";
+        let lock = "version = 4\r\n\r\n[[package]]\r\nname = \"kinoteka\"\r\nversion = \"0.1.0\"\r\n";
+        let v = Version::new(2, 0, 0);
+        assert_eq!(write_root(root, &v), root.replace("0.1.0", "2.0.0"));
+        assert_eq!(write_lock(lock, &v, date()), lock.replace("0.1.0", "2.0.0"));
     }
 }
