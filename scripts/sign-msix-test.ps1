@@ -20,22 +20,22 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
+. (Join-Path $PSScriptRoot 'windows-sdk.ps1')
+
+$Msix = (Resolve-Path $Msix).Path
+
+# signtool won't sign a package that is already signed; a signed MSIX has
+# AppxSignature.p7x at its root.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zip = [System.IO.Compression.ZipFile]::OpenRead($Msix)
+try { $signed = [bool]$zip.GetEntry('AppxSignature.p7x') } finally { $zip.Dispose() }
+if ($signed) {
+    throw "$Msix is already signed: rebuild it (package-windows.ps1 -Msix), then sign the new one"
+}
 
 $manifest = Join-Path $root 'packaging\windows\AppxManifest.xml'
 $publisher = ([xml](Get-Content -Raw $manifest)).Package.Identity.Publisher
 $friendly = 'Kinoteka MSIX test signing'
-
-function Find-Signtool {
-    $cmd = Get-Command 'signtool.exe' -ErrorAction SilentlyContinue
-    if ($cmd) { return $cmd.Source }
-    $bin = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
-    $found = Get-ChildItem -Directory $bin -Filter '10.*' -ErrorAction SilentlyContinue |
-        Sort-Object { [version]$_.Name } -Descending |
-        ForEach-Object { Join-Path $_.FullName 'x64\signtool.exe' } |
-        Where-Object { Test-Path $_ } | Select-Object -First 1
-    if ($found) { return $found }
-    throw 'signtool.exe not found: install the Windows 10/11 SDK'
-}
 
 $cert = Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert |
     Where-Object { $_.Subject -eq $publisher -and $_.FriendlyName -eq $friendly -and $_.NotAfter -gt (Get-Date) } |
@@ -51,7 +51,7 @@ if (-not $cert) {
 $cer = Join-Path $env:TEMP 'kinoteka-msix-test.cer'
 Export-Certificate -Cert $cert -FilePath $cer | Out-Null
 
-$signtool = Find-Signtool
+$signtool = Find-SdkTool 'signtool'
 & $signtool sign /fd SHA256 /sha1 $cert.Thumbprint /s My $Msix
 if ($LASTEXITCODE -ne 0) { throw 'signtool failed' }
 Write-Host "Signed $Msix"

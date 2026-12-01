@@ -85,6 +85,17 @@ requirements are in [packages](../requirements/packages.md).
   Kinoteka's AppData folders (`desktop6:FileSystemWriteVirtualization` with
   the `unvirtualizedResources` capability), so `mpv.conf` is at the same
   path as with the NSIS installer and outside editors see it. _(My call.)_
+  `unvirtualizedResources` is a restricted capability: the Store submission
+  must justify it, and certification may refuse it. The justification to
+  give in Partner Center: "Kinoteka is a video player configured by the
+  user's own `mpv.conf` at `%APPDATA%\Kinoteka\mpv.conf`, the standard path
+  mpv users and Kinoteka's documentation refer to. The user edits it with
+  any text editor, outside the app, and the same folder is shared with
+  Kinoteka's non-Store installer. With write virtualisation on, the app would
+  read and write a private copy the user can't find, and edits made at the
+  documented path would be ignored. Kinoteka writes only its own
+  `Kinoteka` folders under `%APPDATA%` and `%LOCALAPPDATA%`." If the Store
+  refuses it, this decision is reopened.
 - **D-4.5** The Flatpak reads the **whole file system**
   (`--filesystem=host:ro`): the folder list needs a played file's
   neighbours, which a portal-picked single file doesn't give. _(My call.)_

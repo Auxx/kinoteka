@@ -67,7 +67,8 @@ subject is the manifest's publisher, kept in your certificate store
 (`Cert:\CurrentUser\My`), and signs the package with it. Trust the
 certificate once from an administrator PowerShell (the script prints the
 `Import-Certificate … Cert:\LocalMachine\TrustedPeople` command), then install
-the package by double-clicking it or with `Add-AppxPackage`. The script is for
+the package by double-clicking it or with `Add-AppxPackage`. A package can be signed
+once: to sign again, rebuild it first. The script is for
 testing only; CI never signs anything. Don't commit an exported `.pfx`
 (`.gitignore` excludes them).
 
