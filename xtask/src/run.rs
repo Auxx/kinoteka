@@ -85,6 +85,13 @@ pub fn parse_env_dump(text: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+#[cfg_attr(not(any(windows, test)), expect(dead_code, reason = "used on Windows only"))]
+/// Text written as UTF-16LE, as `cmd /u` writes its built-in commands' output.
+pub fn decode_utf16le(bytes: &[u8]) -> String {
+    let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|&c| u16::from_le_bytes(c)).collect();
+    String::from_utf16_lossy(&units)
+}
+
 /// Whether windeployqt must run: no stamp yet, or the executable is newer.
 #[cfg_attr(not(any(windows, test)), expect(dead_code, reason = "used on Windows only"))]
 pub fn needs_deploy(exe: SystemTime, stamp: Option<SystemTime>) -> bool {
@@ -165,7 +172,7 @@ fn qmake() -> Result<PathBuf, String> {
 
 #[cfg(windows)]
 mod windows {
-    use super::{needs_deploy, parse_env_dump};
+    use super::{decode_utf16le, needs_deploy, parse_env_dump};
     use std::os::windows::process::CommandExt;
     use std::path::{Path, PathBuf};
     use std::process::Command;
@@ -201,14 +208,16 @@ mod windows {
         let mut paths = vec![installer];
         paths.extend(env::split_paths(&path));
         let out = Command::new("cmd")
-            .raw_arg(format!("/c \"\"{}\" >nul && set\"", vcvars.display()))
+            // /u: `set` writes UTF-16LE, not the OEM code page, so
+            // non-ASCII paths (a user's name in TEMP, PATH) survive.
+            .raw_arg(format!("/u /c \"\"{}\" >nul && set\"", vcvars.display()))
             .env("PATH", env::join_paths(paths).map_err(|e| e.to_string())?)
             .output()
             .map_err(|e| format!("vcvars64.bat: {e}"))?;
         if !out.status.success() {
             return Err(format!("{} failed", vcvars.display()));
         }
-        Ok(parse_env_dump(&String::from_utf8_lossy(&out.stdout)))
+        Ok(parse_env_dump(&decode_utf16le(&out.stdout)))
     }
 
     /// Deploys Qt next to the executable when it changed, and copies libmpv.
@@ -358,5 +367,19 @@ mod tests {
         let exe = SystemTime::UNIX_EPOCH + Duration::from_secs(100);
         assert!(!needs_deploy(exe, Some(exe + Duration::from_secs(1))));
         assert!(!needs_deploy(exe, Some(exe)));
+    }
+
+    #[test]
+    fn env_dump_from_utf16() {
+        // `cmd /u` writes `set`'s output as UTF-16LE, so non-ASCII survives.
+        let text = "USERPROFILE=C:\\Users\\Александр\r\nTMP=C:\\Temp\r\n";
+        let bytes: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        assert_eq!(
+            parse_env_dump(&decode_utf16le(&bytes)),
+            vec![
+                ("USERPROFILE".to_string(), "C:\\Users\\Александр".to_string()),
+                ("TMP".to_string(), "C:\\Temp".to_string()),
+            ]
+        );
     }
 }

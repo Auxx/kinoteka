@@ -292,9 +292,12 @@ cargo xtask run [--release] [--screen=N] [--fullscreen] [--quit-after=SECS] [--m
 | `FILE`              | The video to open                                                               |
 
 On Linux it refuses to run without the KWin rule, like `run.sh`. On Windows it
-loads the Visual Studio 2022 environment for the build itself (unless
+loads the Visual Studio 2022 environment for Kinoteka's build (unless
 `dev-env.ps1` already did), runs `windeployqt` when the binary changed and
-copies libmpv next to it. Kinoteka's exit code becomes the command's; an
+copies libmpv next to it. `xtask` itself is compiled before that, with the
+Visual Studio rustc finds on its own: on a machine with a newer, incomplete
+Visual Studio, load `. ./scripts/dev-env.ps1` before the first `cargo xtask`
+(and after `cargo clean`). Kinoteka's exit code becomes the command's; an
 unknown option exits with 2.
 
 ## Checks
