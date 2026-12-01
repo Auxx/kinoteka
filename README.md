@@ -301,14 +301,21 @@ unknown option exits with 2.
 
 Every pull request and every push to `master` runs the PR checks
 (`.github/workflows/checks.yml`) on a Windows and a Linux runner. Run the same
-three commands locally before pushing (on Windows, after
+four commands locally before pushing (on Windows, after
 `. ./scripts/dev-env.ps1`):
 
 ```sh
+cargo xtask check-version
 cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
 ```
+
+The version check (`cargo xtask check-version`) fails when a file that carries
+Kinoteka's version disagrees with `Cargo.toml`: `Cargo.lock`, the MSIX
+manifest (`X.Y.Z.0`) and the newest release in the AppStream metainfo. The
+list is `CARRIERS` in `xtask/src/version.rs`; the release build runs the check
+too, before it builds anything.
 
 ## mpv.conf
 
