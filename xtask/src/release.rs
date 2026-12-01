@@ -45,6 +45,39 @@ pub fn bump(v: &Version, part: Part) -> Version {
     }
 }
 
+/// The tag to create for the commit whose version is `current`, given its
+/// first parent's version (`None` for a root commit) and whether the tag
+/// already exists on `origin` (REQ-REL-004). A version that changed in either
+/// direction is tagged; the release pull request's review is where a wrong
+/// version is caught.
+pub fn tag_needed(current: &Version, previous: Option<&Version>, tag_exists: bool) -> Option<String> {
+    let previous = previous?;
+    if previous == current || tag_exists {
+        return None;
+    }
+    Some(git::names(current).0)
+}
+
+/// `cargo xtask release-tag`: the tag `HEAD` needs, if any, in `root`. Fails
+/// when the version carriers disagree.
+pub fn tag_for_head(root: &Path) -> Result<Option<String>, String> {
+    let current = version::check(root).map_err(|errors| {
+        format!("the version carriers disagree; run `cargo xtask check-version`:\n{}", errors.join("\n"))
+    })?;
+    let previous = match git::parent_file(root, version::ROOT).map_err(|e| e.to_string())? {
+        None => None,
+        Some(text) => {
+            let v = version::read_root(&text).ok_or_else(|| format!("HEAD^1:{}: found no version", version::ROOT))?;
+            Some(Version::parse(&v).map_err(|e| format!("HEAD^1:{}: {v} is not SemVer: {e}", version::ROOT))?)
+        }
+    };
+    if previous.as_ref().is_none_or(|p| *p == current) {
+        return Ok(None);
+    }
+    let tag_exists = git::remote_tag_exists(root, &git::names(&current).0).map_err(|e| e.to_string())?;
+    Ok(tag_needed(&current, previous.as_ref(), tag_exists))
+}
+
 /// What the release tool needs to know about the repository before it changes
 /// anything.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -236,6 +269,32 @@ mod tests {
 
     fn progress(stage: Stage) -> Progress {
         Progress { branch: "release/v0.2.0".into(), stage, url: None }
+    }
+
+    #[test]
+    fn changed_version_needs_a_tag() {
+        assert_eq!(tag_needed(&v("0.2.0"), Some(&v("0.1.0")), false), Some("v0.2.0".to_string()));
+    }
+
+    #[test]
+    fn unchanged_version_needs_no_tag() {
+        assert_eq!(tag_needed(&v("0.1.0"), Some(&v("0.1.0")), false), None);
+    }
+
+    #[test]
+    fn existing_tag_needs_no_tag() {
+        assert_eq!(tag_needed(&v("0.2.0"), Some(&v("0.1.0")), true), None);
+    }
+
+    #[test]
+    fn no_parent_needs_no_tag() {
+        assert_eq!(tag_needed(&v("0.1.0"), None, false), None);
+    }
+
+    #[test]
+    fn lower_version_still_tags_if_new() {
+        assert_eq!(tag_needed(&v("0.1.0"), Some(&v("0.2.0")), false), Some("v0.1.0".to_string()));
+        assert_eq!(tag_needed(&v("0.1.0"), Some(&v("0.2.0")), true), None);
     }
 
     #[test]
