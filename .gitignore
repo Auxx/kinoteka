@@ -1,5 +1,6 @@
 /target
 /dist
+/out
 third_party/mpv/
 .idea/
 .qmlls.ini

@@ -38,6 +38,64 @@ runs `makensis` on `packaging/windows/kinoteka.nsi`. The release build
 it by hand from the Actions tab (**release → Run workflow**) to get the
 installer as a workflow artifact without publishing a release.
 
+## Running the AppImage on Linux
+
+Download `Kinoteka-<version>-x86_64.AppImage` from the
+[GitHub releases](https://github.com/Auxx/kinoteka/releases), make it
+executable and run it:
+
+```sh
+chmod +x Kinoteka-*-x86_64.AppImage
+./Kinoteka-0.1.0-x86_64.AppImage /path/to/video.mkv
+```
+
+It needs nothing installed beyond a current desktop (it is built on Ubuntu
+24.04 and runs there and on current Fedora). It bundles its own Qt 6.12 and
+the pinned libmpv, FFmpeg and libplacebo; it uses your system's GPU drivers
+(Mesa, NVIDIA), VA-API (libva) and PipeWire. Without libva on the system (a
+fresh Ubuntu desktop has none) it starts with a bundled copy and decodes in
+software; install `libva2`, `libva-drm2`, `libva-wayland2`, `libva-x11-2`
+and your GPU's VA driver for hardware decoding on AMD and Intel. It runs on
+**Wayland only**: it doesn't fall back to X11.
+
+The AppImage uses Qt's **Fusion** style instead of your desktop's: the KDE
+style (`org.kde.desktop`) is built against the system's Qt and can't be
+loaded by the AppImage's own Qt. Set `QT_QUICK_CONTROLS_STYLE` to pick
+another of the Qt styles it carries (`Basic`, `Material`, `Universal`,
+`Imagine`). It ignores `QT_PLUGIN_PATH`, `QT_QPA_PLATFORM_PLUGIN_PATH`, `QML_IMPORT_PATH` and the platform
+theme of your session, so no plugin of the system's Qt is ever loaded into
+it. `mpv.conf`, the state and the log are in the same folders as for any
+other Linux build (see "mpv.conf" below).
+
+Kinoteka doesn't update itself. The AppImage carries update information that
+points at the newest GitHub release, so
+[AppImageUpdate](https://github.com/AppImageCommunity/AppImageUpdate) or
+[Gear Lever](https://flathub.org/apps/it.mijorus.gearlever) update it in
+place, downloading only the changed parts:
+
+```sh
+appimageupdatetool --check-for-update Kinoteka-*-x86_64.AppImage   # exit code 1: an update is available
+appimageupdatetool --remove-old Kinoteka-*-x86_64.AppImage         # replace it with the newest release
+```
+
+To build the AppImage yourself, on Ubuntu 24.04 with Qt 6.12.1 from the Qt
+installer and the pinned libraries below:
+
+```sh
+KINOTEKA_DEPS=~/kinoteka-deps QMAKE=~/Qt/6.12.1/gcc_64/bin/qmake \
+    scripts/package-appimage.sh 0.1.0 out   # out/Kinoteka-0.1.0-x86_64.AppImage and .zsync
+```
+
+It makes a release build, assembles an AppDir with the desktop entry, the
+metainfo, the icon and the launch hook `packaging/linux/appimage-hook.sh`
+(Wayland, Fusion, no host Qt paths), and runs `linuxdeploy` with its Qt
+plugin, pinned with `appimageupdatetool` in
+[`third_party/linux-tools.toml`](third_party/linux-tools.toml) and
+downloaded to `~/.cache/kinoteka-tools`. Build it on Ubuntu 24.04, not
+Fedora: linuxdeploy's patchelf corrupts libraries with RELR relocations,
+which Fedora's have, and that AppImage crashes at start. The release build
+runs the same script.
+
 ## Linux (Fedora, KDE Plasma on Wayland)
 
 ### Prerequisites

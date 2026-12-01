@@ -43,6 +43,7 @@ fn main() {
     // (Qt's and KDE's) searches last: a name the user's theme lacks finds
     // them, and KDE's loader recolours them like its own icons.
     .qrc_resources(hicolor_icons())
+    .qrc_resources(app_icons())
     .qt_module("Quick")
     .qt_module("QuickControls2")
     .files(["src/bridge/player.rs", "src/bridge/app.rs"])
@@ -101,6 +102,9 @@ fn main() {
     }
     println!("cargo::rerun-if-changed=qml");
     println!("cargo::rerun-if-changed=cpp");
+    for size in APP_ICON_SIZES {
+        println!("cargo::rerun-if-changed=packaging/icons/kinoteka-{size}.png");
+    }
 }
 
 /// With `KINOTEKA_DEPS=<prefix>` (built by `scripts/build-linux-deps.sh`),
@@ -156,6 +160,23 @@ fn hicolor_icons() -> QResources {
     }
     QResources::new().resource(res)
 }
+
+/// Kinoteka's own icon as `:/kinoteka/icon-<size>.png`, set as every
+/// window's icon (AC-PKG-001.6). On Wayland Qt sends the pixels with
+/// `xdg_toplevel_icon_v1`, so the window has its icon even where no desktop
+/// entry is installed (an AppImage that isn't integrated).
+fn app_icons() -> QResources {
+    let mut res = QResource::new().prefix("/kinoteka");
+    for size in APP_ICON_SIZES {
+        res = res
+            .file(QResourceFile::new(format!("packaging/icons/kinoteka-{size}.png")).alias(format!("icon-{size}.png")));
+    }
+    QResources::new().resource(res)
+}
+
+/// The sizes of `packaging/icons/kinoteka-<size>.png` in the window icon;
+/// `cpp/app.cpp` lists the same.
+const APP_ICON_SIZES: [u32; 6] = [16, 32, 48, 64, 128, 256];
 
 /// Include directories of libmpv and the C libraries the C++ code uses, from
 /// pkg-config (the KINOTEKA_DEPS prefix's headers aren't on the default
