@@ -39,7 +39,6 @@ pub fn read_root(text: &str) -> Option<String> {
     Some(doc.get("package")?.get("version")?.as_str()?.to_string())
 }
 
-#[cfg_attr(not(test), expect(dead_code, reason = "used by the release tool, plan 30"))]
 pub fn write_root(text: &str, v: &Version) -> String {
     let Ok(mut doc) = text.parse::<DocumentMut>() else {
         return text.to_string();
@@ -168,7 +167,6 @@ fn expected_form(carrier: &Carrier, v: &Version) -> String {
 }
 
 /// Writes `v` to `Cargo.toml` and every carrier (the release tool, plan 30).
-#[cfg_attr(not(test), expect(dead_code, reason = "used by the release tool, plan 30"))]
 pub fn write_all(root: &Path, v: &Version, date: Date) -> io::Result<()> {
     let path = root.join(ROOT);
     let text = fs::read_to_string(&path)?;

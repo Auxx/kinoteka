@@ -74,7 +74,6 @@ pub fn app_args(a: &RunArgs) -> Vec<OsString> {
 
 /// The variables in the output of `set` in `cmd`: `NAME=value` lines, split
 /// at the first `=`; other lines are skipped.
-#[cfg_attr(not(any(windows, test)), expect(dead_code, reason = "used on Windows only"))]
 pub fn parse_env_dump(text: &str) -> Vec<(String, String)> {
     text.lines()
         .filter_map(|line| {
@@ -85,7 +84,6 @@ pub fn parse_env_dump(text: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-#[cfg_attr(not(any(windows, test)), expect(dead_code, reason = "used on Windows only"))]
 /// Text written as UTF-16LE, as `cmd /u` writes its built-in commands' output.
 pub fn decode_utf16le(bytes: &[u8]) -> String {
     let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|&c| u16::from_le_bytes(c)).collect();
@@ -93,7 +91,6 @@ pub fn decode_utf16le(bytes: &[u8]) -> String {
 }
 
 /// Whether windeployqt must run: no stamp yet, or the executable is newer.
-#[cfg_attr(not(any(windows, test)), expect(dead_code, reason = "used on Windows only"))]
 pub fn needs_deploy(exe: SystemTime, stamp: Option<SystemTime>) -> bool {
     stamp.is_none_or(|stamp| exe > stamp)
 }
