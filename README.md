@@ -385,6 +385,40 @@ manifest (`X.Y.Z.0`) and the newest release in the AppStream metainfo. The
 list is `CARRIERS` in `xtask/src/version.rs`; the release build runs the check
 too, before it builds anything.
 
+## Releasing
+
+A release starts with the release tool, run on Windows or Linux from an
+up-to-date `master` with a clean working tree, signed in to the GitHub CLI
+(`gh auth login`):
+
+```sh
+cargo xtask release <major | minor | patch>
+```
+
+It fetches from `origin` and refuses, changing nothing, unless the current
+branch is `master`, the working tree is clean (untracked files included),
+local `master` is identical to `origin/master`, the version check passes, and
+neither the tag `vX.Y.Z` nor the branch `release/vX.Y.Z` exists yet for the
+next version. Then it:
+
+1. bumps the given part of the version in `Cargo.toml` (`patch` turns `1.4.2`
+   into `1.4.3`, `minor` into `1.5.0`, `major` into `2.0.0`);
+2. writes it to every file the version check reads, on a new branch
+   `release/vX.Y.Z`, and runs the check again;
+3. commits it as "Release vX.Y.Z", pushes the branch and opens the release
+   pull request to `master`, printing its URL;
+4. switches back to `master`.
+
+It never pushes to `master`, tags or deletes anything. If a step after the
+branch was created fails, it prints what it had done and the commands that
+undo it. `--no-pr` stops after the push, without `gh`.
+
+Review the release pull request and merge it once the PR checks pass. Merging
+it tags `vX.Y.Z` on the merge commit, and the tag starts the release build,
+which publishes the GitHub release with the four packages.
+Until tagging on merge is built (plan 31), push the tag `vX.Y.Z` on the merge
+commit by hand; a `v*` tag pushed by hand starts the release build too.
+
 ## mpv.conf
 
 Kinoteka has no settings window: its configuration is an ordinary mpv

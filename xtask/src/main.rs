@@ -1,21 +1,18 @@
 //! Kinoteka's development and release commands: `cargo xtask <command>`.
 
-mod pins;
-#[cfg_attr(not(test), expect(dead_code, reason = "the subcommand comes in the next commit"))]
-mod release;
-mod run;
-mod version;
+use xtask::{pins, release, run, version};
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: cargo xtask <check-version | check-pins | run [OPTIONS] [FILE]>";
+const USAGE: &str = "usage: cargo xtask <check-version | check-pins | release <major | minor | patch> [--no-pr] | run [OPTIONS] [FILE]>";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("check-version") if args.len() == 1 => check_version(),
         Some("check-pins") if args.len() == 1 => check_pins(),
+        Some("release") => release(&args[1..]),
         Some("run") => run(&args[1..]),
         _ => {
             eprintln!("{USAGE}");
@@ -74,6 +71,41 @@ fn run(args: &[String]) -> ExitCode {
     };
     match run::run(&repo_root(), parsed) {
         Ok(code) => code,
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn release(args: &[String]) -> ExitCode {
+    let mut part = None;
+    let mut no_pr = false;
+    for arg in args {
+        if arg == "--no-pr" {
+            no_pr = true;
+        } else if part.is_none() && !arg.starts_with('-') {
+            match arg.parse::<release::Part>() {
+                Ok(p) => part = Some(p),
+                Err(e) => {
+                    eprintln!("{e}\n{}", release::USAGE);
+                    return ExitCode::from(2);
+                }
+            }
+        } else {
+            eprintln!("unexpected argument: {arg}\n{}", release::USAGE);
+            return ExitCode::from(2);
+        }
+    }
+    let Some(part) = part else {
+        eprintln!("{}", release::USAGE);
+        return ExitCode::from(2);
+    };
+    match release::run(&repo_root(), part, no_pr) {
+        Ok(out) => {
+            println!("{out}");
+            ExitCode::SUCCESS
+        }
         Err(e) => {
             eprintln!("{e}");
             ExitCode::FAILURE

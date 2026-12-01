@@ -3,7 +3,16 @@
 //! The decisions — the next version and whether the repository is ready — are
 //! pure functions over [`Facts`], which `git::facts` collects.
 
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
 use semver::Version;
+use time::OffsetDateTime;
+
+use crate::{git, version};
+
+pub const USAGE: &str = "usage: cargo xtask release <major | minor | patch> [--no-pr]";
 
 /// Which part of the version a release bumps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,6 +90,119 @@ pub fn preconditions(f: &Facts) -> Result<(), String> {
         return Err("the next version's release branch already exists, locally or on origin".into());
     }
     Ok(())
+}
+
+/// Runs a release from `root`: bumps `part` on a new branch
+/// `release/vX.Y.Z`, pushes it and opens the release pull request with `gh`.
+/// The pull request's URL, or with `no_pr` the pushed branch. Nothing is
+/// changed unless every precondition holds; nothing is ever pushed to
+/// `master`, tagged or deleted.
+pub fn run(root: &Path, part: Part, no_pr: bool) -> Result<String, String> {
+    let text = fs::read_to_string(root.join(version::ROOT)).map_err(|e| format!("{}: {e}", version::ROOT))?;
+    let current = version::read_root(&text).ok_or_else(|| format!("{}: found no version", version::ROOT))?;
+    let current = Version::parse(&current).map_err(|e| format!("{}: {current} is not SemVer: {e}", version::ROOT))?;
+    let next = bump(&current, part);
+    let (tag, branch) = git::names(&next);
+
+    let facts = git::facts(root, &next).map_err(|e| e.to_string())?;
+    preconditions(&facts).map_err(|e| format!("cannot release {tag} (branch {branch}): {e}"))?;
+    if !no_pr {
+        gh(root, &["auth", "status"]).map_err(|e| format!("cannot release {tag}: gh is not signed in: {e}"))?;
+    }
+
+    let mut done = Progress { branch: branch.clone(), stage: Stage::Nothing };
+    let fail = |done: &Progress, e: String| done.report(&e);
+    git::git(root, &["switch", "--quiet", "-c", &branch]).map_err(|e| fail(&done, e.to_string()))?;
+    done.stage = Stage::Branched;
+    let today = OffsetDateTime::now_utc().date();
+    version::write_all(root, &next, today).map_err(|e| fail(&done, format!("writing the version: {e}")))?;
+    done.stage = Stage::Written;
+    version::check(root)
+        .map_err(|errors| fail(&done, format!("the version check failed after the bump:\n{}", errors.join("\n"))))?;
+    let message = format!("Release {tag}");
+    git::git(root, &["commit", "--quiet", "-am", &message]).map_err(|e| fail(&done, e.to_string()))?;
+    done.stage = Stage::Committed;
+    let files = git::git(root, &["diff", "--name-only", "HEAD~1", "HEAD"]).map_err(|e| fail(&done, e.to_string()))?;
+    git::git(root, &["push", "--quiet", "-u", "origin", &branch]).map_err(|e| fail(&done, e.to_string()))?;
+    done.stage = Stage::Pushed;
+
+    let result = if no_pr {
+        format!("pushed {branch}; no pull request opened (--no-pr)")
+    } else {
+        let body = pr_body(&tag, &files);
+        gh(root, &["pr", "create", "--base", "master", "--head", &branch, "--title", &message, "--body", &body])
+            .map_err(|e| fail(&done, format!("gh pr create: {e}")))?
+    };
+    git::git(root, &["switch", "--quiet", "master"]).map_err(|e| fail(&done, e.to_string()))?;
+    Ok(result)
+}
+
+/// The release pull request's description.
+fn pr_body(tag: &str, files: &str) -> String {
+    let list: String = files.lines().map(|f| format!("- `{f}`\n")).collect();
+    format!("Merging this pull request tags `{tag}` and starts the release build.\n\nFiles changed:\n\n{list}")
+}
+
+/// Runs `gh <args>` in `root`: its trimmed stdout, or its stderr as the error.
+fn gh(root: &Path, args: &[&str]) -> Result<String, String> {
+    let out = Command::new("gh").current_dir(root).args(args).output().map_err(|e| format!("cannot run gh: {e}"))?;
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+    }
+}
+
+/// How far a release got, for the message when a later step fails.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Stage {
+    Nothing,
+    Branched,
+    Written,
+    Committed,
+    Pushed,
+}
+
+struct Progress {
+    branch: String,
+    stage: Stage,
+}
+
+impl Progress {
+    /// The error, what was done, and the commands that undo it. The tool
+    /// never runs them itself.
+    fn report(&self, error: &str) -> String {
+        let b = &self.branch;
+        let mut done = Vec::new();
+        let mut undo = Vec::new();
+        if self.stage >= Stage::Branched {
+            done.push(format!("created the local branch {b}"));
+        }
+        if self.stage == Stage::Written {
+            done.push("wrote the new version to the files (not committed)".to_string());
+        }
+        if self.stage >= Stage::Committed {
+            done.push(format!("committed the new version on {b}"));
+        }
+        if self.stage >= Stage::Pushed {
+            done.push(format!("pushed {b} to origin"));
+        }
+        if self.stage >= Stage::Branched {
+            undo.push("git switch --discard-changes master".to_string());
+            undo.push(format!("git branch -D {b}"));
+        }
+        if self.stage >= Stage::Pushed {
+            undo.push(format!("git push origin --delete {b}"));
+        }
+        let mut out = error.to_string();
+        if !done.is_empty() {
+            out += "\n\nDone so far:\n";
+            out += &done.iter().map(|d| format!("  - {d}\n")).collect::<String>();
+            out += "\nTo undo it:\n";
+            out += &undo.iter().map(|u| format!("  {u}\n")).collect::<String>();
+        }
+        out
+    }
 }
 
 #[cfg(test)]
