@@ -154,7 +154,8 @@ scripts/run.sh                    # build and run
 scripts/run.sh --release /path/to/video.mkv
 ```
 
-Plain `cargo build` / `cargo test` work too.
+Plain `cargo build` / `cargo test` work too, and so does `cargo xtask run`
+(see "Running with cargo xtask" below).
 
 ### Pinned libraries
 
@@ -270,6 +271,31 @@ cargo test
 a newer Visual Studio install without the x64 C++ libraries would otherwise be
 picked and linking fails with `LNK1104: cannot open file 'msvcrt.lib'`. It
 also sets `QMAKE` to the MSVC build of Qt.
+
+## Running with cargo xtask
+
+`cargo xtask run` builds and runs Kinoteka the same way on Windows and Linux,
+doing what `scripts/run.ps1` and `scripts/run.sh` do. The scripts stay for
+now, until one of the two ways is chosen.
+
+```sh
+cargo xtask run [--release] [--screen=N] [--fullscreen] [--quit-after=SECS] [--mpv-dll=PATH] [FILE]
+```
+
+| Option              | What it does                                                                    |
+| ------------------- | ------------------------------------------------------------------------------- |
+| `--release`         | Builds and runs the release profile                                             |
+| `--screen=N`        | Opens on monitor `N`; on Windows the default is 1 (the secondary monitor), on Linux the KWin rule places the window |
+| `--fullscreen`      | Starts in full screen                                                           |
+| `--quit-after=SECS` | Quits after `SECS` seconds                                                      |
+| `--mpv-dll=PATH`    | Windows only: runs with another `libmpv-2.dll`, e.g. to compare builds          |
+| `FILE`              | The video to open                                                               |
+
+On Linux it refuses to run without the KWin rule, like `run.sh`. On Windows it
+loads the Visual Studio 2022 environment for the build itself (unless
+`dev-env.ps1` already did), runs `windeployqt` when the binary changed and
+copies libmpv next to it. Kinoteka's exit code becomes the command's; an
+unknown option exits with 2.
 
 ## Checks
 
