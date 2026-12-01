@@ -79,6 +79,7 @@ jobs:
           dnf install -y rustup gcc-c++ git
           qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtdeclarative-devel qt6-qtwayland-devel
           mpv-devel wayland-protocols-devel wayland-utils vulkan-headers
+          desktop-file-utils appstream
 
       # The toolchain pinned in rust-toolchain.toml installs on first use.
       - name: Install rustup
@@ -101,3 +102,10 @@ jobs:
 
       - name: cargo test
         run: cargo test
+
+      # The desktop entry and the AppStream metainfo every Linux package
+      # installs (REQ-PKG-001).
+      - name: Validate the desktop entry and metainfo
+        run: |
+          desktop-file-validate packaging/linux/org.hexmode.Kinoteka.desktop
+          appstreamcli validate --no-net packaging/linux/org.hexmode.Kinoteka.metainfo.xml

@@ -27,7 +27,7 @@ while [ $# -gt 0 ]; do
 done
 
 if ! "$root/scripts/kwin-rule.sh" status; then
-    echo "The KWin development rule is missing; run scripts/kwin-rule.sh install first." >&2
+    echo "The KWin development rule is missing or out of date; run scripts/kwin-rule.sh install first." >&2
     exit 1
 fi
 

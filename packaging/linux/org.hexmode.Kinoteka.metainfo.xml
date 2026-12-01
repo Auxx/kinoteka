@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.hexmode.Kinoteka</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Kinoteka</name>
+  <summary>Play HDR and SDR videos with mpv</summary>
+  <description>
+    <p>
+      Kinoteka is a simple video player built on libmpv. It plays HDR video
+      on HDR displays and SDR video everywhere, moves through the videos of
+      a folder, and remembers where you stopped.
+    </p>
+  </description>
+  <developer id="org.hexmode">
+    <name>Aleksandr 'Aux' Ivanov</name>
+  </developer>
+  <url type="homepage">https://github.com/Auxx/kinoteka</url>
+  <url type="bugtracker">https://github.com/Auxx/kinoteka/issues</url>
+  <launchable type="desktop-id">org.hexmode.Kinoteka.desktop</launchable>
+  <provides>
+    <binary>kinoteka</binary>
+  </provides>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Video</category>
+    <category>Player</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-11-30"/>
+  </releases>
+</component>

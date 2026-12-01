@@ -5,14 +5,15 @@
 #
 #   scripts/kwin-rule.sh install [SCREEN]   # SCREEN = KWin screen index (default 1 = DP-3 here)
 #   scripts/kwin-rule.sh remove
-#   scripts/kwin-rule.sh status             # exit 0 if installed
+#   scripts/kwin-rule.sh status             # exit 0 if installed for APP_ID
 #
-# The rule matches only windows whose app_id is exactly "kinoteka". It is
-# stored as the group [kinoteka-dev] in ~/.config/kwinrulesrc.
+# The rule matches only windows whose app_id is exactly APP_ID. It is stored
+# as the group [kinoteka-dev] in ~/.config/kwinrulesrc.
 set -eu
 
 FILE=kwinrulesrc
 GROUP=kinoteka-dev
+APP_ID=org.hexmode.Kinoteka
 
 reconfigure() {
     dbus-send --session --type=method_call --dest=org.kde.KWin /KWin org.kde.KWin.reconfigure
@@ -41,7 +42,7 @@ case "${1:-}" in
 install)
     screen=${2:-1}
     w Description "Kinoteka development: open on the secondary monitor"
-    w wmclass kinoteka
+    w wmclass "$APP_ID"
     w wmclassmatch 1        # exact match
     w wmclasscomplete false
     w screen "$screen"
@@ -60,7 +61,9 @@ remove)
     echo "KWin rule removed."
     ;;
 status)
-    rules | tr ',' '\n' | grep -q -x "$GROUP"
+    # A rule from before the app ID changed doesn't count.
+    rules | tr ',' '\n' | grep -q -x "$GROUP" &&
+        [ "$(kreadconfig6 --file "$FILE" --group "$GROUP" --key wmclass)" = "$APP_ID" ]
     ;;
 *)
     echo "usage: $0 install [SCREEN] | remove | status" >&2

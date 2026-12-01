@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Kinoteka
+GenericName=Video Player
+Comment=Play HDR and SDR videos with mpv
+Exec=kinoteka %f
+Icon=org.hexmode.Kinoteka
+Terminal=false
+Categories=AudioVideo;Video;Player;
+Keywords=video;movie;player;mpv;hdr;
+MimeType=video/x-matroska;video/mp4;video/x-m4v;video/webm;video/x-msvideo;video/quicktime;video/x-ms-wmv;video/mp2t;video/vnd.dlna.mpeg-tts;video/mpeg;video/ogg;video/x-flv;
