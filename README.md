@@ -244,7 +244,9 @@ prefix; libraries of the old versions stay in it, so after an upgrade that
 changes library versions, build into a fresh folder. libplacebo's git submodules (glad, jinja, markupsafe) are pinned next
 to it, at the commits its `3rdparty/` folder names. Change the same `url`
 and `sha256` in the Flatpak manifest
-(`packaging/flatpak/org.hexmode.Kinoteka.yml`), in the same change.
+(`packaging/flatpak/org.hexmode.Kinoteka.yml`), in the same change:
+`cargo xtask check-pins`, part of the PR checks, fails when a source of
+`linux-deps.toml` isn't in the manifest with the same `url` and `sha256`.
 The manifest also pins libass and LuaJIT, which the KDE SDK lacks (the
 AppImage takes them from Ubuntu). Upgrade mpv on both
 platforms together: here and in `third_party/libmpv.toml` (Windows, see
@@ -361,11 +363,12 @@ unknown option exits with 2.
 
 Every pull request and every push to `master` runs the PR checks
 (`.github/workflows/checks.yml`) on a Windows and a Linux runner. Run the same
-four commands locally before pushing (on Windows, after
+five commands locally before pushing (on Windows, after
 `. ./scripts/dev-env.ps1`):
 
 ```sh
 cargo xtask check-version
+cargo xtask check-pins
 cargo fmt --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace

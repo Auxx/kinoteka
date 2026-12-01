@@ -58,6 +58,10 @@ jobs:
       - name: Version check
         run: cargo xtask check-version
 
+      # The Flatpak manifest's sources agree with the Linux pins (AC-PKG-006.2).
+      - name: Pin check
+        run: cargo xtask check-pins
+
       - name: cargo fmt --check
         run: cargo fmt --check
 
@@ -109,6 +113,10 @@ jobs:
       # (REQ-REL-005). xtask needs no Qt, so it fails fast.
       - name: Version check
         run: cargo xtask check-version
+
+      # The Flatpak manifest's sources agree with the Linux pins (AC-PKG-006.2).
+      - name: Pin check
+        run: cargo xtask check-pins
 
       - name: cargo fmt --check
         run: cargo fmt --check

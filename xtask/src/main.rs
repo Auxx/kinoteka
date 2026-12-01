@@ -1,17 +1,19 @@
 //! Kinoteka's development and release commands: `cargo xtask <command>`.
 
+mod pins;
 mod run;
 mod version;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: cargo xtask <check-version | run [OPTIONS] [FILE]>";
+const USAGE: &str = "usage: cargo xtask <check-version | check-pins | run [OPTIONS] [FILE]>";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("check-version") if args.len() == 1 => check_version(),
+        Some("check-pins") if args.len() == 1 => check_pins(),
         Some("run") => run(&args[1..]),
         _ => {
             eprintln!("{USAGE}");
@@ -29,6 +31,21 @@ fn check_version() -> ExitCode {
     match version::check(&repo_root()) {
         Ok(v) => {
             println!("version {v}: {} files agree", version::CARRIERS.len());
+            ExitCode::SUCCESS
+        }
+        Err(errors) => {
+            for e in errors {
+                eprintln!("{e}");
+            }
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn check_pins() -> ExitCode {
+    match pins::check(&repo_root()) {
+        Ok(n) => {
+            println!("{}: the {n} sources of {} agree", pins::MANIFEST, pins::PINS);
             ExitCode::SUCCESS
         }
         Err(errors) => {

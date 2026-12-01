@@ -74,6 +74,10 @@ jobs:
       - name: Version check
         run: cargo xtask check-version
 
+      # The Flatpak builds the pinned Linux sources (AC-PKG-006.2).
+      - name: Pin check
+        run: cargo xtask check-pins
+
   # The NSIS installer (REQ-PKG-002) and the unsigned MSIX (REQ-PKG-003),
   # set up as checks.yml's Windows job.
   windows:
