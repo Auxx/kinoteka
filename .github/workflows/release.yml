@@ -6,7 +6,7 @@
 # - workflow_dispatch builds and keeps the packages as workflow artifacts,
 #   never publishing. Its tag defaults to v + the version in Cargo.toml.
 #
-# Plans 26, 27 and 29 add one job per package and add it to publish.needs.
+# Plans 26 and 29 add one job per package and add it to publish.needs.
 name: release
 
 on:
@@ -115,11 +115,58 @@ jobs:
           path: out/Kinoteka-*-x64-setup.exe
           if-no-files-found: error
 
+  # The AppImage (REQ-PKG-004) on Ubuntu 24.04, with the Qt and the pinned
+  # libraries of checks.yml's Linux job (D-4.1).
+  appimage:
+    needs: check
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.12.1
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          cache: true
+          # The same aqtinstall as checks.yml (see there).
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@8e4ea786f8a4f9dc578516738a137dec80a0362c
+
+      - name: Point QMAKE at Qt
+        run: echo "QMAKE=$QT_ROOT_DIR/bin/qmake" >> "$GITHUB_ENV"
+
+      - name: Pinned Linux libraries
+        uses: ./.github/actions/linux-deps
+
+      # linuxdeploy's Qt plugin always deploys the xcb platform plugin (unused:
+      # the AppImage is Wayland only), so its libraries must be on the runner.
+      # zsyncmake, in case linuxdeploy's AppImage plugin writes no .zsync.
+      - name: Install the packaging libraries
+        run: sudo apt-get install -y -q $(scripts/package-appimage.sh --list-packages)
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ hashFiles('third_party/libmpv.toml', 'third_party/linux-deps.toml') }}
+
+      - name: Build the AppImage
+        run: scripts/package-appimage.sh ${{ needs.check.outputs.version }} out
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: appimage
+          path: |
+            out/Kinoteka-*-x86_64.AppImage
+            out/Kinoteka-*-x86_64.AppImage.zsync
+          if-no-files-found: error
+
   # Only a tag (pushed, or passed by workflow_call) publishes; a manual run
   # stops at the artifacts. Runs only if every package job succeeded
   # (AC-REL-002.4).
   publish:
-    needs: [check, windows]
+    needs: [check, windows, appimage]
     if: github.event_name != 'workflow_dispatch' && (github.ref_type == 'tag' || inputs.tag != '')
     runs-on: ubuntu-24.04
     permissions:
