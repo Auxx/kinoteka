@@ -37,8 +37,8 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # The tag must be exactly v + Cargo.toml's version, or nothing is built
-  # (AC-REL-002.1). Plan 28 adds the version check here.
+  # The tag must be exactly v + Cargo.toml's version, and every file that
+  # carries the version must agree with it, or nothing is built (AC-REL-002.1).
   check:
     runs-on: ubuntu-24.04
     outputs:
@@ -69,6 +69,11 @@ jobs:
           echo "Releasing $tag"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # The toolchain pinned in rust-toolchain.toml installs on first use;
+      # xtask needs no Qt.
+      - name: Version check
+        run: cargo xtask check-version
 
   # The NSIS installer (REQ-PKG-002) and the unsigned MSIX (REQ-PKG-003),
   # set up as checks.yml's Windows job.

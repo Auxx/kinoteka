@@ -1,5 +1,5 @@
-# PR checks (REQ-REL-001): formatting, Clippy and the tests on Windows and
-# Linux, for every pull request and every push to master.
+# PR checks (REQ-REL-001): formatting, Clippy, the tests and the version
+# check on Windows and Linux, for every pull request and every push to master.
 name: checks
 
 on:
@@ -53,14 +53,19 @@ jobs:
           # A libmpv upgrade starts from a clean target/.
           key: ${{ hashFiles('third_party/libmpv.toml') }}
 
+      # Every file that carries the version agrees with Cargo.toml
+      # (REQ-REL-005). xtask needs no Qt, so it fails fast.
+      - name: Version check
+        run: cargo xtask check-version
+
       - name: cargo fmt --check
         run: cargo fmt --check
 
       - name: cargo clippy
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: cargo test
-        run: cargo test
+        run: cargo test --workspace
 
   linux:
     # Ubuntu 24.04 with Qt 6.12.1 from the Qt installer and the pinned
@@ -100,14 +105,19 @@ jobs:
         with:
           key: ${{ hashFiles('third_party/libmpv.toml', 'third_party/linux-deps.toml') }}
 
+      # Every file that carries the version agrees with Cargo.toml
+      # (REQ-REL-005). xtask needs no Qt, so it fails fast.
+      - name: Version check
+        run: cargo xtask check-version
+
       - name: cargo fmt --check
         run: cargo fmt --check
 
       - name: cargo clippy
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: cargo test
-        run: cargo test
+        run: cargo test --workspace
 
       # The tests run with the prefix on LD_LIBRARY_PATH. A development run
       # (scripts/run.sh) has only the rpaths: Kinoteka's to libmpv, and
