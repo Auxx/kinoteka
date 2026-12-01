@@ -12,7 +12,6 @@ name: release
 on:
   push:
     tags: ['v*']
-    branches: [release-nsis]  # TEMPORARY: test runs before merge
   workflow_call:
     inputs:
       tag:
