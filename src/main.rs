@@ -1,3 +1,7 @@
+// A release build is a GUI program on Windows: no console window; the log
+// file (NF-1) replaces it.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use kinoteka::conf::{defaults, gpu};
 use kinoteka::{app_dirs, cli, logging};
 
@@ -53,6 +57,12 @@ fn run() -> i32 {
     if let Some(mut engine) = engine.as_mut() {
         kinoteka::bridge::app::ffi::kinoteka_add_icon_provider(engine.as_mut());
         engine.load(&QUrl::from(MAIN_QML));
+    }
+    // Without a window the event loop would run hidden and forever: the
+    // release build has no console to show Qt's error.
+    if !engine.as_ref().is_some_and(kinoteka::bridge::app::ffi::kinoteka_engine_loaded) {
+        log::error!("the main window failed to load ({MAIN_QML}); a debug build prints Qt's messages");
+        return 1;
     }
     let code = app.as_mut().map_or(1, |app| app.exec());
     drop(engine);

@@ -13,6 +13,9 @@ pub mod ffi {
         include!("cxx-qt-lib/qqmlapplicationengine.h");
         type QQmlApplicationEngine = cxx_qt_lib::QQmlApplicationEngine;
 
+        /// True if `engine` has created a root object: its last load worked.
+        fn kinoteka_engine_loaded(engine: &QQmlApplicationEngine) -> bool;
+
         include!("icons.h");
         /// Registers the `image://themeicon/` provider for the control bar's
         /// icons (see `icons.h`). Call before loading QML.

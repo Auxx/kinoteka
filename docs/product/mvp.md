@@ -440,8 +440,8 @@ packages), so packaging problems surface before the final check. _(My call.)_
 | 1. Configuration     | Built       |       |
 | 2. Playback          | Built       | Requirements written; folder list, state store, Previous/Next, auto-advance, resume, recent files, tracks, volume and mute, and playback errors built; their menus and controls are built (plans 18 and 20); Recent files is in the File menu |
 | 3. Main window       | Built       | Requirements written; File menu, Play menu, About, control bar and keyboard shortcuts built; owner checkpoint on development builds passed (`docs/release/checkpoint-dev-builds.md`) |
-| 4. Packages          | In progress | Requirements written; app identity built (`org.hexmode.Kinoteka`, desktop entry, metainfo, icon); Linux libraries built (pinned libmpv, FFmpeg, libplacebo; Linux checks on Ubuntu 24.04), owner check on Fedora pending (plan 24 Task 1 step 4) |
-| 5. CI and releases   | In progress | Requirements written; PR checks built |
+| 4. Packages          | In progress | Requirements written; app identity built (`org.hexmode.Kinoteka`, desktop entry, metainfo, icon); Linux libraries built (pinned libmpv, FFmpeg, libplacebo; Linux checks on Ubuntu 24.04), owner check on Fedora pending (plan 24 Task 1 step 4); NSIS built, owner check on Windows pending (plan 25 Task 2 steps 3–4) |
+| 5. CI and releases   | In progress | Requirements written; PR checks built; release build built, owner check of a v9.9.9 manual run pending (plan 25 Task 2 step 3) |
 
 ### Keeping it up to date
 

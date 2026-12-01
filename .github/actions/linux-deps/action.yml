@@ -37,7 +37,7 @@ runs:
 
     - name: Restore the prefix
       id: cache
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: ${{ steps.prefix.outputs.prefix }}
         key: linux-deps-ubuntu24.04-${{ hashFiles('third_party/linux-deps.toml', 'scripts/build-linux-deps.sh') }}
@@ -49,7 +49,7 @@ runs:
 
     - name: Save the prefix
       if: steps.cache.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: ${{ steps.prefix.outputs.prefix }}
         key: ${{ steps.cache.outputs.cache-primary-key }}

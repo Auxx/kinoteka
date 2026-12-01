@@ -27,3 +27,8 @@ bool kinoteka_open_file(const QString& path)
 {
     return QDesktopServices::openUrl(QUrl::fromLocalFile(path));
 }
+
+bool kinoteka_engine_loaded(const QQmlApplicationEngine& engine)
+{
+    return !engine.rootObjects().isEmpty();
+}

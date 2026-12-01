@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QtCore/QString>
+#include <QtQml/QQmlApplicationEngine>
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
 #include <cstdint>
@@ -25,3 +26,6 @@ void kinoteka_set_quick_style(const QString& name);
 // opens. Edit mpv.conf accepts this limit (AC-CONF-005.4 covers only what
 // is reported here).
 bool kinoteka_open_file(const QString& path);
+
+// True if `engine` has created a root object, i.e. its last load() worked.
+bool kinoteka_engine_loaded(const QQmlApplicationEngine& engine);
