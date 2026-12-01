@@ -7,6 +7,8 @@ use qt_build_utils::QResourceFile;
 
 const MPV_DIR: &str = "third_party/mpv/windows-x86_64";
 const MPV_DLL: &str = "libmpv-2.dll";
+/// The C libraries the Linux C++ code includes and links, besides libmpv.
+const LINUX_C_LIBS: [&str; 3] = ["egl", "wayland-egl", "wayland-client"];
 
 fn main() {
     let windows = env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows");
@@ -55,6 +57,7 @@ fn main() {
     if !windows {
         let gui_private = qt_gui_private_includes();
         let protocols = generate_wayland_protocols();
+        let lib_includes = linux_lib_includes();
         // SAFETY: only adds include directories and the generated protocol code.
         builder = unsafe {
             builder.cc_builder(move |cc| {
@@ -62,6 +65,11 @@ fn main() {
                     cc.include(dir);
                 }
                 cc.include(&protocols.include_dir);
+                // After Qt's, so a system include folder (/usr/include) that a
+                // .pc file lists can't shadow Qt's own headers.
+                for dir in &lib_includes {
+                    cc.include(dir);
+                }
             })
         };
         // QApplication: the org.kde.desktop style draws through QStyle.
@@ -90,7 +98,7 @@ fn main() {
             .probe("mpv")
             .expect("libmpv 2.3 (mpv 0.38) or newer not found; install mpv-devel or set KINOTEKA_DEPS (see README.md)");
         // The video surface drives its own EGL on the Wayland surface.
-        for lib in ["egl", "wayland-egl", "wayland-client"] {
+        for lib in LINUX_C_LIBS {
             pkg_config::probe_library(lib).unwrap_or_else(|e| panic!("{lib} not found: {e}"));
         }
     }
@@ -142,6 +150,26 @@ fn hicolor_icons() -> QResources {
     QResources::new().resource(res)
 }
 
+/// Include directories of libmpv and the C libraries the C++ code uses, from
+/// pkg-config (the KINOTEKA_DEPS prefix's headers aren't on the default
+/// path). Linking is set up after the C++ build, so that the libraries come
+/// after the code that uses them.
+fn linux_lib_includes() -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    for lib in std::iter::once("mpv").chain(LINUX_C_LIBS) {
+        let found = pkg_config::Config::new()
+            .cargo_metadata(false)
+            .probe(lib)
+            .unwrap_or_else(|e| panic!("{lib} not found: {e}"));
+        for dir in found.include_paths {
+            if !dirs.contains(&dir) {
+                dirs.push(dir);
+            }
+        }
+    }
+    dirs
+}
+
 struct WaylandProtocols {
     include_dir: PathBuf,
 }
@@ -156,8 +184,14 @@ fn generate_wayland_protocols() -> WaylandProtocols {
     let xml = PathBuf::from(pkgdatadir).join("staging/color-management/color-management-v1.xml");
     let header = out.join("color-management-v1-client-protocol.h");
     let code = out.join("color-management-v1-protocol.c");
+    // The scanner that belongs to the libwayland being built against (the
+    // prefix's with KINOTEKA_DEPS): an older one rejects newer protocol XML.
+    let scanner = pkg_config::get_variable("wayland-scanner", "wayland_scanner")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "wayland-scanner".into());
     for (mode, dest) in [("client-header", &header), ("private-code", &code)] {
-        let status = Command::new("wayland-scanner")
+        let status = Command::new(&scanner)
             .arg(mode)
             .arg(&xml)
             .arg(dest)
