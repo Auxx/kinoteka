@@ -1,0 +1,64 @@
+# Library sources Kinoteka builds on Linux (REQ-PKG-006, D-4.1).
+#
+# scripts/build-linux-deps.sh <prefix> downloads each source below, checks its
+# SHA-256 and builds it into <prefix>, in the order of this file. The Linux
+# build uses that prefix when KINOTEKA_DEPS points at it (see README.md).
+#
+# To upgrade a library: change its `version`, `url` and `sha256` (download
+# the tarball and run `sha256sum` on it), rebuild the prefix and run the
+# tests. Upgrade mpv together with third_party/libmpv.toml (Windows), so
+# both platforms stay on the same mpv release line.
+
+# NVIDIA's codec headers, for FFmpeg's nvdec.
+[nv-codec-headers]
+version = "13.1.15.0"
+url = "https://github.com/FFmpeg/nv-codec-headers/releases/download/n13.1.15.0/nv-codec-headers-13.1.15.0.tar.gz"
+sha256 = "52532ceade3d5c1af62624986f13cf01b63c910576b08c0c278756c5e4b41ad0"
+
+# libwayland: mpv 0.42 needs wayland-client 1.23 or newer (Ubuntu 24.04 has
+# 1.22).
+[wayland]
+version = "1.26.0"
+url = "https://gitlab.freedesktop.org/wayland/wayland/-/releases/1.26.0/downloads/wayland-1.26.0.tar.xz"
+sha256 = "64176eaa46e4969903e286f8e5ef8331affc17fdf03ac9b58381d2b23162b7a3"
+
+# color-management-v1 (staging) for Kinoteka's video surface and mpv.
+[wayland-protocols]
+version = "1.50"
+url = "https://gitlab.freedesktop.org/wayland/wayland-protocols/-/releases/1.50/downloads/wayland-protocols-1.50.tar.xz"
+sha256 = "4460c20cfcf68b994a5ee206ed15fc19ad312f16c96075186e83b0e3f4aa48a5"
+
+[ffmpeg]
+version = "9.1"
+url = "https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz"
+sha256 = "1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433"
+
+# libplacebo's release tarball leaves out its git submodules. These three are
+# the commits its 3rdparty/ folder names at the pinned version; the OpenGL
+# loader is generated with glad, which needs jinja and markupsafe. Upgrade
+# them with libplacebo.
+[libplacebo-glad]
+version = "73db193f853e2ee079bf3ca8a64aa2eaf6459043"
+url = "https://github.com/Dav1dde/glad/archive/73db193f853e2ee079bf3ca8a64aa2eaf6459043.tar.gz"
+sha256 = "33dbeae44d8315ece57e14eba4b1b4a02ac5406d1c4f49cd20048c91522a6b9a"
+
+[libplacebo-jinja]
+version = "15206881c006c79667fe5154fe80c01c65410679"
+url = "https://github.com/pallets/jinja/archive/15206881c006c79667fe5154fe80c01c65410679.tar.gz"
+sha256 = "b88a20dcc2e34072fcf4159325bc6c34cd4b29a81a8b83d15d2f28ba561da296"
+
+[libplacebo-markupsafe]
+version = "297fc8e356e6836a62087949245d09a28e9f1b13"
+url = "https://github.com/pallets/markupsafe/archive/297fc8e356e6836a62087949245d09a28e9f1b13.tar.gz"
+sha256 = "da7c010c9c81a66ac73036558c1fcb6212b50482f43211cd1254035b94f82414"
+
+[libplacebo]
+version = "7.387.0"
+url = "https://github.com/haasn/libplacebo/archive/refs/tags/v7.387.0.tar.gz"
+sha256 = "f9e62d3774a9c4cfd198ec3abaa88294aaade2e31c04d5ab02bcf4abc98b1df5"
+
+# The same release line as the Windows build (AC-PKG-006.3).
+[mpv]
+version = "0.42.0"
+url = "https://github.com/mpv-player/mpv/archive/refs/tags/v0.42.0.tar.gz"
+sha256 = "bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd"

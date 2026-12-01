@@ -32,6 +32,39 @@ scripts/run.sh --release /path/to/video.mkv
 
 Plain `cargo build` / `cargo test` work too.
 
+### Pinned libraries
+
+The packages and the Linux PR checks don't use the system libmpv: they build
+libmpv, FFmpeg, libplacebo, libwayland, wayland-protocols and
+nv-codec-headers from the sources pinned in [`third_party/linux-deps.toml`](third_party/linux-deps.toml)
+(currently mpv **0.42.0**, FFmpeg **9.1**, libplacebo **7.387.0**) into a
+prefix folder, and build Kinoteka against that prefix. To do the same in
+development:
+
+```sh
+scripts/build-linux-deps.sh ~/kinoteka-deps     # once, and after each pin change
+KINOTEKA_DEPS=~/kinoteka-deps cargo test
+KINOTEKA_DEPS=~/kinoteka-deps scripts/run.sh --release /path/to/video.mkv
+```
+
+The script downloads each source, checks its SHA-256 (a mismatch stops it)
+and builds it into the prefix; it installs nothing on the system.
+`scripts/build-linux-deps.sh --list-packages` prints the Ubuntu 24.04
+packages it needs (on Fedora, install their `-devel` counterparts, plus
+`nasm`, `meson` and `luajit-devel`). With `KINOTEKA_DEPS` set, the build
+finds the libraries through pkg-config in the prefix first and records the
+prefix as an rpath, so the binary and the tests load them from there; the
+smoke test then checks that libmpv is the pinned version. Without
+`KINOTEKA_DEPS`, the system libraries are used as before. Changing
+`KINOTEKA_DEPS` rebuilds the crate.
+
+To upgrade a library, change its `version`, `url` and `sha256` in
+`linux-deps.toml` (`sha256sum` the downloaded tarball) and rebuild the
+prefix. libplacebo's git submodules (glad, jinja, markupsafe) are pinned next
+to it, at the commits its `3rdparty/` folder names. Upgrade mpv on both
+platforms together: here and in `third_party/libmpv.toml` (Windows, see
+"libmpv" below), on the same release line.
+
 ### KWin rule for development
 
 Wayland apps can't choose their own monitor, so a KWin window rule opens
@@ -78,7 +111,8 @@ already installed, it does nothing; `-Force` reinstalls it.
 
 To change the libmpv version, edit `release`, `asset` and `sha256` in
 `third_party/libmpv.toml` (the release page lists each asset's SHA-256 digest)
-and run the script again.
+and run the script again. Upgrade the Linux mpv in the same change (see
+"Pinned libraries" above).
 
 The build generates an MSVC import library (`mpv.lib`) from the DLL itself,
 and regenerates it when the DLL changes.

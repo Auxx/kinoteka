@@ -10,6 +10,9 @@ const MPV_DLL: &str = "libmpv-2.dll";
 
 fn main() {
     let windows = env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows");
+    if !windows {
+        use_linux_deps();
+    }
 
     let mut builder = CxxQtBuilder::new_qml_module(QmlModule::new("com.kinoteka.app").qml_files([
         "qml/Main.qml",
@@ -78,13 +81,14 @@ fn main() {
         embed_resource::compile("packaging/windows/kinoteka.rc", embed_resource::NONE).manifest_required().unwrap();
         println!("cargo::rerun-if-changed=packaging/icons/kinoteka.ico");
     } else {
-        // System libmpv (Fedora's mpv-devel). mpv.pc carries the client API
-        // version: 2.3 is mpv 0.38, the first whose `loadfile` takes the index
-        // argument that the resume command (`start=`) needs.
+        // libmpv from the KINOTEKA_DEPS prefix, or the system's (Fedora's
+        // mpv-devel). mpv.pc carries the client API version: 2.3 is mpv 0.38,
+        // the first whose `loadfile` takes the index argument that the resume
+        // command (`start=`) needs.
         pkg_config::Config::new()
             .atleast_version("2.3")
             .probe("mpv")
-            .expect("libmpv 2.3 (mpv 0.38) or newer not found; install mpv-devel (see README.md)");
+            .expect("libmpv 2.3 (mpv 0.38) or newer not found; install mpv-devel or set KINOTEKA_DEPS (see README.md)");
         // The video surface drives its own EGL on the Wayland surface.
         for lib in ["egl", "wayland-egl", "wayland-client"] {
             pkg_config::probe_library(lib).unwrap_or_else(|e| panic!("{lib} not found: {e}"));
@@ -92,6 +96,32 @@ fn main() {
     }
     println!("cargo::rerun-if-changed=qml");
     println!("cargo::rerun-if-changed=cpp");
+}
+
+/// With `KINOTEKA_DEPS=<prefix>` (built by `scripts/build-linux-deps.sh`),
+/// pkg-config finds libmpv, FFmpeg, libplacebo and wayland-protocols in the
+/// prefix before the system's, and the binaries and tests load the prefix's
+/// libraries through an rpath. Without it, the system libraries are used.
+fn use_linux_deps() {
+    println!("cargo::rerun-if-env-changed=KINOTEKA_DEPS");
+    let Some(prefix) = env::var_os("KINOTEKA_DEPS").filter(|p| !p.is_empty()) else {
+        return;
+    };
+    let prefix = PathBuf::from(prefix);
+    assert!(
+        prefix.join("linux-deps.toml").exists(),
+        "KINOTEKA_DEPS={} is not a complete prefix; run scripts/build-linux-deps.sh {0}",
+        prefix.display()
+    );
+    let lib_dirs = [prefix.join("lib"), prefix.join("lib/x86_64-linux-gnu")];
+    let mut paths: Vec<PathBuf> = lib_dirs.iter().map(|d| d.join("pkgconfig")).collect();
+    paths.push(prefix.join("share/pkgconfig"));
+    paths.extend(env::var_os("PKG_CONFIG_PATH").iter().flat_map(env::split_paths));
+    // SAFETY: the build script is still single-threaded here.
+    unsafe { env::set_var("PKG_CONFIG_PATH", env::join_paths(paths).unwrap()) };
+    for dir in &lib_dirs {
+        println!("cargo::rustc-link-arg=-Wl,-rpath,{}", dir.display());
+    }
 }
 
 /// `qml/icons/` as `:/icons/hicolor/22x22/{actions,status}/` (Qt's last icon
