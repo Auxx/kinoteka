@@ -52,14 +52,17 @@ chmod +x Kinoteka-*-x86_64.AppImage
 It needs nothing installed beyond a current desktop (it is built on Ubuntu
 24.04 and runs there and on current Fedora). It bundles its own Qt 6.12 and
 the pinned libmpv, FFmpeg and libplacebo; it uses your system's GPU drivers
-(Mesa, NVIDIA), VA-API and PipeWire. It runs on **Wayland only**: it doesn't
-fall back to X11.
+(Mesa, NVIDIA), VA-API (libva) and PipeWire. Without libva on the system (a
+fresh Ubuntu desktop has none) it starts with a bundled copy and decodes in
+software; install `libva2`, `libva-drm2`, `libva-wayland2`, `libva-x11-2`
+and your GPU's VA driver for hardware decoding on AMD and Intel. It runs on
+**Wayland only**: it doesn't fall back to X11.
 
 The AppImage uses Qt's **Fusion** style instead of your desktop's: the KDE
 style (`org.kde.desktop`) is built against the system's Qt and can't be
 loaded by the AppImage's own Qt. Set `QT_QUICK_CONTROLS_STYLE` to pick
 another of the Qt styles it carries (`Basic`, `Material`, `Universal`,
-`Imagine`). It ignores `QT_PLUGIN_PATH`, `QML_IMPORT_PATH` and the platform
+`Imagine`). It ignores `QT_PLUGIN_PATH`, `QT_QPA_PLATFORM_PLUGIN_PATH`, `QML_IMPORT_PATH` and the platform
 theme of your session, so no plugin of the system's Qt is ever loaded into
 it. `mpv.conf`, the state and the log are in the same folders as for any
 other Linux build (see "mpv.conf" below).

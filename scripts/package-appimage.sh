@@ -150,14 +150,27 @@ export LINUXDEPLOY_OUTPUT_VERSION="$version"
 
 # The host's VA-API, VDPAU and PipeWire are used, not bundled copies: each
 # loads plugins (VA and VDPAU drivers, SPA modules) from the host's own
-# folders, built for the host's version of the library (AC-PKG-004.5).
-# libwayland-client is on linuxdeploy's exclude list, but mpv 0.42 needs
-# 1.23 or newer and Ubuntu 24.04 has 1.22: the pinned one is deployed by
-# name (--library overrides the list); it is backward compatible with the
-# host's EGL.
+# folders, built for the host's version of the library (AC-PKG-004.5): a
+# VA driver exports only the init function of the libva it was built
+# against (__vaDriverInit_1_24 on Fedora 45), which Ubuntu 24.04's libva
+# 2.20 doesn't look for. libwayland-client is on linuxdeploy's exclude list,
+# but mpv 0.42 needs 1.23 or newer and Ubuntu 24.04 has 1.22: the pinned one
+# is deployed by name (--library overrides the list); it is backward
+# compatible with the host's EGL.
+va_libs=(libva.so.2 libva-drm.so.2 libva-wayland.so.2 libva-x11.so.2)
 exclude=()
-for lib in libva.so.2 libva-drm.so.2 libva-wayland.so.2 libva-x11.so.2 libvdpau.so.1 libpipewire-0.3.so.0; do
+for lib in "${va_libs[@]}" libvdpau.so.1 libpipewire-0.3.so.0; do
     exclude+=(--exclude-library "$lib")
+done
+
+# A fresh Ubuntu 24.04 desktop has no libva at all, and FFmpeg and libmpv
+# need it to load. The build host's copies go into a folder off the
+# libraries' rpath; the AppRun hook adds it to LD_LIBRARY_PATH only when
+# the host lacks one of them (no VA drivers then either: software decoding).
+va_dir=$(pkg-config --variable=libdir libva)
+mkdir -p "$appdir/usr/lib/libva-fallback"
+for lib in "${va_libs[@]}"; do
+    cp -L "$va_dir/$lib" "$appdir/usr/lib/libva-fallback/$lib"
 done
 
 work="$target/appimage"
