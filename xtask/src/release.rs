@@ -110,7 +110,7 @@ pub fn run(root: &Path, part: Part, no_pr: bool) -> Result<String, String> {
         gh(root, &["auth", "status"]).map_err(|e| format!("cannot release {tag}: gh is not signed in: {e}"))?;
     }
 
-    let mut done = Progress { branch: branch.clone(), stage: Stage::Nothing };
+    let mut done = Progress { branch: branch.clone(), stage: Stage::Nothing, url: None };
     let fail = |done: &Progress, e: String| done.report(&e);
     git::git(root, &["switch", "--quiet", "-c", &branch]).map_err(|e| fail(&done, e.to_string()))?;
     done.stage = Stage::Branched;
@@ -130,8 +130,12 @@ pub fn run(root: &Path, part: Part, no_pr: bool) -> Result<String, String> {
         format!("pushed {branch}; no pull request opened (--no-pr)")
     } else {
         let body = pr_body(&tag, &files);
-        gh(root, &["pr", "create", "--base", "master", "--head", &branch, "--title", &message, "--body", &body])
-            .map_err(|e| fail(&done, format!("gh pr create: {e}")))?
+        let url =
+            gh(root, &["pr", "create", "--base", "master", "--head", &branch, "--title", &message, "--body", &body])
+                .map_err(|e| fail(&done, format!("gh pr create: {e}")))?;
+        done.stage = Stage::Opened;
+        done.url = Some(url.clone());
+        url
     };
     git::git(root, &["switch", "--quiet", "master"]).map_err(|e| fail(&done, e.to_string()))?;
     Ok(result)
@@ -161,11 +165,15 @@ enum Stage {
     Written,
     Committed,
     Pushed,
+    /// The pull request is open: the release is prepared.
+    Opened,
 }
 
 struct Progress {
     branch: String,
     stage: Stage,
+    /// The pull request's URL, once it is open.
+    url: Option<String>,
 }
 
 impl Progress {
@@ -173,6 +181,13 @@ impl Progress {
     /// never runs them itself.
     fn report(&self, error: &str) -> String {
         let b = &self.branch;
+        if self.stage == Stage::Opened {
+            let url = self.url.as_deref().unwrap_or("(no URL)");
+            return format!(
+                "{error}\n\nThe release pull request is open: {url}\n\
+                 Only switching back failed; switch to master yourself:\n  git switch master\n"
+            );
+        }
         let mut done = Vec::new();
         let mut undo = Vec::new();
         if self.stage >= Stage::Branched {
@@ -198,7 +213,13 @@ impl Progress {
         if !done.is_empty() {
             out += "\n\nDone so far:\n";
             out += &done.iter().map(|d| format!("  - {d}\n")).collect::<String>();
-            out += "\nTo undo it:\n";
+            if self.stage == Stage::Pushed {
+                out += "\nTo finish the release, open the pull request yourself:\n";
+                out += &format!("  gh pr create --base master --head {b} --fill-first\n");
+                out += "\nOr, to undo it:\n";
+            } else {
+                out += "\nTo undo it:\n";
+            }
             out += &undo.iter().map(|u| format!("  {u}\n")).collect::<String>();
         }
         out
@@ -211,6 +232,39 @@ mod tests {
 
     fn v(s: &str) -> Version {
         Version::parse(s).unwrap()
+    }
+
+    fn progress(stage: Stage) -> Progress {
+        Progress { branch: "release/v0.2.0".into(), stage, url: None }
+    }
+
+    #[test]
+    fn report_before_push_undoes_locally() {
+        let out = progress(Stage::Written).report("boom");
+        assert!(out.starts_with("boom"), "{out}");
+        assert!(out.contains("not committed"), "{out}");
+        assert!(out.contains("git switch --discard-changes master"), "{out}");
+        assert!(out.contains("git branch -D release/v0.2.0"), "{out}");
+        assert!(!out.contains("git push origin --delete"), "{out}");
+        assert_eq!(progress(Stage::Nothing).report("boom"), "boom");
+    }
+
+    #[test]
+    fn report_after_push_offers_retry() {
+        let out = progress(Stage::Pushed).report("gh pr create: no default repository");
+        // Opening the pull request by hand finishes the release…
+        assert!(out.contains("gh pr create --base master --head release/v0.2.0 --fill-first"), "{out}");
+        // …or everything can be undone.
+        assert!(out.contains("git push origin --delete release/v0.2.0"), "{out}");
+    }
+
+    #[test]
+    fn report_after_pr_keeps_it() {
+        let p = Progress { url: Some("https://github.com/o/r/pull/7".into()), ..progress(Stage::Opened) };
+        let out = p.report("git switch master: failed");
+        assert!(out.contains("https://github.com/o/r/pull/7"), "{out}");
+        assert!(out.contains("git switch master"), "{out}");
+        assert!(!out.contains("--delete") && !out.contains("branch -D"), "{out}");
     }
 
     fn good() -> Facts {

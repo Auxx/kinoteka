@@ -411,7 +411,8 @@ next version. Then it:
 
 It never pushes to `master`, tags or deletes anything. If a step after the
 branch was created fails, it prints what it had done and the commands that
-undo it. `--no-pr` stops after the push, without `gh`.
+undo it; if only opening the pull request failed, it also prints the `gh`
+command that opens it by hand. `--no-pr` stops after the push, without `gh`.
 
 Review the release pull request and merge it once the PR checks pass. Merging
 it tags `vX.Y.Z` on the merge commit, and the tag starts the release build,
