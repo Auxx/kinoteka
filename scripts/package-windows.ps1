@@ -1,19 +1,25 @@
-# Builds the Windows packages (REQ-PKG-002): a release build of Kinoteka, the
-# self-contained folder dist\kinoteka and, from it, the NSIS installer.
+# Builds the Windows packages (REQ-PKG-002, REQ-PKG-003): a release build of
+# Kinoteka, the self-contained folder dist\kinoteka and, from it, the NSIS
+# installer and, with -Msix, the unsigned MSIX package.
 #
-#   ./scripts/package-windows.ps1 -Version 0.1.0 -Out out
+#   ./scripts/package-windows.ps1 -Version 0.1.0 -Out out [-Msix]
 #
-# -Version  the version the installer carries (the release build passes the
+# -Version  the version the packages carry (the release build passes the
 #           tag's, which it has checked against Cargo.toml)
-# -Out      folder for Kinoteka-<Version>-x64-setup.exe (created if missing)
+# -Out      folder for Kinoteka-<Version>-x64-setup.exe and, with -Msix,
+#           Kinoteka-<Version>-x64.msix (created if missing)
+# -Msix     also pack the MSIX from packaging\windows\AppxManifest.xml, whose
+#           Version must be <Version>.0
 #
 # Needs the build environment of README.md (dev-env.ps1 loads it unless it is
-# already loaded, as in CI) and NSIS 3 (makensis on PATH or in its default
-# install folder).
+# already loaded, as in CI), NSIS 3 (makensis on PATH or in its default
+# install folder) and, with -Msix, the Windows SDK's makeappx (on PATH in the
+# MSVC environment, or in the SDK's default install folder).
 
 param(
     [Parameter(Mandatory)][string]$Version,
-    [Parameter(Mandatory)][string]$Out
+    [Parameter(Mandatory)][string]$Out,
+    [switch]$Msix
 )
 
 $ErrorActionPreference = 'Stop'
@@ -30,6 +36,20 @@ function Find-Makensis {
     throw 'makensis not found: install NSIS 3 (https://nsis.sourceforge.io)'
 }
 
+# A Windows SDK tool (makeappx, signtool): on PATH, else the newest x64 one in
+# the SDK's default install folder.
+function Find-SdkTool([string]$Name) {
+    $cmd = Get-Command "$Name.exe" -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    $bin = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+    $found = Get-ChildItem -Directory $bin -Filter '10.*' -ErrorAction SilentlyContinue |
+        Sort-Object { [version]$_.Name } -Descending |
+        ForEach-Object { Join-Path $_.FullName "x64\$Name.exe" } |
+        Where-Object { Test-Path $_ } | Select-Object -First 1
+    if ($found) { return $found }
+    throw "$Name.exe not found: install the Windows 10/11 SDK"
+}
+
 # The MSVC runtime DLLs, app-local so no redistributable installer runs
 # (AC-PKG-002.2): every DLL of the toolset's x64 CRT redist folder.
 function Find-CrtDir {
@@ -43,6 +63,16 @@ Push-Location $root
 try {
     $makensis = Find-Makensis
     $crt = Find-CrtDir
+    $manifest = Join-Path $root 'packaging\windows\AppxManifest.xml'
+    if ($Msix) {
+        $makeappx = Find-SdkTool 'makeappx'
+        # The manifest is committed with the version (a version carrier);
+        # check it rather than rewrite it.
+        $manifestVersion = ([xml](Get-Content -Raw $manifest)).Package.Identity.Version
+        if ($manifestVersion -ne "$Version.0") {
+            throw "AppxManifest.xml has Version $manifestVersion, expected $Version.0"
+        }
+    }
 
     & (Join-Path $PSScriptRoot 'fetch-libmpv.ps1')
 
@@ -74,6 +104,25 @@ try {
     & $makensis /V2 "/DVERSION=$Version" "/DSRC=$dist" "/DOUTFILE=$outFile" $nsi
     if ($LASTEXITCODE -ne 0) { throw 'makensis failed' }
     Write-Host "Built $outFile"
+
+    if ($Msix) {
+        # The package's root: the installed files, the manifest and the logos.
+        $layout = Join-Path $root 'dist\msix'
+        if (Test-Path $layout) { Remove-Item -Recurse -Force $layout }
+        Copy-Item -Recurse $dist $layout
+        Copy-Item $manifest (Join-Path $layout 'AppxManifest.xml')
+        $assets = Join-Path $layout 'Assets'
+        New-Item -ItemType Directory -Force $assets | Out-Null
+        $icons = Join-Path $root 'packaging\icons'
+        Copy-Item (Join-Path $icons 'kinoteka-50.png') (Join-Path $assets 'StoreLogo.png')
+        Copy-Item (Join-Path $icons 'kinoteka-44.png') (Join-Path $assets 'Square44x44Logo.png')
+        Copy-Item (Join-Path $icons 'kinoteka-150.png') (Join-Path $assets 'Square150x150Logo.png')
+
+        $msixFile = Join-Path (Resolve-Path $Out).Path "Kinoteka-$Version-x64.msix"
+        & $makeappx pack /d $layout /p $msixFile /o
+        if ($LASTEXITCODE -ne 0) { throw 'makeappx failed' }
+        Write-Host "Built $msixFile (unsigned)"
+    }
 }
 finally {
     Pop-Location

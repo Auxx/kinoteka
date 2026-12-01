@@ -38,6 +38,39 @@ runs `makensis` on `packaging/windows/kinoteka.nsi`. The release build
 it by hand from the Actions tab (**release → Run workflow**) to get the
 installer as a workflow artifact without publishing a release.
 
+### The Microsoft Store package (MSIX)
+
+Kinoteka is also packaged for the
+[Microsoft Store](https://apps.microsoft.com/detail/9P19XX4T7189). The
+release build makes `Kinoteka-<version>-x64.msix` (artifact `msix`, and on
+each GitHub release) from the same files as the installer. It is unsigned:
+the Store signs it when the owner uploads it in Partner Center, so it doesn't
+install as it is. Its identity in `packaging/windows/AppxManifest.xml` is the
+Store's reservation of the name and must not change; its version is the
+version in `Cargo.toml` with `.0` added.
+
+An MSIX install uses the same folders as the installer: `mpv.conf` in
+`%APPDATA%\Kinoteka`, state and log in `%LOCALAPPDATA%\Kinoteka` (Windows'
+redirection of AppData writes is turned off), so the two can be installed side
+by side and share them. Removing the package leaves those folders alone.
+
+To build and try an MSIX locally (needs the Windows 10/11 SDK for `makeappx`
+and `signtool`):
+
+```powershell
+./scripts/package-windows.ps1 -Version 0.1.0 -Out out -Msix   # also out\Kinoteka-0.1.0-x64.msix
+./scripts/sign-msix-test.ps1 out\Kinoteka-0.1.0-x64.msix
+```
+
+The signing script makes, on its first run, a self-signed certificate whose
+subject is the manifest's publisher, kept in your certificate store
+(`Cert:\CurrentUser\My`), and signs the package with it. Trust the
+certificate once from an administrator PowerShell (the script prints the
+`Import-Certificate … Cert:\LocalMachine\TrustedPeople` command), then install
+the package by double-clicking it or with `Add-AppxPackage`. The script is for
+testing only; CI never signs anything. Don't commit an exported `.pfx`
+(`.gitignore` excludes them).
+
 ## Running the AppImage on Linux
 
 Download `Kinoteka-<version>-x86_64.AppImage` from the

@@ -17,3 +17,56 @@ fn ac_pkg_001_4_nsis_registers_every_video_extension() {
     code.sort();
     assert_eq!(nsis, code, "kinoteka.nsi's VideoExtensions must list folder::VIDEO_EXTENSIONS");
 }
+
+fn manifest() -> String {
+    std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/packaging/windows/AppxManifest.xml")).unwrap()
+}
+
+/// The value of the first `name="…"` attribute in `xml` after `after`.
+fn attr(xml: &str, after: &str, name: &str) -> String {
+    let rest = &xml[xml.find(after).unwrap_or_else(|| panic!("{after} missing"))..];
+    let key = format!(" {name}=\"");
+    let start = rest.find(&key).unwrap_or_else(|| panic!("{name} missing after {after}")) + key.len();
+    rest[start..start + rest[start..].find('"').unwrap()].to_owned()
+}
+
+/// The `<uap:FileType>.ext</uap:FileType>` entries of the MSIX manifest.
+fn msix_extensions() -> Vec<String> {
+    manifest()
+        .split("<uap:FileType>")
+        .skip(1)
+        .map(|s| s[..s.find("</uap:FileType>").unwrap()].trim().trim_start_matches('.').to_owned())
+        .collect()
+}
+
+#[test]
+fn ac_pkg_001_4_msix_registers_every_video_extension() {
+    let mut msix = msix_extensions();
+    msix.sort();
+    let mut code: Vec<String> = VIDEO_EXTENSIONS.iter().map(|e| (*e).to_owned()).collect();
+    code.sort();
+    assert_eq!(msix, code, "AppxManifest.xml's FileTypeAssociation must list folder::VIDEO_EXTENSIONS");
+}
+
+#[test]
+fn ac_pkg_003_1_msix_version_is_cargo_version_dot_zero() {
+    let version = attr(&manifest(), "<Identity", "Version");
+    assert_eq!(version, format!("{}.0", env!("CARGO_PKG_VERSION")));
+}
+
+#[test]
+fn ac_pkg_003_2_msix_identity_is_the_reservation() {
+    let m = manifest();
+    assert_eq!(attr(&m, "<Identity", "Name"), "62205hexmode.org.Kinoteka");
+    assert_eq!(attr(&m, "<Identity", "Publisher"), "CN=A139D0AB-B22F-434F-A983-4845D29D550E");
+    assert_eq!(attr(&m, "<Identity", "ProcessorArchitecture"), "x64");
+    assert!(m.contains("<DisplayName>Kinoteka</DisplayName>"));
+    assert!(m.contains("<PublisherDisplayName>hexmode.org</PublisherDisplayName>"));
+}
+
+#[test]
+fn ac_pkg_003_4_msix_writes_to_real_appdata() {
+    let m = manifest();
+    assert!(m.contains("<rescap:Capability Name=\"unvirtualizedResources\""));
+    assert!(m.contains("<desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>"));
+}
