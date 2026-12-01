@@ -103,16 +103,48 @@ Function .onInit
   SetShellVarContext all
 FunctionEnd
 
-; Refuses a folder that holds other files, so the uninstaller's recursive
-; delete can only ever remove a Kinoteka folder.
-Function .onVerifyInstDir
-  ${IfNot} ${FileExists} "$INSTDIR\${EXE}"
-    ${DirState} "$INSTDIR" $0
-    ${If} $0 == 1
-      Abort
-    ${EndIf}
+; Sets $R0 to 1 if $INSTDIR may be installed into: missing, empty, or an
+; installation of Kinoteka (its exe and uninstaller). Anything else holds
+; other files, which the uninstaller's recursive delete would take with it.
+Function CheckInstDir
+  StrCpy $R0 1
+  ${DirState} "$INSTDIR" $R1
+  ${If} $R1 == 1
+  ${AndIfNot} ${FileExists} "$INSTDIR\${EXE}"
+    StrCpy $R0 0
+  ${ElseIf} $R1 == 1
+  ${AndIfNot} ${FileExists} "$INSTDIR\${UNINSTALLER}"
+    StrCpy $R0 0
   ${EndIf}
 FunctionEnd
+
+Function .onVerifyInstDir
+  Call CheckInstDir
+  ${If} $R0 == 0
+    Abort
+  ${EndIf}
+FunctionEnd
+
+; Waits until the kinoteka.exe in folder $R0 is not running (a running exe
+; can't be opened for writing), or aborts. Upgrading or uninstalling under a
+; running Kinoteka would leave half an installation.
+!macro EnsureNotRunning UN
+Function ${UN}EnsureNotRunning
+  ${IfNot} ${FileExists} "$R0\${EXE}"
+    Return
+  ${EndIf}
+  retry:
+  ClearErrors
+  FileOpen $R1 "$R0\${EXE}" a
+  ${If} ${Errors}
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "${APP} is running. Close it, then click Retry." /SD IDCANCEL IDRETRY retry
+    Abort
+  ${EndIf}
+  FileClose $R1
+FunctionEnd
+!macroend
+!insertmacro EnsureNotRunning ""
+!insertmacro EnsureNotRunning "un."
 
 ; Starts Kinoteka through Explorer, so it runs as the user and not with the
 ; installer's administrator rights.
@@ -121,11 +153,22 @@ Function RunApp
 FunctionEnd
 
 Section "Install"
+  ; The directory page checks this too; a silent install (/D=) skips it.
+  Call CheckInstDir
+  ${If} $R0 == 0
+    MessageBox MB_ICONSTOP "$INSTDIR holds other files. Choose an empty folder." /SD IDOK
+    Abort
+  ${EndIf}
+  StrCpy $R0 "$INSTDIR"
+  Call EnsureNotRunning
+
   ; An existing installation goes first, so an upgrade leaves no stale Qt
   ; files (AC-PKG-002.4). _?= runs its uninstaller in place and waits for it.
   ReadRegStr $0 HKLM "${UNINSTKEY}" "InstallLocation"
   ${If} $0 != ""
   ${AndIf} ${FileExists} "$0\${UNINSTALLER}"
+    StrCpy $R0 "$0"
+    Call EnsureNotRunning
     DetailPrint "Removing the installed version from $0"
     ExecWait '"$0\${UNINSTALLER}" /S _?=$0'
     Delete "$0\${UNINSTALLER}"
@@ -166,6 +209,8 @@ SectionEnd
 Function un.onInit
   SetRegView 64
   SetShellVarContext all
+  StrCpy $R0 "$INSTDIR"
+  Call un.EnsureNotRunning
 FunctionEnd
 
 ; Leaves the configuration folder and the data folder alone (AC-PKG-002.5).
