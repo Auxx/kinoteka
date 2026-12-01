@@ -25,24 +25,31 @@ jobs:
     runs-on: ubuntu-24.04
     # No concurrency group: GitHub keeps only one pending run per group and
     # cancels the older one, which could drop the push that changed the
-    # version. Runs for different commits decide independently, and a second
-    # run for the same commit fails at `git push` before releasing anything.
+    # version. Runs for different pushes decide independently. A later run for
+    # the same push (a re-run) finds the tag on origin and skips the release;
+    # two racing runs for it can't both push the tag, so only one releases.
     permissions:
       contents: write
     outputs:
       tag: ${{ steps.decide.outputs.tag }}
     steps:
-      # The first parent is needed to compare the version.
       - uses: actions/checkout@v5
-        with:
-          fetch-depth: 2
 
-      # The toolchain pinned in rust-toolchain.toml installs on first use;
-      # xtask needs no Qt. Fails if the version carriers disagree.
+      # The version is compared with the commit master was at before the
+      # push, so a bump followed by other commits in the same push is still
+      # released. An all-zero `before` (the push created master) has no
+      # previous version. The toolchain pinned in rust-toolchain.toml installs
+      # on first use; xtask needs no Qt. Fails if the version changed and the
+      # version carriers disagree.
       - name: Decide whether to tag
         id: decide
+        env:
+          BEFORE: ${{ github.event.before }}
         run: |
-          tag=$(cargo xtask release-tag)
+          if [ -n "${BEFORE//0/}" ]; then
+            git fetch --quiet --no-tags --depth=1 origin "$BEFORE"
+          fi
+          tag=$(cargo xtask release-tag "$BEFORE")
           if [ -n "$tag" ]; then
             echo "Tagging $tag"
           else

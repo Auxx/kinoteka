@@ -58,22 +58,47 @@ pub fn tag_needed(current: &Version, previous: Option<&Version>, tag_exists: boo
     Some(git::names(current).0)
 }
 
-/// `cargo xtask release-tag`: the tag `HEAD` needs, if any, in `root`. Fails
-/// when the version carriers disagree.
-pub fn tag_for_head(root: &Path) -> Result<Option<String>, String> {
-    let current = version::check(root).map_err(|errors| {
-        format!("the version carriers disagree; run `cargo xtask check-version`:\n{}", errors.join("\n"))
-    })?;
-    let previous = match git::parent_file(root, version::ROOT).map_err(|e| e.to_string())? {
-        None => None,
-        Some(text) => {
-            let v = version::read_root(&text).ok_or_else(|| format!("HEAD^1:{}: found no version", version::ROOT))?;
-            Some(Version::parse(&v).map_err(|e| format!("HEAD^1:{}: {v} is not SemVer: {e}", version::ROOT))?)
-        }
+pub const TAG_USAGE: &str = "usage: cargo xtask release-tag [BASE-COMMIT]";
+
+/// The revision to compare `HEAD` with, from `release-tag`'s optional
+/// argument: `HEAD^1` without one, else the commit id `master` was at before
+/// the push (GitHub's `before`). An all-zero id, GitHub's `before` for a push
+/// that created the branch, means no previous version. Anything but a hex
+/// commit id is refused, so the argument never reaches git as an option.
+pub fn base_rev(arg: Option<&str>) -> Result<Option<String>, String> {
+    let Some(arg) = arg else { return Ok(Some("HEAD^1".to_string())) };
+    if !(7..=64).contains(&arg.len()) || !arg.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(format!("'{arg}' is not a commit id\n{TAG_USAGE}"));
+    }
+    if arg.bytes().all(|b| b == b'0') {
+        return Ok(None);
+    }
+    Ok(Some(arg.to_string()))
+}
+
+/// `cargo xtask release-tag [BASE-COMMIT]`: the tag `HEAD` needs, if any, in
+/// `root`, comparing the version with `base` (see [`base_rev`]). Fails when
+/// the version changed and the version carriers disagree.
+pub fn tag_for_head(root: &Path, base: Option<&str>) -> Result<Option<String>, String> {
+    let Some(base) = base_rev(base)? else { return Ok(None) };
+    let parse = |text: &str, at: &str| -> Result<Version, String> {
+        let v = version::read_root(text).ok_or_else(|| format!("{at}{}: found no version", version::ROOT))?;
+        Version::parse(&v).map_err(|e| format!("{at}{}: {v} is not SemVer: {e}", version::ROOT))
     };
+    let text = fs::read_to_string(root.join(version::ROOT)).map_err(|e| format!("{}: {e}", version::ROOT))?;
+    let current = parse(&text, "")?;
+    let previous = match git::file_at(root, &base, version::ROOT).map_err(|e| e.to_string())? {
+        None => None,
+        Some(text) => Some(parse(&text, &format!("{base}:"))?),
+    };
+    // Only a release needs the carriers to agree: an unrelated push to master
+    // is not failed by them.
     if previous.as_ref().is_none_or(|p| *p == current) {
         return Ok(None);
     }
+    version::check(root).map_err(|errors| {
+        format!("the version carriers disagree; run `cargo xtask check-version`:\n{}", errors.join("\n"))
+    })?;
     let tag_exists = git::remote_tag_exists(root, &git::names(&current).0).map_err(|e| e.to_string())?;
     Ok(tag_needed(&current, previous.as_ref(), tag_exists))
 }
@@ -269,6 +294,30 @@ mod tests {
 
     fn progress(stage: Stage) -> Progress {
         Progress { branch: "release/v0.2.0".into(), stage, url: None }
+    }
+
+    #[test]
+    fn base_defaults_to_first_parent() {
+        assert_eq!(base_rev(None), Ok(Some("HEAD^1".to_string())));
+    }
+
+    #[test]
+    fn base_is_the_commit_before_the_push() {
+        let sha = "9851e9392e21590dfc35854db8745c7b9c6dfbbc";
+        assert_eq!(base_rev(Some(sha)), Ok(Some(sha.to_string())));
+    }
+
+    #[test]
+    fn null_base_has_no_previous_version() {
+        // GitHub's `before` for a push that created the branch.
+        assert_eq!(base_rev(Some(&"0".repeat(40))), Ok(None));
+    }
+
+    #[test]
+    fn base_must_be_a_commit_id() {
+        for bad in ["", "-c", "--upload-pack=x", "HEAD", "master", "9851e93 x", "xyz"] {
+            assert!(base_rev(Some(bad)).is_err(), "{bad:?}");
+        }
     }
 
     #[test]

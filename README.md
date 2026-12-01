@@ -418,7 +418,9 @@ Review the release pull request and merge it once the PR checks pass, as a
 merge commit or a squash. Nothing else is needed: on every push to `master`
 the `tag-release` workflow runs `cargo xtask release-tag`, which prints
 `vX.Y.Z` when the push changed the version in `Cargo.toml` (compared with the
-commit's first parent) and no tag `vX.Y.Z` exists on `origin` yet. Then the
+commit `master` was at before the push, so the bump needn't be the push's last
+commit) and no tag `vX.Y.Z` exists on `origin` yet. Only then must the files
+carrying the version agree; other pushes aren't failed by them. Then the
 workflow pushes the annotated tag `vX.Y.Z` on the merge commit and runs the
 release build for it, which publishes the GitHub release with the four
 packages. A push that leaves the version alone, or whose tag already exists,
@@ -430,7 +432,9 @@ all jobs** finds the tag already on `origin` and skips the release build.
 
 A tag pushed by the workflow doesn't start other workflows, so the workflow
 calls the release build itself. A `v*` tag pushed by hand starts the release
-build on its own: use that to release a commit the workflow didn't tag.
+build on its own: use that to release a commit the workflow didn't tag. Both
+routes share one concurrency group per tag, so two builds of the same release
+never run at once.
 
 ## mpv.conf
 

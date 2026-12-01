@@ -55,13 +55,13 @@ pub fn facts(root: &Path, next: &Version) -> io::Result<Facts> {
     })
 }
 
-/// `path` as it was in `HEAD`'s first parent, or `None` when `HEAD` has no
-/// parent or the file didn't exist there.
-pub fn parent_file(root: &Path, path: &str) -> io::Result<Option<String>> {
-    if !git_ok(root, &["rev-parse", "--verify", "--quiet", "HEAD^1"])? {
+/// `path` as it was at the revision `rev`, or `None` when `rev` isn't a
+/// commit here (a root commit's `HEAD^1`) or the file didn't exist there.
+pub fn file_at(root: &Path, rev: &str, path: &str) -> io::Result<Option<String>> {
+    if !git_ok(root, &["rev-parse", "--verify", "--quiet", &format!("{rev}^{{commit}}")])? {
         return Ok(None);
     }
-    let spec = format!("HEAD^1:{path}");
+    let spec = format!("{rev}:{path}");
     if !git_ok(root, &["cat-file", "-e", &spec])? {
         return Ok(None);
     }

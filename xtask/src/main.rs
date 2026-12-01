@@ -5,7 +5,7 @@ use xtask::{pins, release, run, version};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: cargo xtask <check-version | check-pins | release <major | minor | patch> [--no-pr] | release-tag | run [OPTIONS] [FILE]>";
+const USAGE: &str = "usage: cargo xtask <check-version | check-pins | release <major | minor | patch> [--no-pr] | release-tag [BASE-COMMIT] | run [OPTIONS] [FILE]>";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -13,7 +13,7 @@ fn main() -> ExitCode {
         Some("check-version") if args.len() == 1 => check_version(),
         Some("check-pins") if args.len() == 1 => check_pins(),
         Some("release") => release(&args[1..]),
-        Some("release-tag") if args.len() == 1 => release_tag(),
+        Some("release-tag") if args.len() <= 2 => release_tag(args.get(1).map(String::as_str)),
         Some("run") => run(&args[1..]),
         _ => {
             eprintln!("{USAGE}");
@@ -80,8 +80,8 @@ fn run(args: &[String]) -> ExitCode {
 }
 
 /// Prints the tag `HEAD` needs, or nothing (REQ-REL-004).
-fn release_tag() -> ExitCode {
-    match release::tag_for_head(&repo_root()) {
+fn release_tag(base: Option<&str>) -> ExitCode {
+    match release::tag_for_head(&repo_root(), base) {
         Ok(tag) => {
             if let Some(tag) = tag {
                 println!("{tag}");
