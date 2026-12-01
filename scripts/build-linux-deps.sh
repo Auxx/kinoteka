@@ -13,6 +13,8 @@
 # -devel counterparts.
 
 set -euo pipefail
+# Command substitutions ($(fetch ...)) stop on errors too.
+shopt -s inherit_errexit
 
 # Ubuntu 24.04 packages the build needs. libexpat1-dev and libffi-dev build
 # libwayland (mpv needs a newer one than Ubuntu's); libvulkan-dev:
@@ -138,9 +140,11 @@ meson_install "$dir" -Dvulkan=disabled -Dopengl=enabled -Ddemos=false -Dtests=fa
 
 echo "==> mpv"
 dir=$(fetch mpv)
-# Lua stays: mpv.conf's profile-cond needs it.
+# Lua stays: mpv.conf's profile-cond needs it. The interop features are
+# required, not auto, so a build that loses zero-copy NVDEC or VA-API fails.
 meson_install "$dir" -Dlibmpv=true -Dcplayer=false -Dlua=luajit \
-    -Dwayland=enabled -Dx11=disabled -Degl=enabled -Dvaapi=enabled -Dcuda-hwaccel=enabled \
+    -Dwayland=enabled -Dx11=disabled -Degl=enabled -Degl-wayland=enabled \
+    -Dvaapi=enabled -Dvaapi-wayland=enabled -Dcuda-hwaccel=enabled -Dcuda-interop=enabled \
     -Dpipewire=enabled -Dpulse=enabled -Dalsa=enabled
 
 rm -rf "$work"

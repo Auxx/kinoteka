@@ -1,7 +1,8 @@
 # The pinned Linux libraries (third_party/linux-deps.toml, REQ-PKG-006):
 # installs the Ubuntu packages scripts/build-linux-deps.sh needs, restores
 # the built prefix from the Actions cache or builds it, and points the build
-# at it (KINOTEKA_DEPS, LD_LIBRARY_PATH). Needs the repository checked out.
+# at it (KINOTEKA_DEPS, LD_LIBRARY_PATH). Also installs lld for linking
+# Kinoteka. Needs the repository checked out.
 name: Pinned Linux libraries
 description: Restores or builds the pinned libmpv, FFmpeg and libplacebo prefix.
 
@@ -18,6 +19,14 @@ runs:
       run: |
         sudo apt-get update -q
         sudo apt-get install -y -q $(scripts/build-linux-deps.sh --list-packages)
+
+    # lld for linking Kinoteka: with only GNU ld and gold installed,
+    # qt-build-utils makes the link use gold, which misses cxx-qt's
+    # initializers (archive order). With lld present it picks lld, the linker
+    # Rust uses by default.
+    - name: Install lld
+      shell: bash
+      run: sudo apt-get install -y -q lld
 
     # The libraries carry the prefix as an absolute rpath, so it must be at
     # the same path in every run that restores it.

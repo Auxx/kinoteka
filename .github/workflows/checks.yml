@@ -93,11 +93,8 @@ jobs:
       - name: Pinned Linux libraries
         uses: ./.github/actions/linux-deps
 
-      # lld: with only GNU ld and gold installed, qt-build-utils makes the
-      # link use gold, which misses cxx-qt's initializers (archive order).
-      # With lld present it picks lld, the linker Rust uses by default.
-      - name: Install lld and the validators
-        run: sudo apt-get install -y -q lld desktop-file-utils appstream
+      - name: Install the validators
+        run: sudo apt-get install -y -q desktop-file-utils appstream
 
       # The toolchain pinned in rust-toolchain.toml installs on first use.
       - name: Rust cache
@@ -113,6 +110,19 @@ jobs:
 
       - name: cargo test
         run: cargo test
+
+      # The tests run with the prefix on LD_LIBRARY_PATH. A development run
+      # (scripts/run.sh) has only the rpaths: Kinoteka's to libmpv, and
+      # libmpv's to FFmpeg, libplacebo and libwayland. Check that chain alone.
+      - name: Check the binary loads the pinned libraries
+        run: |
+          deps=$(env -u LD_LIBRARY_PATH ldd target/debug/kinoteka)
+          echo "$deps" | grep -E 'libmpv|libav|libswscale|libswresample|libplacebo|libwayland'
+          echo "$deps" | grep -q "libmpv.so.2 => $KINOTEKA_DEPS/lib/"
+          if echo "$deps" | grep -E '(libmpv|libav[a-z]*|libswscale|libswresample|libplacebo|libwayland-[a-z]*)\.so[^ ]* => ' | grep -v " => $KINOTEKA_DEPS/lib/"; then
+            echo "::error::these libraries don't come from $KINOTEKA_DEPS"
+            exit 1
+          fi
 
       # The desktop entry and the AppStream metainfo every Linux package
       # installs (REQ-PKG-001).

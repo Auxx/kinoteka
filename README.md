@@ -51,16 +51,19 @@ The script downloads each source, checks its SHA-256 (a mismatch stops it)
 and builds it into the prefix; it installs nothing on the system.
 `scripts/build-linux-deps.sh --list-packages` prints the Ubuntu 24.04
 packages it needs (on Fedora, install their `-devel` counterparts, plus
-`nasm`, `meson` and `luajit-devel`). With `KINOTEKA_DEPS` set, the build
-finds the libraries through pkg-config in the prefix first and records the
-prefix as an rpath, so the binary and the tests load them from there; the
-smoke test then checks that libmpv is the pinned version. Without
-`KINOTEKA_DEPS`, the system libraries are used as before. Changing
-`KINOTEKA_DEPS` rebuilds the crate.
+`nasm`, `meson`, `ninja-build`, `luajit-devel`, `expat-devel` and
+`libffi-devel`). With `KINOTEKA_DEPS` set, the build finds the libraries
+through pkg-config in the prefix first and records the prefix as an rpath,
+so the binary and the tests load them from there; the smoke test then checks
+that libmpv and FFmpeg are the pinned versions. Without `KINOTEKA_DEPS`, the
+system libraries are used as before. Changing `KINOTEKA_DEPS` or rebuilding
+the prefix rebuilds the crate, and the build stops if the prefix was built
+from other pins than `linux-deps.toml`.
 
 To upgrade a library, change its `version`, `url` and `sha256` in
 `linux-deps.toml` (`sha256sum` the downloaded tarball) and rebuild the
-prefix. libplacebo's git submodules (glad, jinja, markupsafe) are pinned next
+prefix; libraries of the old versions stay in it, so after an upgrade that
+changes library versions, build into a fresh folder. libplacebo's git submodules (glad, jinja, markupsafe) are pinned next
 to it, at the commits its `3rdparty/` folder names. Upgrade mpv on both
 platforms together: here and in `third_party/libmpv.toml` (Windows, see
 "libmpv" below), on the same release line.
