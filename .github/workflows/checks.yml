@@ -28,9 +28,7 @@ jobs:
       # Studio may be newer than 2022; MSVC stays binary compatible with Qt's
       # msvc2022 build.
       - name: MSVC environment
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
+        uses: ./.github/actions/msvc-env
 
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
