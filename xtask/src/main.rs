@@ -1,6 +1,8 @@
 //! Kinoteka's development and release commands: `cargo xtask <command>`.
 
 mod pins;
+#[cfg_attr(not(test), expect(dead_code, reason = "the subcommand comes in the next commit"))]
+mod release;
 mod run;
 mod version;
 
