@@ -11,8 +11,11 @@
 # libass and LuaJIT, which the AppImage takes from Ubuntu's packages, are
 # not in the KDE SDK, so they are pinned here only.
 #
-# Built by the release build's `flatpak` job; locally (README.md):
-#   flatpak-builder --user --install --force-clean flatpak-build \
+# Built by the release build's `flatpak` job; locally (README.md), with
+# flatpak-builder's folders outside the repository: Cargo hangs on them,
+# even under target/.
+#   flatpak-builder --user --install-deps-from=flathub --install --force-clean \
+#       --state-dir ~/.cache/kinoteka-flatpak/state ~/.cache/kinoteka-flatpak/build \
 #       packaging/flatpak/org.hexmode.Kinoteka.yml
 
 id: org.hexmode.Kinoteka
@@ -190,12 +193,15 @@ modules:
     sources:
       - type: dir
         path: ../..
+        # flatpak-builder's own folders: the release build's action keeps
+        # them in the checkout (.flatpak-builder, flatpak_app, repo).
         skip:
           - .git
           - .flatpak-builder
           - .idea
           - .superpowers
-          - flatpak-build
+          - flatpak_app
+          - repo
           - target
           - out
           - dist

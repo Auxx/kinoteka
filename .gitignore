@@ -11,8 +11,3 @@ docs/prompts/
 
 # Signing keys and certificates
 *.pfx
-
-# Flatpak builds (README.md)
-/.flatpak-builder/
-/flatpak-build/
-/flatpak-repo/

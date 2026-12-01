@@ -164,16 +164,21 @@ sets `XDG_CONFIG_HOME` and `XDG_DATA_HOME` for the app. **File → Edit
 mpv.conf** opens that file.
 
 To build the Flatpak yourself (with `flatpak-builder` and Flathub as a
-remote):
+remote), keep flatpak-builder's folders outside the repository (here
+`~/.cache/kinoteka-flatpak`): Cargo hangs when they are inside it, even
+under `target/`.
 
 ```sh
 flatpak-builder --user --install-deps-from=flathub --install --force-clean \
-    flatpak-build packaging/flatpak/org.hexmode.Kinoteka.yml
+    --state-dir ~/.cache/kinoteka-flatpak/state ~/.cache/kinoteka-flatpak/build \
+    packaging/flatpak/org.hexmode.Kinoteka.yml
 # or a bundle:
-flatpak-builder --user --install-deps-from=flathub --force-clean --repo=flatpak-repo \
-    flatpak-build packaging/flatpak/org.hexmode.Kinoteka.yml
+flatpak-builder --user --install-deps-from=flathub --force-clean \
+    --state-dir ~/.cache/kinoteka-flatpak/state --repo ~/.cache/kinoteka-flatpak/repo ~/.cache/kinoteka-flatpak/build \
+    packaging/flatpak/org.hexmode.Kinoteka.yml
+mkdir -p out
 flatpak build-bundle --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo \
-    flatpak-repo out/Kinoteka-0.1.0-x86_64.flatpak org.hexmode.Kinoteka
+    ~/.cache/kinoteka-flatpak/repo out/Kinoteka-0.1.0-x86_64.flatpak org.hexmode.Kinoteka
 ```
 
 The manifest [`packaging/flatpak/org.hexmode.Kinoteka.yml`](packaging/flatpak/org.hexmode.Kinoteka.yml)
