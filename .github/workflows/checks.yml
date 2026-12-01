@@ -93,8 +93,11 @@ jobs:
       - name: Pinned Linux libraries
         uses: ./.github/actions/linux-deps
 
-      - name: Install the validators
-        run: sudo apt-get install -y -q desktop-file-utils appstream
+      # lld: with only GNU ld and gold installed, qt-build-utils makes the
+      # link use gold, which misses cxx-qt's initializers (archive order).
+      # With lld present it picks lld, the linker Rust uses by default.
+      - name: Install lld and the validators
+        run: sudo apt-get install -y -q lld desktop-file-utils appstream
 
       # The toolchain pinned in rust-toolchain.toml installs on first use.
       - name: Rust cache
