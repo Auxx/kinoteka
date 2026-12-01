@@ -7,9 +7,16 @@ use qt_build_utils::QResourceFile;
 
 const MPV_DIR: &str = "third_party/mpv/windows-x86_64";
 const MPV_DLL: &str = "libmpv-2.dll";
+/// The C libraries the Linux C++ code includes and links, besides libmpv.
+const LINUX_C_LIBS: [&str; 3] = ["egl", "wayland-egl", "wayland-client"];
+const MPV_NOT_FOUND: &str =
+    "libmpv 2.3 (mpv 0.38) or newer not found; install mpv-devel or set KINOTEKA_DEPS (see README.md)";
 
 fn main() {
     let windows = env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows");
+    if !windows {
+        use_linux_deps();
+    }
 
     let mut builder = CxxQtBuilder::new_qml_module(QmlModule::new("com.kinoteka.app").qml_files([
         "qml/Main.qml",
@@ -51,7 +58,8 @@ fn main() {
     };
     if !windows {
         let gui_private = qt_gui_private_includes();
-        let protocols = generate_wayland_protocols();
+        let lib_includes = linux_lib_includes();
+        let protocols = generate_wayland_protocols(&lib_includes);
         // SAFETY: only adds include directories and the generated protocol code.
         builder = unsafe {
             builder.cc_builder(move |cc| {
@@ -59,6 +67,9 @@ fn main() {
                     cc.include(dir);
                 }
                 cc.include(&protocols.include_dir);
+                for dir in &lib_includes {
+                    cc.include(dir);
+                }
             })
         };
         // QApplication: the org.kde.desktop style draws through QStyle.
@@ -78,20 +89,54 @@ fn main() {
         embed_resource::compile("packaging/windows/kinoteka.rc", embed_resource::NONE).manifest_required().unwrap();
         println!("cargo::rerun-if-changed=packaging/icons/kinoteka.ico");
     } else {
-        // System libmpv (Fedora's mpv-devel). mpv.pc carries the client API
-        // version: 2.3 is mpv 0.38, the first whose `loadfile` takes the index
-        // argument that the resume command (`start=`) needs.
-        pkg_config::Config::new()
-            .atleast_version("2.3")
-            .probe("mpv")
-            .expect("libmpv 2.3 (mpv 0.38) or newer not found; install mpv-devel (see README.md)");
+        // libmpv from the KINOTEKA_DEPS prefix, or the system's (Fedora's
+        // mpv-devel). mpv.pc carries the client API version: 2.3 is mpv 0.38,
+        // the first whose `loadfile` takes the index argument that the resume
+        // command (`start=`) needs.
+        mpv_pkg_config().probe("mpv").expect(MPV_NOT_FOUND);
         // The video surface drives its own EGL on the Wayland surface.
-        for lib in ["egl", "wayland-egl", "wayland-client"] {
+        for lib in LINUX_C_LIBS {
             pkg_config::probe_library(lib).unwrap_or_else(|e| panic!("{lib} not found: {e}"));
         }
     }
     println!("cargo::rerun-if-changed=qml");
     println!("cargo::rerun-if-changed=cpp");
+}
+
+/// With `KINOTEKA_DEPS=<prefix>` (built by `scripts/build-linux-deps.sh`),
+/// pkg-config finds libmpv, FFmpeg, libplacebo and wayland-protocols in the
+/// prefix before the system's, and the binaries and tests load the prefix's
+/// libraries through an rpath. Without it, the system libraries are used.
+fn use_linux_deps() {
+    println!("cargo::rerun-if-env-changed=KINOTEKA_DEPS");
+    let Some(prefix) = env::var_os("KINOTEKA_DEPS").filter(|p| !p.is_empty()) else {
+        return;
+    };
+    let prefix = PathBuf::from(prefix);
+    // The script copies the pins into the prefix when it finishes; a rebuilt
+    // prefix or changed pins rerun this check.
+    let built_from = prefix.join("linux-deps.toml");
+    let pins = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap()).join("third_party/linux-deps.toml");
+    println!("cargo::rerun-if-changed={}", built_from.display());
+    println!("cargo::rerun-if-changed={}", pins.display());
+    let read = |path: &Path| fs::read_to_string(path).ok().map(|s| s.replace("\r\n", "\n"));
+    let Some(built_from) = read(&built_from) else {
+        panic!("KINOTEKA_DEPS={} is not a complete prefix; run scripts/build-linux-deps.sh {0}", prefix.display());
+    };
+    assert!(
+        read(&pins).as_ref() == Some(&built_from),
+        "KINOTEKA_DEPS={} was built from other pins than third_party/linux-deps.toml; run scripts/build-linux-deps.sh {0} again",
+        prefix.display()
+    );
+    let lib_dirs = [prefix.join("lib"), prefix.join("lib/x86_64-linux-gnu")];
+    let mut paths: Vec<PathBuf> = lib_dirs.iter().map(|d| d.join("pkgconfig")).collect();
+    paths.push(prefix.join("share/pkgconfig"));
+    paths.extend(env::var_os("PKG_CONFIG_PATH").iter().flat_map(env::split_paths));
+    // SAFETY: the build script is still single-threaded here.
+    unsafe { env::set_var("PKG_CONFIG_PATH", env::join_paths(paths).unwrap()) };
+    for dir in &lib_dirs {
+        println!("cargo::rustc-link-arg=-Wl,-rpath,{}", dir.display());
+    }
 }
 
 /// `qml/icons/` as `:/icons/hicolor/22x22/{actions,status}/` (Qt's last icon
@@ -112,13 +157,45 @@ fn hicolor_icons() -> QResources {
     QResources::new().resource(res)
 }
 
+/// Include directories of libmpv and the C libraries the C++ code uses, from
+/// pkg-config (the KINOTEKA_DEPS prefix's headers aren't on the default
+/// path). Linking is set up after the C++ build, so that the libraries come
+/// after the code that uses them. `/usr/include` is left out: it's searched
+/// anyway, and as an `-I` folder it would come before Qt's own headers.
+fn linux_lib_includes() -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    let mpv = mpv_pkg_config().cargo_metadata(false).probe("mpv").expect(MPV_NOT_FOUND);
+    let others = LINUX_C_LIBS.map(|lib| {
+        pkg_config::Config::new().cargo_metadata(false).probe(lib).unwrap_or_else(|e| panic!("{lib} not found: {e}"))
+    });
+    for found in std::iter::once(mpv).chain(others) {
+        for dir in found.include_paths {
+            if dir != Path::new("/usr/include") && !dirs.contains(&dir) {
+                dirs.push(dir);
+            }
+        }
+    }
+    dirs
+}
+
+/// libmpv from the KINOTEKA_DEPS prefix, or the system's (Fedora's
+/// mpv-devel). mpv.pc carries the client API version: 2.3 is mpv 0.38, the
+/// first whose `loadfile` takes the index argument that the resume command
+/// (`start=`) needs.
+fn mpv_pkg_config() -> pkg_config::Config {
+    let mut config = pkg_config::Config::new();
+    config.atleast_version("2.3");
+    config
+}
+
 struct WaylandProtocols {
     include_dir: PathBuf,
 }
 
 /// Generates the color-management-v1 client header and glue code with
-/// `wayland-scanner` (protocol XML from wayland-protocols-devel).
-fn generate_wayland_protocols() -> WaylandProtocols {
+/// `wayland-scanner` (protocol XML from wayland-protocols-devel). The glue
+/// code is compiled with `includes` (wayland-client's headers).
+fn generate_wayland_protocols(includes: &[PathBuf]) -> WaylandProtocols {
     let out = PathBuf::from(env::var("OUT_DIR").unwrap()).join("wayland");
     fs::create_dir_all(&out).unwrap();
     let pkgdatadir = pkg_config::get_variable("wayland-protocols", "pkgdatadir")
@@ -126,8 +203,14 @@ fn generate_wayland_protocols() -> WaylandProtocols {
     let xml = PathBuf::from(pkgdatadir).join("staging/color-management/color-management-v1.xml");
     let header = out.join("color-management-v1-client-protocol.h");
     let code = out.join("color-management-v1-protocol.c");
+    // The scanner that belongs to the libwayland being built against (the
+    // prefix's with KINOTEKA_DEPS): an older one rejects newer protocol XML.
+    let scanner = pkg_config::get_variable("wayland-scanner", "wayland_scanner")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "wayland-scanner".into());
     for (mode, dest) in [("client-header", &header), ("private-code", &code)] {
-        let status = Command::new("wayland-scanner")
+        let status = Command::new(&scanner)
             .arg(mode)
             .arg(&xml)
             .arg(dest)
@@ -137,7 +220,7 @@ fn generate_wayland_protocols() -> WaylandProtocols {
     }
     println!("cargo::rerun-if-changed={}", xml.display());
     // The glue code is C (C linkage for the interface symbols).
-    cc::Build::new().file(&code).compile("kinoteka_wayland_protocols");
+    cc::Build::new().includes(includes).file(&code).compile("kinoteka_wayland_protocols");
     WaylandProtocols { include_dir: out }
 }
 
