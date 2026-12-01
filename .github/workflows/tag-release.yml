@@ -1,0 +1,77 @@
+# Tagging a release (REQ-REL-004): on every push to master, tag the pushed
+# commit vX.Y.Z when it changed the version in Cargo.toml and the tag doesn't
+# exist yet, then run the release build for that tag.
+#
+# A tag pushed with GITHUB_TOKEN doesn't start other workflows, so the release
+# build is called here as a reusable workflow instead of through its tag
+# trigger. A v* tag pushed by hand still starts release.yml on its own.
+#
+# The only thing this workflow writes to the repository is the tag
+# (AC-REL-004.3).
+name: tag-release
+
+on:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  tag:
+    runs-on: ubuntu-24.04
+    # No concurrency group: GitHub keeps only one pending run per group and
+    # cancels the older one, which could drop the push that changed the
+    # version. Runs for different pushes decide independently. A later run for
+    # the same push (a re-run) finds the tag on origin and skips the release;
+    # two racing runs for it can't both push the tag, so only one releases.
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.decide.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+
+      # The version is compared with the commit master was at before the
+      # push, so a bump followed by other commits in the same push is still
+      # released. An all-zero `before` (the push created master) has no
+      # previous version. The toolchain pinned in rust-toolchain.toml installs
+      # on first use; xtask needs no Qt. Fails if the version changed and the
+      # version carriers disagree.
+      - name: Decide whether to tag
+        id: decide
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ -n "${BEFORE//0/}" ]; then
+            git fetch --quiet --no-tags --depth=1 origin "$BEFORE"
+          fi
+          tag=$(cargo xtask release-tag "$BEFORE")
+          if [ -n "$tag" ]; then
+            echo "Tagging $tag"
+          else
+            echo "No release: the version is unchanged or its tag exists"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Push the tag
+        if: steps.decide.outputs.tag != ''
+        env:
+          TAG: ${{ steps.decide.outputs.tag }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag -a "$TAG" -m "Kinoteka ${TAG#v}"
+          git push origin "refs/tags/$TAG"
+
+  release:
+    needs: tag
+    if: needs.tag.outputs.tag != ''
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.tag.outputs.tag }}
+    permissions:
+      contents: write

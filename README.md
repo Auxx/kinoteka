@@ -414,11 +414,27 @@ branch was created fails, it prints what it had done and the commands that
 undo it; if only opening the pull request failed, it also prints the `gh`
 command that opens it by hand. `--no-pr` stops after the push, without `gh`.
 
-Review the release pull request and merge it once the PR checks pass. Merging
-it tags `vX.Y.Z` on the merge commit, and the tag starts the release build,
-which publishes the GitHub release with the four packages.
-Until tagging on merge is built (plan 31), push the tag `vX.Y.Z` on the merge
-commit by hand; a `v*` tag pushed by hand starts the release build too.
+Review the release pull request and merge it once the PR checks pass, as a
+merge commit or a squash. Nothing else is needed: on every push to `master`
+the `tag-release` workflow runs `cargo xtask release-tag`, which prints
+`vX.Y.Z` when the push changed the version in `Cargo.toml` (compared with the
+commit `master` was at before the push, so the bump needn't be the push's last
+commit) and no tag `vX.Y.Z` exists on `origin` yet. Only then must the files
+carrying the version agree; other pushes aren't failed by them. Then the
+workflow pushes the annotated tag `vX.Y.Z` on the merge commit and runs the
+release build for it, which publishes the GitHub release with the four
+packages. A push that leaves the version alone, or whose tag already exists,
+tags nothing. The workflow writes nothing else to the repository.
+
+If the release build fails after the tag was pushed, use **Re-run failed
+jobs** on that `tag-release` run: it keeps the tag and builds again. **Re-run
+all jobs** finds the tag already on `origin` and skips the release build.
+
+A tag pushed by the workflow doesn't start other workflows, so the workflow
+calls the release build itself. A `v*` tag pushed by hand starts the release
+build on its own: use that to release a commit the workflow didn't tag. Both
+routes share one concurrency group per tag, so two builds of the same release
+never run at once.
 
 ## mpv.conf
 
