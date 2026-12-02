@@ -4,6 +4,7 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use crate::contrast::Contrast;
 use crate::mpv::MpvEvent;
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -259,15 +260,19 @@ pub fn due_for_save(last: Instant, now: Instant) -> bool {
 }
 
 /// The `loadfile` command for `path`, starting at `start` seconds when the
-/// file has a saved position (REQ-PLAY-004). The path stays an `OsStr`: on
+/// file has a saved position (REQ-PLAY-004), and with its saved contrast
+/// as a per-file option, which mpv drops when the file ends (AC-PLAY-009.6).
+/// The path stays an `OsStr`: on
 /// Linux a file name need not be text. `f64`'s `Display` always writes a dot,
 /// whatever the locale.
-pub fn loadfile_command(path: &OsStr, start: Option<f64>) -> Vec<OsString> {
+pub fn loadfile_command(path: &OsStr, start: Option<f64>, contrast: Option<Contrast>) -> Vec<OsString> {
     let mut cmd: Vec<OsString> = vec!["loadfile".into(), path.into(), "replace".into()];
-    if let Some(s) = start {
+    let options: Vec<String> =
+        start.map(|s| format!("start={s}")).into_iter().chain(contrast.map(Contrast::loadfile_option)).collect();
+    if !options.is_empty() {
         // mpv >= 0.38 takes the playlist index before the per-file options.
         cmd.push("-1".into());
-        cmd.push(format!("start={s}").into());
+        cmd.push(options.join(",").into());
     }
     cmd
 }
@@ -456,13 +461,26 @@ mod tests {
     #[test]
     fn loadfile_without_a_position() {
         let p = std::ffi::OsStr::new("/v/a.mkv");
-        assert_eq!(loadfile_command(p, None), ["loadfile", "/v/a.mkv", "replace"]);
+        assert_eq!(loadfile_command(p, None, None), ["loadfile", "/v/a.mkv", "replace"]);
     }
 
     #[test]
     fn loadfile_with_a_position() {
         let p = std::ffi::OsStr::new("/v/a.mkv");
-        assert_eq!(loadfile_command(p, Some(1164.2)), ["loadfile", "/v/a.mkv", "replace", "-1", "start=1164.2"]);
+        assert_eq!(loadfile_command(p, Some(1164.2), None), ["loadfile", "/v/a.mkv", "replace", "-1", "start=1164.2"]);
+    }
+
+    #[test]
+    fn ac_play_009_6_loadfile_with_contrast() {
+        let p = std::ffi::OsStr::new("/v/a.mkv");
+        assert_eq!(
+            loadfile_command(p, None, Some(Contrast::Infinite)),
+            ["loadfile", "/v/a.mkv", "replace", "-1", "target-contrast=inf"]
+        );
+        assert_eq!(
+            loadfile_command(p, Some(12.5), Some(Contrast::Auto)),
+            ["loadfile", "/v/a.mkv", "replace", "-1", "start=12.5,target-contrast=auto"]
+        );
     }
 
     #[test]

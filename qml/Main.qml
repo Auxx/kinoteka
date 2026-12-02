@@ -171,6 +171,41 @@ ApplicationWindow {
                     onObjectRemoved: (index, object) => subtitleMenu.removeItem(object)
                 }
             }
+            PopupMenu {
+                id: contrastMenu
+                title: qsTr("&Contrast")
+                // REQ-PLAY-009, AC-UI-001.8. Not while a file loads: the
+                // contrast is already the new file's, but a pick would be
+                // saved on the file mpv still has.
+                enabled: mpvPlayer.hasFile && !mpvPlayer.tracksLoading
+                ActionGroup { id: contrastGroup }
+                TrackItem {
+                    trackIndex: 0
+                    activeIndex: mpvPlayer.contrastIndex
+                    group: contrastGroup
+                    label: qsTr("&Auto")
+                    mnemonic: true
+                    onChosen: i => mpvPlayer.selectContrast(i)
+                }
+                TrackItem {
+                    trackIndex: 1
+                    activeIndex: mpvPlayer.contrastIndex
+                    group: contrastGroup
+                    label: qsTr("&Infinite")
+                    mnemonic: true
+                    onChosen: i => mpvPlayer.selectContrast(i)
+                }
+                // Only when mpv.conf sets a number (AC-PLAY-009.1).
+                TrackItem {
+                    trackIndex: 2
+                    activeIndex: mpvPlayer.contrastIndex
+                    group: contrastGroup
+                    label: qsTr("%1:1 (mpv.conf)").arg(mpvPlayer.contrastDefault)
+                    visible: mpvPlayer.contrastDefault !== ""
+                    height: visible ? implicitHeight : 0
+                    onChosen: i => mpvPlayer.selectContrast(i)
+                }
+            }
         }
         PopupMenu {
             id: helpMenu

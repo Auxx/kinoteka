@@ -7,6 +7,7 @@ pub mod bridge;
 pub mod cli;
 pub mod color;
 pub mod conf;
+pub mod contrast;
 pub mod drop;
 pub mod editor;
 pub mod folder;

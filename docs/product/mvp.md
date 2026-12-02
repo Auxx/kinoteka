@@ -233,6 +233,14 @@ MVP in full unless marked _limited_.
   whatever mpv picks (`alang`/`slang` and similar options in `mpv.conf`
   apply). (Owner request, 2026-12-02.)
 
+**Contrast.**
+
+- **Play → Contrast** switches mpv's `target-contrast` between **Auto** and
+  **Infinite** for the current file, so SDR black shows as black on a
+  display in HDR mode. The `target-contrast` of `mpv.conf` is the default
+  for every file; a choice made in the menu is saved for that file only.
+  (Owner request, 2026-12-02.)
+
 **Volume.**
 
 - Mute toggles mpv's mute; while muted, the volume slider is disabled.
@@ -445,7 +453,7 @@ packages), so packaging problems surface before the final check. _(My call.)_
 | Area                 | Status | Notes |
 | -------------------- | ------ | ----- |
 | 1. Configuration     | Done   | Exit check passed on the four packages of v0.2.0 (`docs/release/mvp-exit-check.md`) |
-| 2. Playback          | Done   | Folder list, state store, Previous/Next, auto-advance, resume, recent files, tracks and saved tracks, volume and mute, playback errors; exit check passed (v0.2.0) |
+| 2. Playback          | Done   | Folder list, state store, Previous/Next, auto-advance, resume, recent files, tracks and saved tracks, volume and mute, playback errors; exit check passed (v0.2.0). After v0.2.0: contrast built (plan 34), owner check of the menu pending (plan 34 Task 3 step 7) |
 | 3. Main window       | Done   | Menu bar, control bar, full-screen controls, keyboard and mouse, About window, command line, window title, drag and drop; exit check passed (v0.2.0) |
 | 4. Packages          | Done   | NSIS installer, MSIX (unsigned, Store identity, AppData unvirtualised), AppImage and Flatpak, with the pinned libraries and "Open with" registration; HDR10 and SDR checked against mpv on each installed package (v0.2.0) |
 | 5. CI and releases   | Done   | PR checks, version and pin checks, release tool, tagging on merge and the release build; v0.2.0 released with no manual steps beyond merging; ruleset on `master` requires pull requests and the PR checks |

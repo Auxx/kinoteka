@@ -105,6 +105,12 @@ later, resume point.
 its position and restored when it is next opened (REQ-PLAY-006). _Avoid_
 track memory, remembered tracks.
 
+**Saved contrast**
+: The **Play → Contrast** choice kept with a file in `state.json` and
+applied when it is next opened; a file without one plays with the
+`target-contrast` of `mpv.conf` (REQ-PLAY-009). _Avoid_ contrast memory,
+black level setting.
+
 **Finished file**
 : A file stopped within the last 5% of its duration or played to the end;
 it has no saved position (REQ-PLAY-004). _Avoid_ watched, completed.

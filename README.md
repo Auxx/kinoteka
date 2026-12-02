@@ -462,6 +462,11 @@ in its data folder and restores them at the next start, so `volume=` and
 saved its own. To make `mpv.conf` decide again, delete
 `state.json` (this also clears Recent files).
 
+`target-contrast` is the default for **Play → Contrast**: every file plays
+with it unless a different contrast was chosen for that file in the menu,
+which Kinoteka saves in `state.json`. On Windows with the display in HDR
+mode, `target-contrast=inf` shows SDR black as black.
+
 This is the only file Kinoteka loads: mpv's own configuration
 (`~/.config/mpv`, `%APPDATA%\mpv`, `portable_config`), with its
 `input.conf`, scripts and `watch_later`, has no effect. At each start Kinoteka
@@ -521,3 +526,5 @@ buttons when the platform's icon theme lacks them. They are under the GNU
 Lesser General Public License, version 3 or later, as their licence file
 `qml/icons/COPYING-ICONS` says; `qml/icons/README.md` names the release they
 come from.
+
+bump
