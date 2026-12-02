@@ -189,7 +189,7 @@ use crate::playback::{
     slider_volume, volume_command,
 };
 use crate::state::{AppState, Saver};
-use crate::tracks::{TrackKind, TrackMenu, menu, read_tracks, select_command};
+use crate::tracks::{TrackKind, TrackMenu, active_choice, menu, read_tracks, restore_command, select_command};
 #[cfg(windows)]
 use crate::video_host::VideoHost;
 
@@ -678,14 +678,36 @@ impl qobject::Player {
         self.save_state();
     }
 
-    /// Records the position of the file mpv has loaded in Recent files,
-    /// without saving.
+    /// Records the position and the tracks of the file mpv has loaded in
+    /// Recent files, without saving (REQ-PLAY-004, AC-PLAY-006.7).
     fn record_stop(self: Pin<&mut Self>, at_end: bool) {
         let mut rust = self.rust_mut();
         let rust = &mut *rust;
         let s = &rust.state;
-        if let (Some(path), Some(position), true) = (&rust.playing_path, s.position, s.has_file) {
+        let (Some(path), true) = (&rust.playing_path, s.has_file) else {
+            return;
+        };
+        if let Some(position) = s.position {
             rust.app_state.stopped(path, position, s.duration, at_end || s.eof);
+        }
+        rust.app_state.save_tracks(path, active_choice(&rust.audio_menu), active_choice(&rust.subtitle_menu));
+    }
+
+    /// Switches the file that has just loaded to its saved tracks, where it
+    /// still has them (AC-PLAY-006.8, 006.9). The menus follow when mpv
+    /// reports the change.
+    fn restore_tracks(&self) {
+        let Some(path) = &self.playing_path else {
+            return;
+        };
+        let (audio, subtitle) = self.app_state.saved_tracks(path);
+        let commands = [
+            restore_command(TrackKind::Audio, &self.audio_menu, audio),
+            restore_command(TrackKind::Subtitle, &self.subtitle_menu, subtitle),
+        ];
+        for cmd in commands.into_iter().flatten() {
+            log::debug!("restoring a saved track: {cmd:?}");
+            self.run(&cmd);
         }
     }
 
@@ -896,6 +918,11 @@ impl qobject::Player {
             }
             MpvEvent::EndFile { .. } => self.as_mut().refresh_tracks(false),
             _ => {}
+        }
+        // A file that has loaded starts with its saved tracks; the menus were
+        // just read, so they are this file's (AC-PLAY-006.8).
+        if e == MpvEvent::FileLoaded && !self.state.is_loading() {
+            self.restore_tracks();
         }
         if !self.state.is_loading() {
             let mut rust = self.as_mut().rust_mut();
