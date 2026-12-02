@@ -13,7 +13,8 @@ folder (REQ-CONF-001). Points marked _(My call.)_ come from the MVP with that
 mark, or were decided while writing this file.
 
 Throughout, a file is **opened** by any of these routes: **File → Open…**, an
-entry in **Recent files**, Previous, Next, auto-advance, or the command line.
+entry in **Recent files**, Previous, Next, auto-advance, the command line, or
+a drop on the video (REQ-UI-007).
 Every path Kinoteka keeps is first made absolute (`std::path::absolute`) and
 then has its `.` and `..` parts removed lexically, so `~/films/x/../a.mkv` is
 kept as `~/films/a.mkv`. Two such paths name the same file when they are
@@ -152,7 +153,8 @@ Positions are kept only for the files in Recent files
 **Acceptance criteria**
 
 - **AC-PLAY-004.1** A file opened by any route (Open…, Recent files,
-  Previous, Next, auto-advance, the command line) that has a saved position
+  Previous, Next, auto-advance, the command line, a drop on the video) that
+  has a saved position
   starts at that position, with no prompt. Opening the file that is playing
   restarts it at its current position. _(My call.)_
 - **AC-PLAY-004.2** The position is saved when another file is opened, when
@@ -227,9 +229,13 @@ code as mpv gives it (`eng`), the codec name in upper case (`eac3` → `EAC3`)
 and the channel layout without its parenthesised suffix (`5.1(side)` →
 `5.1`), so `1: eng (EAC3 5.1)`. _(My call: the MVP's example
 `1: English (E-AC-3 5.1)` would need a language and codec name table that
-mpv doesn't provide.)_ The track mpv starts with is whatever mpv
-picks (`alang`, `slang` and similar options in `mpv.conf` apply). A choice is
-not remembered for the next file. _(My call.)_
+mpv doesn't provide.)_
+
+Each file's audio and subtitle track, its **saved tracks**, are saved with
+its position (REQ-PLAY-004) and restored when it is opened again, by any
+route. A file with no saved tracks starts with whatever mpv picks (`alang`,
+`slang` and similar options in `mpv.conf` apply). (Owner request,
+2026-12-02.)
 
 **Acceptance criteria**
 
@@ -249,9 +255,24 @@ not remembered for the next file. _(My call.)_
   `3: Signs [eng] (ASS)`. _(My call.)_
 - **AC-PLAY-006.5** With no file loaded, both lists are empty and their
   submenus disabled.
-- **AC-PLAY-006.6** The tracks a file starts with are the ones mpv picks
-  with `mpv.conf` applied; a choice made in one file does not carry over to
-  the next. _(My call.)_
+- **AC-PLAY-006.6** A file with no saved tracks starts with the tracks mpv
+  picks with `mpv.conf` applied; a choice made in one file never carries
+  over to another file.
+- **AC-PLAY-006.7** The active audio track and subtitle track, No audio and
+  No subtitles included, are saved whenever the file's position is saved
+  (AC-PLAY-004.2). They are kept when the file is finished (its position is
+  cleared, its tracks are not), and dropped with its Recent files entry
+  (AC-PLAY-004.5). _(My call.)_
+- **AC-PLAY-006.8** Opened again by any route, the file plays with its saved
+  tracks from the start, and the Play menu marks them.
+- **AC-PLAY-006.9** A saved track the file no longer has (by mpv's track id)
+  is not restored: that kind starts with mpv's pick; the other kind is still
+  restored. A secondary subtitle (`secondary-sid`) is not saved.
+  _(My call.)_
+- **AC-PLAY-006.10** A `state.json` written before saved tracks existed
+  loads with none; a saved track value Kinoteka can't read is dropped
+  without affecting the rest of the state (it is not a reason for
+  AC-PLAY-004.7's `state.json.bad`). _(My call.)_
 
 ## REQ-PLAY-007: Volume and mute
 

@@ -100,6 +100,11 @@ order (for this order).
 starts there when it is next opened (REQ-PLAY-004). _Avoid_ bookmark, watch
 later, resume point.
 
+**Saved tracks**
+: The audio and subtitle track kept with a file in `state.json`, saved with
+its position and restored when it is next opened (REQ-PLAY-006). _Avoid_
+track memory, remembered tracks.
+
 **Finished file**
 : A file stopped within the last 5% of its duration or played to the end;
 it has no saved position (REQ-PLAY-004). _Avoid_ watched, completed.

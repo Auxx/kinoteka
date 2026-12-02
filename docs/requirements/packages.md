@@ -46,7 +46,9 @@ identity instead (REQ-PKG-003). The development KWin rule
   desktop's "Open with" list for each extension in the folder list's
   video file extensions (REQ-PLAY-001), and choosing it opens the file as a
   file on the command line does (REQ-UI-005). Installing a package does not
-  change which app opens those files by default. _(My call.)_
+  change which app opens those files by default. _(My call.)_ The AppImage
+  has no installer: it registers once Gear Lever or AppImageLauncher
+  integrates it, which installs its `.desktop` file. _(My call.)_
 - **AC-PKG-001.5** Each package carries the version in `Cargo.toml`: in its
   file name (`Kinoteka-<x.y.z>-…`), in what the system shows for the
   installed app, and in **Help → About Kinoteka** (REQ-UI-004). The version

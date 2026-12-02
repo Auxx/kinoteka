@@ -93,7 +93,6 @@ options it needs to draw the video and handle input, and says which ones.
 - Playlists beyond the current folder.
 - A settings window for Kinoteka's own options.
 - Configurable keyboard shortcuts.
-- Remembering the chosen audio and subtitle track per file.
 - Screenshots, chapters, A-B repeat and other MPC-HC extras.
 - Automatic updates.
 
