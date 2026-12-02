@@ -38,6 +38,8 @@ entries, with the mnemonic (`&`) and shortcut each has, are: _(My call.)_
     (REQ-PLAY-006).
   - **`&Subtitle track`** ▸: **`No subtitles`**, then the subtitle tracks
     (REQ-PLAY-006).
+  - **`&Contrast`** ▸: **`&Auto`**, **`&Infinite`**, and the `mpv.conf`
+    value when it is a number (REQ-PLAY-009).
 - **`&Help`**
   - **`&About Kinoteka`**: the About window (REQ-UI-004).
 
@@ -76,6 +78,11 @@ other Windows and KDE apps. (Owner report, 2026-11-30.)
   closes with it.
 - **AC-UI-001.7** The menu bar is not shown in full screen and is back when
   full screen is left.
+- **AC-UI-001.8** The Contrast submenu is disabled when no file is loaded
+  and while a file the user opened is loading; otherwise its
+  entries are radio style, with the value in effect for the current file
+  marked, also right after the user picks one. The `mpv.conf` entry reads
+  `<n>:1 (mpv.conf)`, e.g. `5000:1 (mpv.conf)`. _(My call.)_
 
 ## REQ-UI-002: Control bar
 

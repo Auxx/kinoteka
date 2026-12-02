@@ -4,8 +4,8 @@
 
 This file covers what Kinoteka does around playing a file: the folder list,
 Previous and Next, carrying on to the next file, resuming where a file was
-stopped, recent files, audio and subtitle tracks, volume and mute, and what
-happens when a file can't be played. It is MVP area 2,
+stopped, recent files, audio and subtitle tracks, volume and mute, what happens
+when a file can't be played, and the contrast. It is MVP area 2,
 [Playback](../product/mvp.md#2-playback-req-play). The menus and buttons that
 reach these features are area 3 (main window); this file says what they do,
 not how they look. Kinoteka's state is stored in `state.json` in the data
@@ -326,6 +326,42 @@ too (D-1.2). Nothing skips on to the next file on its own. _(My call.)_
   text; there is never more than one message window. _(My call.)_
 - **AC-PLAY-008.5** The file name is shown as plain text, as it is: a name
   like `<b>.mkv` is not read as markup.
+
+## REQ-PLAY-009: Contrast
+
+**Play → Contrast** sets mpv's `target-contrast`, the display's black level,
+for the current file. With mpv's default (`auto`), SDR black shows as grey
+on Windows with the display in HDR mode; `inf` shows it as black. (Owner
+request, 2026-12-02.) The entries are **Auto** (`auto`) and **Infinite**
+(`inf`), and, when `mpv.conf` sets a number, that number. The choice made for
+a file, its **saved contrast**, is kept in `state.json` like its saved
+tracks; a file without one plays with the `mpv.conf` value.
+
+**Acceptance criteria**
+
+- **AC-PLAY-009.1** The entries are Auto (`auto`) and Infinite (`inf`); when
+  `mpv.conf` sets a number `n`, a last entry `n:1 (mpv.conf)`.
+- **AC-PLAY-009.2** The default is `target-contrast` after `mpv.conf` is
+  loaded, read once at start (mpv's `auto` when `mpv.conf` doesn't set it). A
+  file with no saved contrast plays with the default and the menu marks it.
+  A value a conditional profile sets later is not the default. _(My call.)_
+- **AC-PLAY-009.3** Choosing an entry applies at once, without restarting
+  the file, to the current file only; the next file plays with its own saved
+  contrast or the default.
+- **AC-PLAY-009.4** Choosing the entry that equals the default removes the
+  file's saved contrast, so the file follows `mpv.conf` again. _(My call.)_
+- **AC-PLAY-009.5** The saved contrast is written right after it is chosen
+  and whenever the position is saved (AC-PLAY-004.2). It is kept when the
+  file is finished and dropped with its Recent files entry (AC-PLAY-004.5).
+  A URL's is not saved. _(My call.)_
+- **AC-PLAY-009.6** Opened again by any route, the file plays with its saved
+  contrast from the start (a file mpv opens itself: from when it has
+  loaded), and the menu marks it.
+- **AC-PLAY-009.7** A `state.json` without saved contrasts loads with none;
+  a saved contrast other than `"auto"` or `"inf"` is dropped without
+  affecting the rest of the state (not AC-PLAY-004.7's `state.json.bad`).
+- **AC-PLAY-009.8** The same on Windows and Linux, and for SDR and HDR files
+  alike. _(My call.)_
 
 ## Open questions
 
