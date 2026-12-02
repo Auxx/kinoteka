@@ -1,6 +1,6 @@
 # MVP
 
-> Status: **Approved** (owner, 2026-11-29)
+> Status: **Done** (v0.2.0, 2026-12-02); approved by the owner 2026-11-29
 
 This document defines the **minimum viable product (MVP)**: the smallest release
 of the product that delivers the core promise of the [vision](vision.md) to one
@@ -442,13 +442,13 @@ packages), so packaging problems surface before the final check. _(My call.)_
 
 ## Implementation status
 
-| Area                 | Status      | Notes |
-| -------------------- | ----------- | ----- |
-| 1. Configuration     | Built       |       |
-| 2. Playback          | Built       | Requirements written; saved tracks built (plan 33); folder list, state store, Previous/Next, auto-advance, resume, recent files, tracks, volume and mute, and playback errors built; their menus and controls are built (plans 18 and 20); Recent files is in the File menu |
-| 3. Main window       | Built       | Requirements written; click to play/pause and drag and drop built (plan 33), owner check on Linux and in the Flatpak pending (plan 33 Task 3 step 2, Task 4 step 8); File menu, Play menu, About, control bar and keyboard shortcuts built; owner checkpoint on development builds passed (`docs/release/checkpoint-dev-builds.md`) |
-| 4. Packages          | In progress | Requirements written; "Open with" registration checked by tests for NSIS, MSIX and the `.desktop` file (plan 33), owner check on each installed package pending (plan 33 Task 5 step 6); app identity built (`org.hexmode.Kinoteka`, desktop entry, metainfo, icon); Linux libraries built (pinned libmpv, FFmpeg, libplacebo; Linux checks on Ubuntu 24.04), owner check on Fedora pending (plan 24 Task 1 step 4); NSIS built, owner check on Windows pending (plan 25 Task 2 steps 3–4); MSIX built (unsigned, Store identity, AppData unvirtualised; built by the release build), owner check on Windows pending (plan 26 Task 1 steps 3–6: local build, test signing, the installed package, the App Certification Kit); AppImage built (Qt 6.12.1, pinned libraries, zsync update information; starts and plays on Fedora KDE with `nvdec` and the HDR tag accepted, and on Ubuntu 24.04), owner check of colours, menus and full screen pending (plan 27 Task 1 step 4), update from an older release in plan 32; Flatpak built (KDE runtime 6.11, the pinned libraries plus libass and LuaJIT; starts and plays on Fedora KDE with `nvdec` and the colour tag accepted; bundle installs), owner checkpoint on the four packages pending (plan 29 Task 1 steps 4–5, Task 3) |
-| 5. CI and releases   | In progress | Requirements written; PR checks built; release build built, owner check of a v9.9.9 manual run pending (plan 25 Task 2 step 3); version check built (`cargo xtask check-version`, in the PR checks and the release build); `cargo xtask run` built next to the scripts, owner check on Windows pending (plan 28 Task 2 step 6); pin check built (`cargo xtask check-pins`, in the PR checks and the release build); release tool built (`cargo xtask release <part>`: the bump on `release/vX.Y.Z` and the release pull request; README "Releasing"), owner run on the real repository pending (plan 30 Task 2 step 4); tagging on merge built (`tag-release.yml` and `cargo xtask release-tag`: tags the pushed commit when the push changed the version, and calls the release build; README "Releasing"), its first real run is plan 32 step 2 |
+| Area                 | Status | Notes |
+| -------------------- | ------ | ----- |
+| 1. Configuration     | Done   | Exit check passed on the four packages of v0.2.0 (`docs/release/mvp-exit-check.md`) |
+| 2. Playback          | Done   | Folder list, state store, Previous/Next, auto-advance, resume, recent files, tracks and saved tracks, volume and mute, playback errors; exit check passed (v0.2.0) |
+| 3. Main window       | Done   | Menu bar, control bar, full-screen controls, keyboard and mouse, About window, command line, window title, drag and drop; exit check passed (v0.2.0) |
+| 4. Packages          | Done   | NSIS installer, MSIX (unsigned, Store identity, AppData unvirtualised), AppImage and Flatpak, with the pinned libraries and "Open with" registration; HDR10 and SDR checked against mpv on each installed package (v0.2.0) |
+| 5. CI and releases   | Done   | PR checks, version and pin checks, release tool, tagging on merge and the release build; v0.2.0 released with no manual steps beyond merging; ruleset on `master` requires pull requests and the PR checks |
 
 ### Keeping it up to date
 

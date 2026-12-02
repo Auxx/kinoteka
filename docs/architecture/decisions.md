@@ -81,10 +81,14 @@ requirements are in [packages](../requirements/packages.md).
   extension** and lets the build **download crates** (`--share=network` in
   `build-args`), which Flathub would refuse; Flathub publishing is out of
   scope. _(My call.)_
-- **D-4.4** The MSIX turns off **file-system write virtualisation** for
-  Kinoteka's AppData folders (`desktop6:FileSystemWriteVirtualization` with
-  the `unvirtualizedResources` capability), so `mpv.conf` is at the same
-  path as with the NSIS installer and outside editors see it. _(My call.)_
+- **D-4.4** The MSIX turns off **file-system write virtualisation** for the
+  whole package (`desktop6:FileSystemWriteVirtualization` with the
+  `unvirtualizedResources` capability; Kinoteka writes only its own AppData
+  folders), so `mpv.conf` is at the same path as with the NSIS installer and
+  outside editors see it. The installer shows this capability as "Write
+  registry entries and files that are not cleaned up on uninstall": the
+  configuration folder and the data folder stay after uninstall, as with
+  NSIS; Kinoteka writes no registry entries. _(My call.)_
   `unvirtualizedResources` is a restricted capability: the Store submission
   must justify it, and certification may refuse it. The justification to
   give in Partner Center: "Kinoteka is a video player configured by the
