@@ -252,6 +252,22 @@ ApplicationWindow {
                 onDoubleTapped: mpvPlayer.toggleFullscreen()
             }
 
+            // A file dropped on the video opens as by Open… (REQ-UI-007);
+            // drags reach Qt like the mouse does (D-3.1). A drag with no
+            // local file in it is refused (AC-UI-007.3).
+            DropArea {
+                anchors.fill: parent
+                onEntered: (drag) => {
+                    drag.accepted = mpvPlayer.canDrop(drag.urls.map(u => u.toString()))
+                }
+                onDropped: (drop) => {
+                    mpvPlayer.openDropped(drop.urls.map(u => u.toString()))
+                    drop.acceptProposedAction()
+                    mainWindow.raise()
+                    mainWindow.requestActivate()
+                }
+            }
+
             // In full screen, hide the cursor after 2 s without movement.
             MouseArea {
                 id: cursorArea

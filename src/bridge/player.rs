@@ -88,6 +88,15 @@ pub mod qobject {
         #[qinvokable]
         fn open_url(self: Pin<&mut Player>, url: &QString);
 
+        /// Whether a drag of `urls` over the video has a file to open
+        /// (AC-UI-007.3).
+        #[qinvokable]
+        fn can_drop(self: &Player, urls: &QStringList) -> bool;
+
+        /// Opens the file a drop of `urls` on the video picks (REQ-UI-007).
+        #[qinvokable]
+        fn open_dropped(self: Pin<&mut Player>, urls: &QStringList);
+
         /// Previous button: the file before the current one in the folder list.
         #[qinvokable]
         fn play_previous(self: Pin<&mut Player>);
@@ -176,6 +185,7 @@ use crate::cli::options;
 #[cfg(target_os = "linux")]
 use crate::color::{SurfaceColor, VideoColor, mpv_targets, surface_color};
 use crate::conf;
+use crate::drop::pick_dropped;
 use crate::editor;
 use crate::folder::{FileStatus, Neighbours, file_status, neighbours, open_dialog_patterns};
 #[cfg(windows)]
@@ -439,6 +449,18 @@ impl qobject::Player {
                 log::error!("{e}");
                 self.show_message(messages::not_local(&url));
             }
+        }
+    }
+
+    fn can_drop(&self, urls: &QStringList) -> bool {
+        pick_dropped(&strings(urls)).is_some()
+    }
+
+    fn open_dropped(self: Pin<&mut Self>, urls: &QStringList) {
+        let urls = strings(urls);
+        log::debug!("dropped {urls:?}");
+        if let Some(path) = pick_dropped(&urls) {
+            self.open_path(path);
         }
     }
 
@@ -966,6 +988,10 @@ impl qobject::Player {
 }
 
 /// Recent files as QML gets them: full paths, newest first.
+fn strings(list: &QStringList) -> Vec<String> {
+    list.iter().map(|s| s.to_string()).collect()
+}
+
 fn recent_list(state: &AppState) -> QStringList {
     state.recent_paths().iter().map(|p| QString::from(&*p.to_string_lossy())).collect()
 }

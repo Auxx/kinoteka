@@ -20,6 +20,8 @@ pub fn mpv_options() -> Vec<(&'static str, &'static str)> {
         ("cursor-autohide", "no"),
         // Full-screen controls are Qt's; mpv's OSC stays off.
         ("osc", "no"),
+        // Drops on the video are Qt's (REQ-UI-007); mpv's window takes none.
+        ("drag-and-drop", "no"),
     ]
 }
 
@@ -166,6 +168,7 @@ mod tests {
                 ("input-default-bindings", "no"),
                 ("cursor-autohide", "no"),
                 ("osc", "no"),
+                ("drag-and-drop", "no"),
             ]
         );
         for k in FROM_MPV_CONF {

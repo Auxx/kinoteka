@@ -479,6 +479,7 @@ profiles too. `*` marks a prefix: `autofit*` also covers `autofit-larger`.
 | `fullscreen`, `fs`, `border`, `geometry`, `autofit*`, `ontop`, `force-window`                      | Kinoteka manages its own window.                       |
 | `target-colorspace-hint`, `target-trc`, `target-prim`, `target-peak`                               | Kinoteka sets the output colour space for each file.   |
 | `input-default-bindings`, `input-vo-keyboard`, `input-conf`, `osc`, `cursor-autohide`              | Kinoteka handles input and its own controls.           |
+| `drag-and-drop`                                                                                    | Kinoteka opens dropped files itself.                   |
 | `keep-open`, `idle`                                                                                | Kinoteka needs mpv to stay open to play the next file. |
 | `loop`, `loop-file`, `loop-playlist`                                                               | Kinoteka plays the next file when one ends.            |
 | `pause`                                                                                            | Kinoteka starts every file it opens playing.           |

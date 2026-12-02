@@ -21,6 +21,7 @@ const OUTPUT: &str = "Kinoteka chooses the video output and its window.";
 const WINDOW: &str = "Kinoteka manages its own window.";
 const COLOUR: &str = "Kinoteka sets the output colour space for each file.";
 const INPUT: &str = "Kinoteka handles input and its own controls.";
+const DROP: &str = "Kinoteka opens dropped files itself.";
 const STAY_OPEN: &str = "Kinoteka needs mpv to stay open to play the next file.";
 const POSITIONS: &str = "Kinoteka remembers positions itself.";
 const ADVANCE: &str = "Kinoteka plays the next file when one ends.";
@@ -58,6 +59,7 @@ pub const IGNORED: &[IgnoredOption] = &[
     exact("input-conf", INPUT),
     exact("osc", INPUT),
     exact("cursor-autohide", INPUT),
+    exact("drag-and-drop", DROP),
     exact("keep-open", STAY_OPEN),
     exact("idle", STAY_OPEN),
     exact("loop", ADVANCE),
@@ -197,6 +199,11 @@ mod tests {
     fn ac_conf_004_2_alias() {
         assert_one_ignored("fs\n", "fs");
         assert_one_ignored("fullscreen=yes\n", "fullscreen");
+    }
+
+    #[test]
+    fn drag_and_drop_is_ignored() {
+        assert_one_ignored("drag-and-drop=replace\n", "drag-and-drop");
     }
 
     #[test]
