@@ -5,18 +5,15 @@ use std::path::PathBuf;
 use crate::folder::{is_video, natural_cmp};
 use crate::paths::url_to_path;
 
-/// The file to open for a drop of `urls`: of the local files among them
-/// (folders and other URLs are skipped, AC-UI-007.3), the video files win,
-/// and of those the first by name in natural order (AC-UI-007.2). `None`
-/// when no local file was dropped.
+/// The file to open for a drop of `urls`: the first by name, in natural
+/// order, of the local video files among them (AC-UI-007.2). `None` when
+/// there is none: folders, other files (a subtitle dropped on the film) and
+/// other URLs are not opened (AC-UI-007.3).
 pub fn pick_dropped(urls: &[String]) -> Option<PathBuf> {
-    let files: Vec<PathBuf> = urls.iter().filter_map(|u| url_to_path(u).ok()).filter(|p| !p.is_dir()).collect();
-    let videos: Vec<&PathBuf> = files.iter().filter(|p| is_video(p)).collect();
-    let candidates = if videos.is_empty() { files.iter().collect() } else { videos };
-    candidates
-        .into_iter()
+    urls.iter()
+        .filter_map(|u| url_to_path(u).ok())
+        .filter(|p| is_video(p) && !p.is_dir())
         .min_by(|a, b| natural_cmp(a.file_name().unwrap_or_default(), b.file_name().unwrap_or_default()))
-        .cloned()
 }
 
 #[cfg(test)]
@@ -60,9 +57,10 @@ mod tests {
     }
 
     #[test]
-    fn ac_ui_007_2_without_a_video_file_the_first_file_in_natural_order() {
-        let (_t, p) = folder(&["b.xyz", "a.xyz"]);
-        assert_eq!(pick_dropped(&[url(&p[0]), url(&p[1])]), Some(p[1].clone()));
+    fn ac_ui_007_3_a_drop_without_a_video_file_opens_nothing() {
+        // A subtitle dropped on the film must not replace it.
+        let (_t, p) = folder(&["film.srt", "notes.txt"]);
+        assert_eq!(pick_dropped(&[url(&p[0]), url(&p[1])]), None);
     }
 
     #[test]

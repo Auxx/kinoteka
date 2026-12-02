@@ -234,7 +234,9 @@ mpv doesn't provide.)_
 Each file's audio and subtitle track, its **saved tracks**, are saved with
 its position (REQ-PLAY-004) and restored when it is opened again, by any
 route. A file with no saved tracks starts with whatever mpv picks (`alang`,
-`slang` and similar options in `mpv.conf` apply). (Owner request,
+`slang` and similar options in `mpv.conf` apply). The tracks saved are the
+ones playing, whether the user or mpv picked them, so for a file in Recent
+files they win over a later change to `alang` or `slang`. (Owner request,
 2026-12-02.)
 
 **Acceptance criteria**

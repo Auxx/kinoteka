@@ -272,8 +272,8 @@ file of a folder is playing. The file name shows as it is. (Owner request,
 
 ## REQ-UI-007: Drag and drop
 
-A file dragged from the file manager and dropped on the video is opened as
-by **File → Open…**. Kinoteka's own drop handling does it, in Qt (D-3.1);
+A video file dragged from the file manager and dropped on the video is
+opened as by **File → Open…**. Kinoteka's own drop handling does it, in Qt (D-3.1);
 mpv's is off, and `drag-and-drop` in `mpv.conf` is an ignored option
 (REQ-CONF-004). (Owner request, 2026-12-02.)
 
@@ -285,13 +285,17 @@ mpv's is off, and `drag-and-drop` in `mpv.conf` is an ignored option
   sets the title (REQ-UI-006), and shows the error if it can't be played
   (REQ-PLAY-008). The main window is brought forward, so Space works at
   once. _(My call.)_
-- **AC-UI-007.2** Of several dropped items, the video files (REQ-PLAY-001)
-  win, and of those the first in natural order is opened; with no video
-  file among them, the first file in natural order is opened. One file is
-  opened per drop. _(My call.)_
-- **AC-UI-007.3** Folders and anything that isn't a local file (a link from
-  a browser) are skipped; a drag with nothing left is refused (the cursor
-  shows it can't be dropped) and a drop of it does nothing. _(My call.)_
+- **AC-UI-007.2** Of several dropped items, the first video file
+  (REQ-PLAY-001) in natural order is opened. One file is opened per drop.
+  _(My call.)_
+- **AC-UI-007.3** Folders, files that aren't video files (a subtitle dropped
+  on the film) and anything that isn't a local file (a link from a browser)
+  are skipped; a drag with nothing left is refused (the cursor shows it
+  can't be dropped) and a drop of it does nothing, so the file playing goes
+  on. _(My call.)_
+- **AC-UI-007.6** A drop is always a copy: holding Shift or Ctrl while
+  dragging never moves or deletes the dropped file. (Review finding,
+  2026-12-02.)
 - **AC-UI-007.4** Dropping on the menu bar, the control bar or the
   full-screen controls does nothing. _(My call: the request names the
   video.)_

@@ -254,15 +254,26 @@ ApplicationWindow {
 
             // A file dropped on the video opens as by Open… (REQ-UI-007);
             // drags reach Qt like the mouse does (D-3.1). A drag with no
-            // local file in it is refused (AC-UI-007.3).
+            // local file in it is refused (AC-UI-007.3). Every drop is a
+            // copy, never the move Shift proposes: a move tells Explorer to
+            // delete the dropped file.
             DropArea {
                 anchors.fill: parent
+                property bool canOpen: false
                 onEntered: (drag) => {
-                    drag.accepted = mpvPlayer.canDrop(drag.urls.map(u => u.toString()))
+                    canOpen = mpvPlayer.canDrop(drag.urls.map(u => u.toString()))
+                    if (canOpen)
+                        drag.accept(Qt.CopyAction)
+                    else
+                        drag.accepted = false
+                }
+                onPositionChanged: (drag) => {
+                    if (canOpen)
+                        drag.accept(Qt.CopyAction)
                 }
                 onDropped: (drop) => {
                     mpvPlayer.openDropped(drop.urls.map(u => u.toString()))
-                    drop.acceptProposedAction()
+                    drop.accept(Qt.CopyAction)
                     mainWindow.raise()
                     mainWindow.requestActivate()
                 }
