@@ -526,3 +526,5 @@ buttons when the platform's icon theme lacks them. They are under the GNU
 Lesser General Public License, version 3 or later, as their licence file
 `qml/icons/COPYING-ICONS` says; `qml/icons/README.md` names the release they
 come from.
+
+bump
