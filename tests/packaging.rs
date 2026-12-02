@@ -70,3 +70,45 @@ fn ac_pkg_003_4_msix_writes_to_real_appdata() {
     assert!(m.contains("<rescap:Capability Name=\"unvirtualizedResources\""));
     assert!(m.contains("<desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>"));
 }
+
+/// The MIME types shared-mime-info gives each extension of the folder list;
+/// `.avi`'s current name first, then its older alias.
+const MIME: &[(&str, &[&str])] = &[
+    ("mkv", &["video/x-matroska"]),
+    ("mp4", &["video/mp4"]),
+    ("m4v", &["video/x-m4v"]),
+    ("webm", &["video/webm"]),
+    ("avi", &["video/vnd.avi", "video/x-msvideo"]),
+    ("mov", &["video/quicktime"]),
+    ("wmv", &["video/x-ms-wmv"]),
+    ("ts", &["video/mp2t"]),
+    ("m2ts", &["video/mp2t"]),
+    ("mts", &["video/mp2t"]),
+    ("mpg", &["video/mpeg"]),
+    ("mpeg", &["video/mpeg"]),
+    ("ogv", &["video/ogg"]),
+    ("flv", &["video/x-flv"]),
+];
+
+#[test]
+fn ac_pkg_001_4_desktop_file_lists_every_video_extensions_mime_types() {
+    let desktop =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/packaging/linux/org.hexmode.Kinoteka.desktop"))
+            .unwrap();
+    let listed: Vec<&str> = desktop
+        .lines()
+        .find_map(|l| l.strip_prefix("MimeType="))
+        .expect("the desktop file has a MimeType line")
+        .split(';')
+        .filter(|m| !m.is_empty())
+        .collect();
+    let exts: Vec<&str> = MIME.iter().map(|(e, _)| *e).collect();
+    assert_eq!(exts, VIDEO_EXTENSIONS, "MIME must follow folder::VIDEO_EXTENSIONS");
+    for (ext, types) in MIME {
+        for t in *types {
+            assert!(listed.contains(t), ".{ext}: {t} missing from MimeType");
+        }
+    }
+    // The desktop passes the chosen file as the argument (REQ-UI-005).
+    assert!(desktop.lines().any(|l| l.starts_with("Exec=") && l.contains("%f")));
+}
