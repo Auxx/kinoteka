@@ -660,7 +660,7 @@ impl qobject::Player {
         self.as_mut().rust_mut().app_state.opened(&path);
         self.as_mut().save_state();
         self.as_mut().refresh_recent();
-        let cmd = loadfile_command(path.as_os_str(), start);
+        let cmd = loadfile_command(path.as_os_str(), start, None);
         log::debug!("command {cmd:?}");
         let args: Vec<&OsStr> = cmd.iter().map(|a| a.as_os_str()).collect();
         let sent = self.mpv.as_ref().map(|mpv| mpv.command_os_int(&args, "playlist_entry_id"));

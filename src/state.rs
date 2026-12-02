@@ -1,6 +1,6 @@
 //! Kinoteka's own state: recent files with their saved positions and saved
-//! tracks, and the volume and mute (REQ-PLAY-004, REQ-PLAY-005,
-//! REQ-PLAY-006, REQ-PLAY-007).
+//! tracks and saved contrast, and the volume and mute (REQ-PLAY-004,
+//! REQ-PLAY-005, REQ-PLAY-006, REQ-PLAY-007, REQ-PLAY-009).
 
 use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
@@ -9,6 +9,7 @@ use std::thread::JoinHandle;
 
 use serde::{Deserialize, Serialize};
 
+use crate::contrast::{Contrast, deserialize_contrast};
 use crate::tracks::{TrackChoice, deserialize_choice};
 
 /// The file in the data folder that holds [`AppState`].
@@ -53,6 +54,10 @@ pub struct RecentFile {
     /// The saved subtitle track; `None` for none saved.
     #[serde(deserialize_with = "deserialize_choice", skip_serializing_if = "Option::is_none")]
     pub subtitle: Option<TrackChoice>,
+    /// The saved contrast; `None` for none, when the file follows
+    /// `mpv.conf` (REQ-PLAY-009).
+    #[serde(deserialize_with = "deserialize_contrast", skip_serializing_if = "Option::is_none")]
+    pub contrast: Option<Contrast>,
 }
 
 impl AppState {
@@ -160,6 +165,20 @@ impl AppState {
     /// The saved audio and subtitle track of `path`.
     pub fn saved_tracks(&self, path: &Path) -> (Option<TrackChoice>, Option<TrackChoice>) {
         self.index_of(&normalize(path)).map_or((None, None), |i| (self.recent[i].audio, self.recent[i].subtitle))
+    }
+
+    /// Saves the contrast chosen for `path`; `None` removes it, so the file
+    /// follows `mpv.conf` again (AC-PLAY-009.4, 009.5). A file not on Recent
+    /// files is ignored; a finished file keeps it.
+    pub fn save_contrast(&mut self, path: &Path, contrast: Option<Contrast>) {
+        if let Some(i) = self.index_of(&normalize(path)) {
+            self.recent[i].contrast = contrast;
+        }
+    }
+
+    /// The saved contrast of `path`.
+    pub fn saved_contrast(&self, path: &Path) -> Option<Contrast> {
+        self.index_of(&normalize(path)).and_then(|i| self.recent[i].contrast)
     }
 
     /// The saved position of `path`, if it has one.
@@ -668,6 +687,66 @@ mod tests {
         assert_eq!(state.recent[0].position, Some(5.0));
         assert_eq!(state.saved_tracks(Path::new("a.mkv")), (None, None));
         assert_eq!(state.saved_tracks(Path::new("b.mkv")), (None, None));
+        assert!(!t.path().join("state.json.bad").exists());
+    }
+
+    #[test]
+    fn ac_play_009_5_contrast_round_trips_as_mpv_value() {
+        let t = tempfile::tempdir().unwrap();
+        let mut state = state_with(&["a.mkv", "b.mkv"]);
+        state.save_contrast(&p("a.mkv"), Some(Contrast::Infinite));
+        state.save(t.path()).unwrap();
+        let text: String = std::fs::read_to_string(t.path().join(STATE_FILE)).unwrap().split_whitespace().collect();
+        assert!(text.contains(r#""contrast":"inf""#), "{text}");
+        assert_eq!(text.matches("contrast").count(), 1, "none written for b.mkv: {text}");
+        let loaded = AppState::load(t.path());
+        assert_eq!(loaded.saved_contrast(&p("a.mkv")), Some(Contrast::Infinite));
+        assert_eq!(loaded.saved_contrast(&p("b.mkv")), None);
+    }
+
+    #[test]
+    fn ac_play_009_4_none_clears() {
+        let mut state = state_with(&["a.mkv"]);
+        state.save_contrast(&p("a.mkv"), Some(Contrast::Auto));
+        assert_eq!(state.saved_contrast(&p("a.mkv")), Some(Contrast::Auto));
+        state.save_contrast(&p("a.mkv"), None);
+        assert_eq!(state.saved_contrast(&p("a.mkv")), None);
+    }
+
+    #[test]
+    fn ac_play_009_5_kept_when_finished_dropped_with_the_entry() {
+        let mut state = state_with(&["a.mkv"]);
+        state.save_contrast(&p("a.mkv"), Some(Contrast::Infinite));
+        state.stopped(&p("a.mkv"), 100.0, Some(100.0), true);
+        assert_eq!(state.saved_contrast(&p("a.mkv")), Some(Contrast::Infinite));
+        state.remove(&p("a.mkv"));
+        state.opened(&p("a.mkv"));
+        assert_eq!(state.saved_contrast(&p("a.mkv")), None);
+    }
+
+    #[test]
+    fn contrast_of_a_file_not_in_recent_files_is_not_saved() {
+        let mut state = state_with(&["a.mkv"]);
+        state.save_contrast(&p("b.mkv"), Some(Contrast::Infinite));
+        assert_eq!(state.saved_contrast(&p("b.mkv")), None);
+        assert_eq!(state.recent_paths(), vec![p("a.mkv")]);
+    }
+
+    #[test]
+    fn ac_play_009_7_bad_contrast_is_dropped_alone() {
+        let t = tempfile::tempdir().unwrap();
+        write_state(
+            t.path(),
+            r#"{"recent":[{"path":"a.mkv","position":5.0,"audio":2,"contrast":"max"},{"path":"b.mkv","contrast":3}]}"#,
+        );
+        let state = AppState::load(t.path());
+        assert_eq!(state.recent.len(), 2);
+        assert_eq!(state.recent[0].position, Some(5.0));
+        // The entries are read as written (a path from the file is not made
+        // absolute), so they are checked directly, not looked up by path.
+        assert_eq!(state.recent[0].audio, Some(TrackChoice::Id(2)));
+        assert_eq!(state.recent[0].contrast, None);
+        assert_eq!(state.recent[1].contrast, None);
         assert!(!t.path().join("state.json.bad").exists());
     }
 }
