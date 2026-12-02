@@ -15,6 +15,10 @@ ApplicationWindow {
     visible: true
     title: mpvPlayer.windowTitle
 
+    // When a menu of the menu bar last closed (Date.now()): the press that
+    // closes a menu reaches the video too, and is not a click on it.
+    property double menuClosedAt: 0
+
     Player {
         id: mpvPlayer
     }
@@ -28,7 +32,9 @@ ApplicationWindow {
         bottomPadding: 0
         implicitHeight: implicitContentHeight
         PopupMenu {
+            id: fileMenu
             title: qsTr("&File")
+            onClosed: mainWindow.menuClosedAt = Date.now()
             Action {
                 text: qsTr("&Open…")
                 // Handed to the full-screen Shortcut below while the menu
@@ -74,7 +80,9 @@ ApplicationWindow {
             }
         }
         PopupMenu {
+            id: playMenu
             title: qsTr("&Play")
+            onClosed: mainWindow.menuClosedAt = Date.now()
             PopupMenu {
                 id: audioMenu
                 title: qsTr("&Audio track")
@@ -165,7 +173,9 @@ ApplicationWindow {
             }
         }
         PopupMenu {
+            id: helpMenu
             title: qsTr("&Help")
+            onClosed: mainWindow.menuClosedAt = Date.now()
             Action {
                 text: qsTr("&About Kinoteka")
                 onTriggered: aboutWindow.show()
@@ -228,7 +238,17 @@ ApplicationWindow {
             // Input over the video reaches Qt on both platforms (D-3.1): the
             // Linux video surface ignores input, and on Windows the video
             // host window lets the mouse through and mpv's window takes none.
+            // Every left click plays or pauses, so the two clicks of a
+            // double-click cancel out and it only toggles full screen
+            // (AC-UI-003.9). A press and drag is no tap (DragThreshold).
+            // A press while a menu is open, or just after one closed, closed
+            // that menu: its tap does nothing (AC-UI-003.9).
             TapHandler {
+                property bool closedMenu: false
+                onPressedChanged: if (pressed)
+                    closedMenu = fileMenu.visible || playMenu.visible || helpMenu.visible
+                        || Date.now() - mainWindow.menuClosedAt < 250
+                onTapped: if (!closedMenu) mpvPlayer.togglePause()
                 onDoubleTapped: mpvPlayer.toggleFullscreen()
             }
 
