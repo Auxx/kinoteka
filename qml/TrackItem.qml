@@ -1,7 +1,8 @@
 import QtQuick
 import QtQuick.Controls
 
-// One entry of Play → Audio track or Subtitle track (AC-UI-001.5).
+// One entry of Play → Audio track, Subtitle track (AC-UI-001.5) or Contrast
+// (AC-UI-001.8).
 MenuItem {
     id: item
 
@@ -12,6 +13,9 @@ MenuItem {
     // The submenu's exclusive group, which the style draws as radio bullets.
     required property ActionGroup group
     required property string label
+    // True for Kinoteka's own texts with a mnemonic (`&Auto`); false for a
+    // text shown as it is, such as a track label.
+    property bool mnemonic: false
 
     // Asks for this track; the bullet moves once mpv reports it.
     signal chosen(int trackIndex)
@@ -20,8 +24,8 @@ MenuItem {
 
     action: Action {
         id: trackAction
-        // `&` doubled so the item sets no mnemonic from the label.
-        text: item.label.replace(/&/g, "&&")
+        // `&` doubled so the item sets no mnemonic from a track label.
+        text: item.mnemonic ? item.label : item.label.replace(/&/g, "&&")
         checkable: true
         checked: item.active
         ActionGroup.group: item.group
@@ -45,7 +49,8 @@ MenuItem {
     // The label shown as it is. The styles' own labels don't: KDE's shows
     // `&&` as `&&` and reads `<i>` as markup.
     contentItem: Label {
-        text: item.label
+        // A mnemonic's `&` isn't shown (as Qt's own menus do without Alt).
+        text: item.mnemonic ? item.label.replace(/&(.)/g, "$1") : item.label
         textFormat: Text.PlainText
         elide: Text.ElideRight
         verticalAlignment: Text.AlignVCenter

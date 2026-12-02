@@ -56,6 +56,12 @@ pub mod qobject {
         #[qproperty(QStringList, subtitle_tracks, READ, NOTIFY)]
         /// The index in `subtitleTracks` of the active one; -1 for none.
         #[qproperty(i32, subtitle_index, READ, NOTIFY)]
+        /// The Contrast entry marked for the current file: 0 Auto, 1
+        /// Infinite, 2 the `mpv.conf` number (REQ-PLAY-009).
+        #[qproperty(i32, contrast_index, READ, NOTIFY)]
+        /// The number `mpv.conf` sets for `target-contrast`, as text; empty
+        /// when it sets none, or `auto` or `inf` (AC-PLAY-009.1).
+        #[qproperty(QString, contrast_default, READ, NOTIFY)]
         /// mpv's volume, 0 to 100 (REQ-PLAY-007).
         #[qproperty(f64, volume, READ, NOTIFY)]
         /// mpv's mute; the volume stays as it was (AC-PLAY-007.2).
@@ -128,6 +134,11 @@ pub mod qobject {
         #[qinvokable]
         fn select_subtitle(self: Pin<&mut Player>, index: i32);
 
+        /// Contrast entry `index`: 0 Auto, 1 Infinite, 2 the `mpv.conf`
+        /// number (REQ-PLAY-009).
+        #[qinvokable]
+        fn select_contrast(self: Pin<&mut Player>, index: i32);
+
         /// Volume slider: sets mpv's volume, clamped to 0–100
         /// (AC-PLAY-007.1).
         #[qinvokable]
@@ -185,6 +196,7 @@ use crate::cli::options;
 #[cfg(target_os = "linux")]
 use crate::color::{SurfaceColor, VideoColor, mpv_targets, surface_color};
 use crate::conf;
+use crate::contrast::{Contrast, ContrastDefault, ContrastPick, active_index, parse_default, pick, set_command};
 use crate::drop::pick_dropped;
 use crate::editor;
 use crate::folder::{FileStatus, Neighbours, file_status, neighbours, open_dialog_patterns};
@@ -221,6 +233,8 @@ pub struct PlayerRust {
     audio_index: i32,
     subtitle_tracks: QStringList,
     subtitle_index: i32,
+    contrast_index: i32,
+    contrast_default: QString,
     volume: f64,
     muted: bool,
     video_patterns: QStringList,
@@ -230,6 +244,11 @@ pub struct PlayerRust {
     /// The menus behind `audio_tracks` and `subtitle_tracks`, with mpv's ids.
     audio_menu: TrackMenu,
     subtitle_menu: TrackMenu,
+    /// `target-contrast` after `mpv.conf`, read once at start (AC-PLAY-009.2).
+    contrast_default_value: ContrastDefault,
+    /// The current file's saved contrast, `None` when it follows the
+    /// default; also kept for a URL, which isn't saved (REQ-PLAY-009).
+    contrast: Option<Contrast>,
     state: PlaybackState,
     /// Recent files, saved positions, volume: `state.json` (plan 10).
     app_state: AppState,
@@ -281,6 +300,8 @@ impl Default for PlayerRust {
             audio_index: -1,
             subtitle_tracks: QStringList::default(),
             subtitle_index: -1,
+            contrast_index: 0,
+            contrast_default: QString::default(),
             // mpv's defaults until it reports its own.
             volume: slider_volume(app_state.volume.unwrap_or(100.0)),
             muted: app_state.muted.unwrap_or(false),
@@ -290,6 +311,8 @@ impl Default for PlayerRust {
             window_title: QString::from(&messages::window_title(None)),
             audio_menu: TrackMenu::default(),
             subtitle_menu: TrackMenu::default(),
+            contrast_default_value: ContrastDefault::Auto,
+            contrast: None,
             state: PlaybackState::default(),
             app_state,
             saver: Saver::new(app_dirs::data_dir()),
@@ -368,6 +391,16 @@ impl qobject::Player {
             Ok(m) => m,
             Err(e) => return log::error!("{e}"),
         };
+        // What a file without a saved contrast plays with (AC-PLAY-009.2).
+        let target_contrast = mpv.get_property_string("target-contrast");
+        log::info!("target-contrast = {}", target_contrast.as_deref().unwrap_or_default());
+        let contrast_default = parse_default(target_contrast.as_deref());
+        if let Some(n) = contrast_default.ratio() {
+            self.as_mut().rust_mut().contrast_default = QString::from(&n.to_string());
+            self.as_mut().contrast_default_changed();
+        }
+        self.as_mut().rust_mut().contrast_default_value = contrast_default;
+        self.as_mut().publish_contrast();
         // A saved volume or mute wins over mpv.conf; one not saved yet is
         // left to mpv.conf (AC-PLAY-007.3, 007.4). Set before the events
         // start, so the first value mpv reports is already this one.
@@ -522,6 +555,26 @@ impl qobject::Player {
         self.select_track(TrackKind::Subtitle, index);
     }
 
+    /// Applies the picked contrast to the current file only, and saves it for
+    /// the file mpv has loaded, or removes it when it is the default
+    /// (AC-PLAY-009.3 to 009.5).
+    fn select_contrast(mut self: Pin<&mut Self>, index: i32) {
+        let Some(picked) = pick(&self.contrast_default_value, index) else {
+            return;
+        };
+        let contrast = match picked {
+            ContrastPick::Choice(c) => Some(c),
+            ContrastPick::Default => None,
+        };
+        self.as_mut().rust_mut().contrast = contrast;
+        self.run(&set_command(&self.contrast_default_value, contrast));
+        if let Some(path) = self.playing_path.clone() {
+            self.as_mut().rust_mut().app_state.save_contrast(&path, contrast);
+            self.as_mut().save_state();
+        }
+        self.publish_contrast();
+    }
+
     fn set_volume(self: Pin<&mut Self>, value: f64) {
         self.run(&volume_command(value));
     }
@@ -657,10 +710,11 @@ impl qobject::Player {
         let path = std::path::absolute(&path).unwrap_or(path);
         self.as_mut().record_stop(false);
         let start = self.app_state.resume_position(&path);
+        let contrast = self.app_state.saved_contrast(&path);
         self.as_mut().rust_mut().app_state.opened(&path);
         self.as_mut().save_state();
         self.as_mut().refresh_recent();
-        let cmd = loadfile_command(path.as_os_str(), start, None);
+        let cmd = loadfile_command(path.as_os_str(), start, contrast);
         log::debug!("command {cmd:?}");
         let args: Vec<&OsStr> = cmd.iter().map(|a| a.as_os_str()).collect();
         let sent = self.mpv.as_ref().map(|mpv| mpv.command_os_int(&args, "playlist_entry_id"));
@@ -676,6 +730,9 @@ impl qobject::Player {
                 }
                 rust.requested_path = Some(path);
                 rust.state.start_loading(entry);
+                // The loadfile option applies it (AC-PLAY-009.6).
+                rust.contrast = contrast;
+                self.as_mut().publish_contrast();
                 // The old file's tracks are gone: a pick now must not reach
                 // the new file with the old file's id (AC-PLAY-006.6). Its
                 // own tracks follow as mpv reports them.
@@ -759,6 +816,15 @@ impl qobject::Player {
         let url = is_url(&path);
         let path = PathBuf::from(path);
         self.as_mut().set_current_path(path.clone());
+        // It loaded without Kinoteka's loadfile options: its saved contrast
+        // applies from now (AC-PLAY-009.6). mpv has already put back the
+        // previous file's per-file value.
+        let contrast = if url { None } else { self.app_state.saved_contrast(&path) };
+        self.as_mut().rust_mut().contrast = contrast;
+        if contrast.is_some() {
+            self.run(&set_command(&self.contrast_default_value, contrast));
+        }
+        self.as_mut().publish_contrast();
         if url {
             return;
         }
@@ -823,6 +889,15 @@ impl qobject::Player {
         let mut rust = self.as_mut().rust_mut();
         rust.audio_menu = audio;
         rust.subtitle_menu = subtitle;
+    }
+
+    /// Publishes the Contrast entry marked for the current file.
+    fn publish_contrast(mut self: Pin<&mut Self>) {
+        let index = active_index(&self.contrast_default_value, self.contrast);
+        if index != self.contrast_index {
+            self.as_mut().rust_mut().contrast_index = index;
+            self.contrast_index_changed();
+        }
     }
 
     /// Shows a message window (REQ-PLAY-008); the caller logs it.
