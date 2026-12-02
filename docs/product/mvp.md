@@ -199,7 +199,8 @@ MVP in full unless marked _limited_.
   file stops for any reason (another file is opened, the app exits, the file
   ends).
 - Whenever a file is opened, by any route (Open, Recent files, Previous,
-  Next, auto-advance, the command line), playback starts at its saved
+  Next, auto-advance, the command line, a drop on the video), playback
+  starts at its saved
   position without asking.
 - A file stopped within the last 5% of its duration, or played to the end,
   counts as finished: its saved position is cleared and it starts from the
@@ -227,9 +228,10 @@ MVP in full unless marked _limited_.
 - Each entry shows the track number, its title and/or language, and its
   codec, with channel layout for audio, as mpv reports them
   (`1: English (E-AC-3 5.1)`). _(My call.)_
-- The initial track is whatever mpv picks (`alang`/`slang` and similar
-  options in `mpv.conf` apply). A choice is not remembered for the next file.
-  _(My call.)_
+- Each file's audio and subtitle track are saved with its position and
+  restored when it is opened again. A file with no saved tracks starts with
+  whatever mpv picks (`alang`/`slang` and similar options in `mpv.conf`
+  apply). (Owner request, 2026-12-02.)
 
 **Volume.**
 
@@ -287,11 +289,17 @@ overlay _(My call)_):
 | Ctrl+O       | Open…                  | new                      |
 | F11          | Toggle full screen     | exists                   |
 | Esc          | Leave full screen      | exists                   |
+| Click        | Play/Pause             | new                      |
 | Double-click | Toggle full screen     | exists                   |
 
 Shortcuts work wherever the focus is in Kinoteka's windows, including when
 the video has it. Qt handles all keyboard and mouse input on both platforms
-(D-3.1), so shortcuts follow the key, whatever the keyboard layout.
+(D-3.1), so shortcuts follow the key, whatever the keyboard layout. A click
+on the video plays or pauses; a double-click leaves that as it was. (Owner
+request, 2026-12-02.)
+
+**Drag and drop.** A video file dropped on the video is opened as by
+**Open…**. (Owner request, 2026-12-02.)
 
 **Command line.** Passing a file on the command line opens it, as now. The
 packages register Kinoteka as an "Open with" choice for video files
@@ -400,7 +408,6 @@ release.
 | Playlists beyond the current folder                    | Vision, "not now, maybe later"     |
 | A settings window (`mpv.conf` is the settings)         | Vision, non-goals and later list   |
 | Configurable keyboard shortcuts, more shortcuts        | Vision, later list                 |
-| Remembering audio/subtitle choice per file             | Vision, later list                 |
 | Screenshots, chapters, A-B repeat, other MPC-HC extras | Vision, later list                 |
 | Automatic updates (except the AppImage's zsync update) | Vision, later list                 |
 | macOS, X11, ARM builds                                 | Vision, later list                 |
@@ -438,9 +445,9 @@ packages), so packaging problems surface before the final check. _(My call.)_
 | Area                 | Status      | Notes |
 | -------------------- | ----------- | ----- |
 | 1. Configuration     | Built       |       |
-| 2. Playback          | Built       | Requirements written; folder list, state store, Previous/Next, auto-advance, resume, recent files, tracks, volume and mute, and playback errors built; their menus and controls are built (plans 18 and 20); Recent files is in the File menu |
-| 3. Main window       | Built       | Requirements written; File menu, Play menu, About, control bar and keyboard shortcuts built; owner checkpoint on development builds passed (`docs/release/checkpoint-dev-builds.md`) |
-| 4. Packages          | In progress | Requirements written; app identity built (`org.hexmode.Kinoteka`, desktop entry, metainfo, icon); Linux libraries built (pinned libmpv, FFmpeg, libplacebo; Linux checks on Ubuntu 24.04), owner check on Fedora pending (plan 24 Task 1 step 4); NSIS built, owner check on Windows pending (plan 25 Task 2 steps 3–4); MSIX built (unsigned, Store identity, AppData unvirtualised; built by the release build), owner check on Windows pending (plan 26 Task 1 steps 3–6: local build, test signing, the installed package, the App Certification Kit); AppImage built (Qt 6.12.1, pinned libraries, zsync update information; starts and plays on Fedora KDE with `nvdec` and the HDR tag accepted, and on Ubuntu 24.04), owner check of colours, menus and full screen pending (plan 27 Task 1 step 4), update from an older release in plan 32; Flatpak built (KDE runtime 6.11, the pinned libraries plus libass and LuaJIT; starts and plays on Fedora KDE with `nvdec` and the colour tag accepted; bundle installs), owner checkpoint on the four packages pending (plan 29 Task 1 steps 4–5, Task 3) |
+| 2. Playback          | Built       | Requirements written; saved tracks built (plan 33); folder list, state store, Previous/Next, auto-advance, resume, recent files, tracks, volume and mute, and playback errors built; their menus and controls are built (plans 18 and 20); Recent files is in the File menu |
+| 3. Main window       | Built       | Requirements written; click to play/pause and drag and drop built (plan 33), owner check on Linux and in the Flatpak pending (plan 33 Task 3 step 2, Task 4 step 8); File menu, Play menu, About, control bar and keyboard shortcuts built; owner checkpoint on development builds passed (`docs/release/checkpoint-dev-builds.md`) |
+| 4. Packages          | In progress | Requirements written; "Open with" registration checked by tests for NSIS, MSIX and the `.desktop` file (plan 33), owner check on each installed package pending (plan 33 Task 5 step 6); app identity built (`org.hexmode.Kinoteka`, desktop entry, metainfo, icon); Linux libraries built (pinned libmpv, FFmpeg, libplacebo; Linux checks on Ubuntu 24.04), owner check on Fedora pending (plan 24 Task 1 step 4); NSIS built, owner check on Windows pending (plan 25 Task 2 steps 3–4); MSIX built (unsigned, Store identity, AppData unvirtualised; built by the release build), owner check on Windows pending (plan 26 Task 1 steps 3–6: local build, test signing, the installed package, the App Certification Kit); AppImage built (Qt 6.12.1, pinned libraries, zsync update information; starts and plays on Fedora KDE with `nvdec` and the HDR tag accepted, and on Ubuntu 24.04), owner check of colours, menus and full screen pending (plan 27 Task 1 step 4), update from an older release in plan 32; Flatpak built (KDE runtime 6.11, the pinned libraries plus libass and LuaJIT; starts and plays on Fedora KDE with `nvdec` and the colour tag accepted; bundle installs), owner checkpoint on the four packages pending (plan 29 Task 1 steps 4–5, Task 3) |
 | 5. CI and releases   | In progress | Requirements written; PR checks built; release build built, owner check of a v9.9.9 manual run pending (plan 25 Task 2 step 3); version check built (`cargo xtask check-version`, in the PR checks and the release build); `cargo xtask run` built next to the scripts, owner check on Windows pending (plan 28 Task 2 step 6); pin check built (`cargo xtask check-pins`, in the PR checks and the release build); release tool built (`cargo xtask release <part>`: the bump on `release/vX.Y.Z` and the release pull request; README "Releasing"), owner run on the real repository pending (plan 30 Task 2 step 4); tagging on merge built (`tag-release.yml` and `cargo xtask release-tag`: tags the pushed commit when the push changed the version, and calls the release build; README "Releasing"), its first real run is plan 32 step 2 |
 
 ### Keeping it up to date

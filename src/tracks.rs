@@ -1,6 +1,8 @@
 //! The current file's audio and subtitle tracks, as mpv lists them in
 //! `track-list`, and the menus built from them (REQ-PLAY-006).
 
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
 /// The kinds of track Kinoteka lists; video tracks are skipped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrackKind {
@@ -35,6 +37,67 @@ impl Default for TrackMenu {
     fn default() -> Self {
         TrackMenu { labels: Vec::new(), ids: Vec::new(), active: -1 }
     }
+}
+
+/// A file's saved track of one kind (REQ-PLAY-006): an mpv track id, or
+/// none (No audio, No subtitles). In `state.json` it is mpv's own value for
+/// `aid`/`sid`: the id, or `"no"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrackChoice {
+    Off,
+    Id(i64),
+}
+
+impl Serialize for TrackChoice {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match self {
+            TrackChoice::Off => s.serialize_str("no"),
+            TrackChoice::Id(id) => s.serialize_i64(*id),
+        }
+    }
+}
+
+/// Reads a saved track leniently: anything but a non-negative whole number
+/// or `"no"` is no saved track, so one odd value never costs the rest of
+/// `state.json` (AC-PLAY-006.10).
+pub fn deserialize_choice<'de, D: Deserializer<'de>>(d: D) -> Result<Option<TrackChoice>, D::Error> {
+    Ok(match serde_json::Value::deserialize(d)? {
+        serde_json::Value::String(s) if s == "no" => Some(TrackChoice::Off),
+        serde_json::Value::Number(n) => n.as_i64().filter(|id| *id >= 0).map(TrackChoice::Id),
+        _ => None,
+    })
+}
+
+/// What to save for `menu`'s kind: its active track, or [`TrackChoice::Off`]
+/// when it has tracks and none is active; `None` when no track of the kind
+/// is known (AC-PLAY-006.7).
+pub fn active_choice(menu: &TrackMenu) -> Option<TrackChoice> {
+    if menu.ids.is_empty() {
+        return None;
+    }
+    Some(
+        usize::try_from(menu.active)
+            .ok()
+            .and_then(|i| menu.ids.get(i))
+            .map_or(TrackChoice::Off, |id| TrackChoice::Id(*id)),
+    )
+}
+
+/// The command that restores `saved` for `kind`, given the file's `menu` of
+/// that kind; `None` when nothing is saved, the file has no tracks of the
+/// kind or not the saved one (mpv's pick stays, AC-PLAY-006.9), or the saved
+/// choice is already active.
+pub fn restore_command(kind: TrackKind, menu: &TrackMenu, saved: Option<TrackChoice>) -> Option<Vec<String>> {
+    let saved = saved?;
+    if active_choice(menu)? == saved {
+        return None;
+    }
+    let id = match saved {
+        TrackChoice::Off => None,
+        TrackChoice::Id(id) if menu.ids.contains(&id) => Some(id),
+        TrackChoice::Id(_) => return None,
+    };
+    Some(select_command(kind, id))
 }
 
 /// Reads the audio and subtitle tracks through `get`, which returns an mpv
@@ -294,5 +357,45 @@ mod tests {
     fn select_a_track() {
         assert_eq!(select_command(TrackKind::Subtitle, Some(3)), ["set", "sid", "3"]);
         assert_eq!(select_command(TrackKind::Audio, Some(2)), ["set", "aid", "2"]);
+    }
+
+    fn menu_of(ids: &[i64], active: i32) -> TrackMenu {
+        TrackMenu { labels: ids.iter().map(|i| i.to_string()).collect(), ids: ids.to_vec(), active }
+    }
+
+    #[test]
+    fn ac_play_006_7_active_choice() {
+        assert_eq!(active_choice(&menu_of(&[1, 2], 1)), Some(TrackChoice::Id(2)));
+        assert_eq!(active_choice(&menu_of(&[1, 2], -1)), Some(TrackChoice::Off));
+        // No tracks of the kind known (a file still loading, or none): nothing to save.
+        assert_eq!(active_choice(&TrackMenu::default()), None);
+    }
+
+    #[test]
+    fn ac_play_006_8_restores_a_saved_track() {
+        let m = menu_of(&[1, 2, 3], 0);
+        assert_eq!(
+            restore_command(TrackKind::Audio, &m, Some(TrackChoice::Id(3))),
+            Some(select_command(TrackKind::Audio, Some(3)))
+        );
+        assert_eq!(
+            restore_command(TrackKind::Subtitle, &m, Some(TrackChoice::Off)),
+            Some(select_command(TrackKind::Subtitle, None))
+        );
+    }
+
+    #[test]
+    fn ac_play_006_9_missing_track_keeps_mpvs_pick() {
+        let m = menu_of(&[1, 2], 0);
+        assert_eq!(restore_command(TrackKind::Audio, &m, Some(TrackChoice::Id(5))), None);
+        assert_eq!(restore_command(TrackKind::Subtitle, &TrackMenu::default(), Some(TrackChoice::Id(1))), None);
+    }
+
+    #[test]
+    fn already_active_or_nothing_saved_sends_nothing() {
+        let m = menu_of(&[1, 2], 1);
+        assert_eq!(restore_command(TrackKind::Audio, &m, Some(TrackChoice::Id(2))), None);
+        assert_eq!(restore_command(TrackKind::Audio, &menu_of(&[1], -1), Some(TrackChoice::Off)), None);
+        assert_eq!(restore_command(TrackKind::Audio, &m, None), None);
     }
 }

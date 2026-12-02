@@ -15,6 +15,10 @@ ApplicationWindow {
     visible: true
     title: mpvPlayer.windowTitle
 
+    // When a menu of the menu bar last closed (Date.now()): the press that
+    // closes a menu reaches the video too, and is not a click on it.
+    property double menuClosedAt: 0
+
     Player {
         id: mpvPlayer
     }
@@ -28,7 +32,9 @@ ApplicationWindow {
         bottomPadding: 0
         implicitHeight: implicitContentHeight
         PopupMenu {
+            id: fileMenu
             title: qsTr("&File")
+            onClosed: mainWindow.menuClosedAt = Date.now()
             Action {
                 text: qsTr("&Open…")
                 // Handed to the full-screen Shortcut below while the menu
@@ -74,7 +80,9 @@ ApplicationWindow {
             }
         }
         PopupMenu {
+            id: playMenu
             title: qsTr("&Play")
+            onClosed: mainWindow.menuClosedAt = Date.now()
             PopupMenu {
                 id: audioMenu
                 title: qsTr("&Audio track")
@@ -165,7 +173,9 @@ ApplicationWindow {
             }
         }
         PopupMenu {
+            id: helpMenu
             title: qsTr("&Help")
+            onClosed: mainWindow.menuClosedAt = Date.now()
             Action {
                 text: qsTr("&About Kinoteka")
                 onTriggered: aboutWindow.show()
@@ -228,8 +238,45 @@ ApplicationWindow {
             // Input over the video reaches Qt on both platforms (D-3.1): the
             // Linux video surface ignores input, and on Windows the video
             // host window lets the mouse through and mpv's window takes none.
+            // Every left click plays or pauses, so the two clicks of a
+            // double-click cancel out and it only toggles full screen
+            // (AC-UI-003.9). A press and drag is no tap (DragThreshold).
+            // A press while a menu is open, or just after one closed, closed
+            // that menu: its tap does nothing (AC-UI-003.9).
             TapHandler {
+                property bool closedMenu: false
+                onPressedChanged: if (pressed)
+                    closedMenu = fileMenu.visible || playMenu.visible || helpMenu.visible
+                        || Date.now() - mainWindow.menuClosedAt < 250
+                onTapped: if (!closedMenu) mpvPlayer.togglePause()
                 onDoubleTapped: mpvPlayer.toggleFullscreen()
+            }
+
+            // A file dropped on the video opens as by Open… (REQ-UI-007);
+            // drags reach Qt like the mouse does (D-3.1). A drag with no
+            // local file in it is refused (AC-UI-007.3). Every drop is a
+            // copy, never the move Shift proposes: a move tells Explorer to
+            // delete the dropped file.
+            DropArea {
+                anchors.fill: parent
+                property bool canOpen: false
+                onEntered: (drag) => {
+                    canOpen = mpvPlayer.canDrop(drag.urls.map(u => u.toString()))
+                    if (canOpen)
+                        drag.accept(Qt.CopyAction)
+                    else
+                        drag.accepted = false
+                }
+                onPositionChanged: (drag) => {
+                    if (canOpen)
+                        drag.accept(Qt.CopyAction)
+                }
+                onDropped: (drop) => {
+                    mpvPlayer.openDropped(drop.urls.map(u => u.toString()))
+                    drop.accept(Qt.CopyAction)
+                    mainWindow.raise()
+                    mainWindow.requestActivate()
+                }
             }
 
             // In full screen, hide the cursor after 2 s without movement.

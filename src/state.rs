@@ -1,5 +1,6 @@
-//! Kinoteka's own state: recent files with their saved positions, and the
-//! volume and mute (REQ-PLAY-004, REQ-PLAY-005, REQ-PLAY-007).
+//! Kinoteka's own state: recent files with their saved positions and saved
+//! tracks, and the volume and mute (REQ-PLAY-004, REQ-PLAY-005,
+//! REQ-PLAY-006, REQ-PLAY-007).
 
 use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
@@ -7,6 +8,8 @@ use std::sync::mpsc::{Sender, channel};
 use std::thread::JoinHandle;
 
 use serde::{Deserialize, Serialize};
+
+use crate::tracks::{TrackChoice, deserialize_choice};
 
 /// The file in the data folder that holds [`AppState`].
 pub const STATE_FILE: &str = "state.json";
@@ -44,6 +47,12 @@ pub struct RecentFile {
     pub path: PathBuf,
     /// The saved position in seconds; `None` for none or a finished file.
     pub position: Option<f64>,
+    /// The saved audio track; `None` for none saved (REQ-PLAY-006).
+    #[serde(deserialize_with = "deserialize_choice", skip_serializing_if = "Option::is_none")]
+    pub audio: Option<TrackChoice>,
+    /// The saved subtitle track; `None` for none saved.
+    #[serde(deserialize_with = "deserialize_choice", skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<TrackChoice>,
 }
 
 impl AppState {
@@ -116,7 +125,7 @@ impl AppState {
         let path = normalize(path);
         let entry = match self.index_of(&path) {
             Some(i) => self.recent.remove(i),
-            None => RecentFile { path, position: None },
+            None => RecentFile { path, ..RecentFile::default() },
         };
         self.recent.insert(0, entry);
         self.recent.truncate(MAX_RECENT);
@@ -134,6 +143,23 @@ impl AppState {
         let position = position.max(0.0);
         let finished = at_end || duration.is_some_and(|d| position >= FINISHED_FRACTION * d);
         self.recent[i].position = if finished { None } else { Some(position) };
+    }
+
+    /// Saves the tracks `path` is playing with (AC-PLAY-006.7); a `None` kind
+    /// keeps what was saved for it. A file not on Recent files is ignored.
+    /// A finished file keeps its tracks: [`AppState::stopped`] leaves them.
+    pub fn save_tracks(&mut self, path: &Path, audio: Option<TrackChoice>, subtitle: Option<TrackChoice>) {
+        let Some(i) = self.index_of(&normalize(path)) else {
+            return;
+        };
+        let entry = &mut self.recent[i];
+        entry.audio = audio.or(entry.audio);
+        entry.subtitle = subtitle.or(entry.subtitle);
+    }
+
+    /// The saved audio and subtitle track of `path`.
+    pub fn saved_tracks(&self, path: &Path) -> (Option<TrackChoice>, Option<TrackChoice>) {
+        self.index_of(&normalize(path)).map_or((None, None), |i| (self.recent[i].audio, self.recent[i].subtitle))
     }
 
     /// The saved position of `path`, if it has one.
@@ -571,5 +597,77 @@ mod tests {
         saver.save(&state_with(&["b.mkv"]));
         saver.finish();
         assert_eq!(AppState::load(t.path()).recent_paths(), vec![p("a.mkv")]);
+    }
+
+    #[test]
+    fn ac_play_006_7_tracks_round_trip_as_mpv_values() {
+        let t = tempfile::tempdir().unwrap();
+        let mut state = state_with(&["a.mkv"]);
+        state.save_tracks(&p("a.mkv"), Some(TrackChoice::Id(2)), Some(TrackChoice::Off));
+        state.save(t.path()).unwrap();
+        let text: String = std::fs::read_to_string(t.path().join(STATE_FILE)).unwrap().split_whitespace().collect();
+        assert!(text.contains(r#""audio":2"#), "{text}");
+        assert!(text.contains(r#""subtitle":"no""#), "{text}");
+        assert_eq!(
+            AppState::load(t.path()).saved_tracks(&p("a.mkv")),
+            (Some(TrackChoice::Id(2)), Some(TrackChoice::Off))
+        );
+    }
+
+    #[test]
+    fn no_saved_tracks_are_not_written() {
+        let t = tempfile::tempdir().unwrap();
+        state_with(&["a.mkv"]).save(t.path()).unwrap();
+        let text = std::fs::read_to_string(t.path().join(STATE_FILE)).unwrap();
+        assert!(!text.contains("audio") && !text.contains("subtitle"), "{text}");
+    }
+
+    #[test]
+    fn ac_play_006_7_none_leaves_a_kind_as_saved() {
+        let mut state = state_with(&["a.mkv"]);
+        state.save_tracks(&p("a.mkv"), Some(TrackChoice::Id(2)), Some(TrackChoice::Id(4)));
+        state.save_tracks(&p("a.mkv"), Some(TrackChoice::Id(1)), None);
+        assert_eq!(state.saved_tracks(&p("a.mkv")), (Some(TrackChoice::Id(1)), Some(TrackChoice::Id(4))));
+    }
+
+    #[test]
+    fn tracks_of_a_file_not_in_recent_files_are_not_saved() {
+        let mut state = state_with(&["a.mkv"]);
+        state.save_tracks(&p("b.mkv"), Some(TrackChoice::Id(2)), None);
+        assert_eq!(state.saved_tracks(&p("b.mkv")), (None, None));
+        assert_eq!(state.recent_paths(), vec![p("a.mkv")]);
+    }
+
+    #[test]
+    fn ac_play_006_7_finished_file_keeps_its_tracks() {
+        let mut state = state_with(&["a.mkv"]);
+        state.save_tracks(&p("a.mkv"), Some(TrackChoice::Id(2)), None);
+        state.stopped(&p("a.mkv"), 100.0, Some(100.0), true);
+        assert_eq!(state.resume_position(&p("a.mkv")), None);
+        assert_eq!(state.saved_tracks(&p("a.mkv")).0, Some(TrackChoice::Id(2)));
+    }
+
+    #[test]
+    fn ac_play_006_7_tracks_dropped_with_the_entry() {
+        let mut state = state_with(&["a.mkv"]);
+        state.save_tracks(&p("a.mkv"), Some(TrackChoice::Id(2)), None);
+        state.remove(&p("a.mkv"));
+        state.opened(&p("a.mkv"));
+        assert_eq!(state.saved_tracks(&p("a.mkv")), (None, None));
+    }
+
+    #[test]
+    fn ac_play_006_10_bad_track_value_is_dropped_alone() {
+        let t = tempfile::tempdir().unwrap();
+        write_state(
+            t.path(),
+            r#"{"recent":[{"path":"a.mkv","position":5.0,"audio":"x","subtitle":-1},{"path":"b.mkv","audio":1.5}]}"#,
+        );
+        let state = AppState::load(t.path());
+        assert_eq!(state.recent.len(), 2);
+        assert_eq!(state.recent[0].position, Some(5.0));
+        assert_eq!(state.saved_tracks(Path::new("a.mkv")), (None, None));
+        assert_eq!(state.saved_tracks(Path::new("b.mkv")), (None, None));
+        assert!(!t.path().join("state.json.bad").exists());
     }
 }

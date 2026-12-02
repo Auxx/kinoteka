@@ -5,7 +5,7 @@
 This file covers what the user sees and touches in Kinoteka's main window:
 the menu bar, the control bar below the video and its full-screen form, the
 keyboard and mouse input, the About window, opening a file from the
-command line, and the window title. It is MVP area 3,
+command line, the window title, and dropping a file on the video. It is MVP area 3,
 [Main window](../product/mvp.md#3-main-window-req-ui). What
 the menu entries and controls do is in [playback](playback.md) and
 [configuration](configuration.md); this file says where they are, what they
@@ -158,6 +158,7 @@ window on Wayland (D-1.2).
 | Ctrl+O       | Open…                                   |
 | F11          | Toggle full screen                      |
 | Esc          | Leave full screen (only in full screen) |
+| Click        | Play/Pause (on the video)               |
 | Double-click | Toggle full screen (on the video)       |
 
 These work wherever the focus is in Kinoteka's main window, the full-screen
@@ -195,6 +196,13 @@ mouse movement and shown again when the mouse moves, as in the prototypes.
 - **AC-UI-003.8** In full screen the cursor over the video hides after 2
   seconds without movement and comes back when the mouse moves; it never
   hides over the expanded full-screen controls.
+- **AC-UI-003.9** A left click on the video plays or pauses, as Space does,
+  in the window and in full screen; with no file it does nothing. Each
+  click of a double-click plays or pauses, so a double-click toggles full
+  screen and leaves playing or paused as it was. A press and drag, a right
+  or middle click, a click on the control bar or the full-screen controls,
+  and a click that closes an open menu don't play or pause. _(My call.)_
+  (Owner request, 2026-12-02.)
 
 ## REQ-UI-004: About window
 
@@ -259,8 +267,40 @@ file of a folder is playing. The file name shows as it is. (Owner request,
 **Acceptance criteria**
 
 - **AC-UI-006.1** The title follows the current file however it was opened
-  (Open, Recent files, Previous/Next, auto-advance, the command line), also
-  when it can't be played; with no file it is `Kinoteka`.
+  (Open, Recent files, Previous/Next, auto-advance, the command line, a
+  drop), also when it can't be played; with no file it is `Kinoteka`.
+
+## REQ-UI-007: Drag and drop
+
+A video file dragged from the file manager and dropped on the video is
+opened as by **File → Open…**. Kinoteka's own drop handling does it, in Qt (D-3.1);
+mpv's is off, and `drag-and-drop` in `mpv.conf` is an ignored option
+(REQ-CONF-004). (Owner request, 2026-12-02.)
+
+**Acceptance criteria**
+
+- **AC-UI-007.1** A local file dropped on the video, in the window or in
+  full screen, is opened through the same route as File → Open…: it
+  resumes (REQ-PLAY-004), goes to the top of Recent files (REQ-PLAY-005),
+  sets the title (REQ-UI-006), and shows the error if it can't be played
+  (REQ-PLAY-008). The main window is brought forward, so Space works at
+  once. _(My call.)_
+- **AC-UI-007.2** Of several dropped items, the first video file
+  (REQ-PLAY-001) in natural order is opened. One file is opened per drop.
+  _(My call.)_
+- **AC-UI-007.3** Folders, files that aren't video files (a subtitle dropped
+  on the film) and anything that isn't a local file (a link from a browser)
+  are skipped; a drag with nothing left is refused (the cursor shows it
+  can't be dropped) and a drop of it does nothing, so the file playing goes
+  on. _(My call.)_
+- **AC-UI-007.6** A drop is always a copy: holding Shift or Ctrl while
+  dragging never moves or deletes the dropped file. (Review finding,
+  2026-12-02.)
+- **AC-UI-007.4** Dropping on the menu bar, the control bar or the
+  full-screen controls does nothing. _(My call: the request names the
+  video.)_
+- **AC-UI-007.5** In the Flatpak, a dropped file keeps its real path, so its
+  folder list, Previous and Next work as for File → Open….
 
 ## Open questions
 
