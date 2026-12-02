@@ -317,12 +317,15 @@ mod tests {
         let dir = copy_of_repo();
         let v = repo_version();
         let before = fs::read_to_string(dir.path().join(METAINFO)).unwrap();
-        let old = before.lines().find(|l| l.contains("<release ")).unwrap().to_string();
+        let old: Vec<&str> = before.lines().filter(|l| l.contains("<release ")).collect();
+        assert!(old[0].contains(&format!("version=\"{v}\"")), "{old:?}");
         write_all(dir.path(), &Version::new(1, 2, 3), date()).unwrap();
         let after = fs::read_to_string(dir.path().join(METAINFO)).unwrap();
         let releases: Vec<&str> = after.lines().filter(|l| l.contains("<release ")).collect();
-        assert_eq!(releases, vec!["    <release version=\"1.2.3\" date=\"2027-03-04\"/>", old.as_str()]);
-        assert!(old.contains(&format!("version=\"{v}\"")));
+        // The new release goes first; every earlier one stays, in order.
+        let mut expected = vec!["    <release version=\"1.2.3\" date=\"2027-03-04\"/>"];
+        expected.extend(old);
+        assert_eq!(releases, expected);
     }
 
     #[test]
