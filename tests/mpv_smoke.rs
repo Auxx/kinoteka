@@ -53,3 +53,13 @@ fn ac_pkg_006_3_mpv_version_matches_platform() {
         assert!(version.starts_with("mpv v0.4"), "got {version}");
     }
 }
+
+/// Open URL plays `https` links in every package (AC-PKG-001.7): the FFmpeg
+/// under test has a TLS library. On Windows this is the pinned libmpv.
+#[test]
+fn ac_pkg_001_7_ffmpeg_has_https() {
+    let mpv = Mpv::new(&[("vo", "null"), ("ao", "null")]).expect("mpv init");
+    let protocols = mpv.get_property_string("protocol-list").expect("protocol-list");
+    mpv.shutdown();
+    assert!(protocols.split(',').any(|p| p == "https"), "got {protocols}");
+}

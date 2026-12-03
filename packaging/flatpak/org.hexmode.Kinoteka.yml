@@ -27,13 +27,15 @@ sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
 command: kinoteka
 
-# Wayland only, the GPU, audio, and the whole file system read-only for the
-# folder list (AC-PKG-005.2, D-4.5); nothing else.
+# Wayland only, the GPU, audio, the whole file system read-only for the
+# folder list (AC-PKG-005.2, D-4.5), and the network for Open URL
+# (REQ-UI-008); nothing else.
 finish-args:
   - --socket=wayland
   - --device=dri
   - --socket=pulseaudio
   - --filesystem=host:ro
+  - --share=network
 
 cleanup:
   - /include
@@ -93,6 +95,8 @@ modules:
       - --enable-vaapi
       - --enable-ffnvcodec
       - --enable-nvdec
+      # https for Open URL (AC-PKG-001.7); the KDE SDK has GnuTLS.
+      - --enable-gnutls
     sources:
       - type: archive
         url: https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
