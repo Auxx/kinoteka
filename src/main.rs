@@ -71,8 +71,37 @@ fn run() -> i32 {
 
 #[cfg(target_os = "linux")]
 fn run() -> i32 {
-    use cxx_qt_lib::QString;
-    use kinoteka::bridge::{app::quick_style, linux_app::ffi::kinoteka_exec};
+    use std::os::unix::process::CommandExt;
 
-    kinoteka_exec(&QString::from(MAIN_QML), &QString::from(&quick_style()))
+    use cxx_qt_lib::QString;
+    use kinoteka::bridge::{
+        app::{fallback_style, quick_style},
+        linux_app::ffi::kinoteka_exec,
+    };
+
+    /// `kinoteka_exec`'s result when the QML fails to load
+    /// (`KINOTEKA_LOAD_FAILED` in `cpp/app.h`).
+    const LOAD_FAILED: i32 = 3;
+
+    let style = quick_style();
+    log::info!("Qt Quick style = {style}");
+    let code = kinoteka_exec(&QString::from(MAIN_QML), &QString::from(&style));
+    if code != LOAD_FAILED {
+        return code;
+    }
+    // A style Kinoteka picked itself (org.kde.union, D-1.3) that can't be
+    // loaded mustn't stop it from starting. Qt fixes the style for the whole
+    // process, so start again with the default one, set in the environment:
+    // that run has no fallback.
+    let fallback = fallback_style(&style);
+    if fallback.is_empty() {
+        return 1;
+    }
+    log::warn!("the main window failed to load with the {style} style; starting again with {fallback}");
+    let err = std::process::Command::new(std::env::current_exe().unwrap_or_else(|_| "kinoteka".into()))
+        .args(std::env::args_os().skip(1))
+        .env("QT_QUICK_CONTROLS_STYLE", &fallback)
+        .exec();
+    log::error!("can't start again: {err}");
+    1
 }

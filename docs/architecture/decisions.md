@@ -30,6 +30,17 @@ explicitly confirmed; they can be revisited cheaply.
   can't position top-level windows. (Linux prototype, 2026-11-29; see
   `docs/prototype/linux-prototype-report.md`.)
 
+- **D-1.3** On Linux, when KDE's widget style is **Union** (`widgetStyle`
+  in the `[KDE]` group of `kdeglobals`) and its Qt Quick style
+  **`org.kde.union`** is installed, Kinoteka uses that style instead of
+  `org.kde.desktop`: `org.kde.desktop` draws Union's text fields with no
+  background and no focus line. Any other widget style keeps
+  `org.kde.desktop`, and `QT_QUICK_CONTROLS_STYLE` still wins (so the
+  AppImage keeps Fusion, D-4.2). The Flatpak reads its own sandboxed
+  `kdeglobals`, not the user's, so it keeps `org.kde.desktop`. If the chosen
+  style fails to load, Kinoteka starts again with `org.kde.desktop`. (Owner
+  decision, 2026-12-03.)
+
 ## D-2: Video output
 
 - **D-2.1** On Linux, the video is a **child window (`wl_subsurface`) that
@@ -115,7 +126,8 @@ requirements are in [packages](../requirements/packages.md).
 ## Consequences for the architecture
 
 - The UI layer is Qt Quick with the platform's Qt Quick Controls style
-  (FluentWinUI3 on Windows, `org.kde.desktop` on KDE), selected through
+  (FluentWinUI3 on Windows, `org.kde.desktop` on KDE, `org.kde.union` with
+  KDE's Union widget style, D-1.3), selected through
   `QQuickStyle` before QML loads.
 - Overlays over the video (full-screen controls, menus, future OSD-like UI)
   are designed as separate windows from the start (D-1.2): top-level owned
@@ -124,8 +136,9 @@ requirements are in [packages](../requirements/packages.md).
   Windows implementation (child HWND, `wid`) and a Wayland one (child
   `QWindow`, render API, own EGL, colour tagging).
 - The Qt Quick Controls style is chosen per package on Linux (D-4.2):
-  `org.kde.desktop` in development builds and the Flatpak, Fusion in the
-  AppImage, set by the AppImage's launch hook rather than in code.
+  `org.kde.desktop` in development builds and the Flatpak, or
+  `org.kde.union` with KDE's Union widget style (D-1.3), chosen in code;
+  Fusion in the AppImage, set by its launch hook.
 - On Linux the build links against a prefix of pinned libraries (D-4.1)
   instead of the system's libmpv; `build.rs` takes that prefix from the
   environment, and the Flatpak manifest builds the same pins (REQ-PKG-006).

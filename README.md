@@ -93,7 +93,8 @@ and your GPU's VA driver for hardware decoding on AMD and Intel. It runs on
 **Wayland only**: it doesn't fall back to X11.
 
 The AppImage uses Qt's **Fusion** style instead of your desktop's: the KDE
-style (`org.kde.desktop`) is built against the system's Qt and can't be
+styles (`org.kde.desktop`, and `org.kde.union` for the Union widget style)
+are built against the system's Qt and can't be
 loaded by the AppImage's own Qt. Set `QT_QUICK_CONTROLS_STYLE` to pick
 another of the Qt styles it carries (`Basic`, `Material`, `Universal`,
 `Imagine`). It ignores `QT_PLUGIN_PATH`, `QT_QPA_PLATFORM_PLUGIN_PATH`, `QML_IMPORT_PATH` and the platform

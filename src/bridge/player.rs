@@ -38,6 +38,9 @@ pub mod qobject {
         #[qproperty(f64, duration)]
         #[qproperty(bool, paused)]
         #[qproperty(bool, has_file)]
+        /// True until the first file loads: the welcome screen shows
+        /// instead of the video (REQ-UI-009).
+        #[qproperty(bool, welcome, READ, NOTIFY)]
         #[qproperty(bool, seekable)]
         #[qproperty(QString, time_text)]
         #[qproperty(bool, has_previous)]
@@ -197,6 +200,7 @@ use crate::app_dirs;
 #[cfg(target_os = "linux")]
 use crate::bridge::video::ffi::{
     KinotekaVideoSurface, VideoColorSpec, kinoteka_video_create, kinoteka_video_set_color, kinoteka_video_set_geometry,
+    kinoteka_video_show,
 };
 use crate::cli::options;
 #[cfg(target_os = "linux")]
@@ -229,6 +233,7 @@ pub struct PlayerRust {
     duration: f64,
     paused: bool,
     has_file: bool,
+    welcome: bool,
     seekable: bool,
     time_text: QString,
     has_previous: bool,
@@ -296,6 +301,7 @@ impl Default for PlayerRust {
             duration: 0.0,
             paused: false,
             has_file: false,
+            welcome: true,
             seekable: false,
             time_text: QString::from(&PlaybackState::default().time_text()),
             has_previous: false,
@@ -1075,6 +1081,9 @@ impl qobject::Player {
         self.as_mut().set_duration(s.duration.unwrap_or(0.0));
         self.as_mut().set_paused(s.paused);
         self.as_mut().set_has_file(s.has_file);
+        if self.welcome && s.played {
+            self.as_mut().end_welcome();
+        }
         self.as_mut().set_tracks_loading(s.is_loading());
         self.as_mut().set_seekable(s.seekable());
         self.as_mut().set_time_text(QString::from(&s.time_text()));
@@ -1090,6 +1099,29 @@ impl qobject::Player {
         // Auto-advance (REQ-PLAY-003); after the last file, stay on its last frame.
         if ended && let Some(next) = self.as_mut().update_neighbours().next {
             self.open_path(next);
+        }
+    }
+}
+
+impl qobject::Player {
+    /// The first file has loaded: the welcome screen goes for good
+    /// (REQ-UI-009).
+    fn end_welcome(mut self: Pin<&mut Self>) {
+        self.as_mut().rust_mut().welcome = false;
+        self.as_mut().welcome_changed();
+        self.as_mut().show_video();
+    }
+
+    /// Shows the native video window, hidden since it was created.
+    #[allow(unused_mut)]
+    fn show_video(mut self: Pin<&mut Self>) {
+        #[cfg(windows)]
+        if let Some(host) = &self.host {
+            host.show();
+        }
+        #[cfg(target_os = "linux")]
+        if let Some(video) = self.as_mut().rust_mut().video.as_mut() {
+            kinoteka_video_show(video.pin_mut());
         }
     }
 }

@@ -275,6 +275,11 @@ animation.
 
 All submenus are ordinary cascading submenus.
 
+**Welcome screen** (REQ-UI-009): until the first file loads, the video
+area shows the app icon, `Welcome`, **Open file…** and **Open URL…**, and
+the Recent files list, on the theme's background. (Owner request,
+2026-12-03.)
+
 **Control bar** (below the video, and the same bar in the full-screen
 overlay _(My call)_):
 
@@ -454,7 +459,7 @@ packages), so packaging problems surface before the final check. _(My call.)_
 | -------------------- | ------ | ----- |
 | 1. Configuration     | Done   | Exit check passed on the four packages of v0.2.0 (`docs/release/mvp-exit-check.md`) |
 | 2. Playback          | Done   | Folder list, state store, Previous/Next, auto-advance, resume, recent files, tracks and saved tracks, volume and mute, playback errors; exit check passed (v0.2.0). After v0.2.0: contrast built (plan 34), owner check of the menu pending (plan 34 Task 3 step 7) |
-| 3. Main window       | Done   | Menu bar, control bar, full-screen controls, keyboard and mouse, About window, command line, window title, drag and drop; exit check passed (v0.2.0). After v0.2.1: Open URL (plan 35), owner check pending |
+| 3. Main window       | Done   | Menu bar, control bar, full-screen controls, keyboard and mouse, About window, command line, window title, drag and drop; exit check passed (v0.2.0). After v0.2.1: Open URL (plan 35), owner check pending; welcome screen (plan 36), owner checked the UI on KDE (Union style), Windows not yet run |
 | 4. Packages          | Done   | NSIS installer, MSIX (unsigned, Store identity, AppData unvirtualised), AppImage and Flatpak, with the pinned libraries and "Open with" registration; HDR10 and SDR checked against mpv on each installed package (v0.2.0) |
 | 5. CI and releases   | Done   | PR checks, version and pin checks, release tool, tagging on merge and the release build; v0.2.0 released with no manual steps beyond merging; ruleset on `master` requires pull requests and the PR checks |
 

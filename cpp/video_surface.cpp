@@ -491,11 +491,19 @@ std::unique_ptr<KinotekaVideoSurface> kinoteka_video_create(QQuickItem* item, st
 {
     if (!item || !item->window())
         return nullptr;
+    // Hidden until the first file loads (REQ-UI-009). The platform window is
+    // created now, so watchSurface() finds it; its wl_surface comes with the
+    // show, and until then the render thread draws nothing.
     auto surface = std::make_unique<KinotekaVideoSurface>(item->window(), reinterpret_cast<::mpv_handle*>(mpv_handle));
-    surface->setVisible(true);
+    surface->create();
     if (!surface->start())
         return nullptr;
     return surface;
+}
+
+void kinoteka_video_show(KinotekaVideoSurface& s)
+{
+    s.setVisible(true);
 }
 
 void kinoteka_video_set_geometry(KinotekaVideoSurface& s, double x, double y, double w, double h)

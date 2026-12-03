@@ -138,6 +138,11 @@ the video (REQ-UI-002). _Avoid_ toolbar, transport bar, OSC.
 video, as tall as the control bar and hidden until the mouse enters it,
 fading in and out (REQ-UI-002). _Avoid_ overlay (in prose), OSD, OSC.
 
+**Welcome screen**
+: What the video area shows from start until the first file loads: the
+app icon, **Open file…** and **Open URL…**, and Recent files
+(REQ-UI-009). _Avoid_ start page, splash screen, home screen.
+
 **About window**
 : The non-modal window from **Help → About Kinoteka** with Kinoteka's and
 libmpv's versions (REQ-UI-004). _Avoid_ About dialog, About box.

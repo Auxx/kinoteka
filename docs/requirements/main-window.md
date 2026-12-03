@@ -5,7 +5,8 @@
 This file covers what the user sees and touches in Kinoteka's main window:
 the menu bar, the control bar below the video and its full-screen form, the
 keyboard and mouse input, the About window, opening a file from the
-command line, the window title, and dropping a file on the video. It is MVP area 3,
+command line, the window title, dropping a file on the video, and the
+welcome screen shown until the first file loads. It is MVP area 3,
 [Main window](../product/mvp.md#3-main-window-req-ui). What
 the menu entries and controls do is in [playback](playback.md) and
 [configuration](configuration.md); this file says where they are, what they
@@ -13,7 +14,8 @@ are called and how they behave as UI. Points marked _(My call.)_ come from
 the MVP with that mark, or were decided while writing this file.
 
 The look comes from the platform's Qt Quick Controls style: FluentWinUI3 on
-Windows, `org.kde.desktop` on KDE (D-1.1). Every Qt surface that can overlap
+Windows, `org.kde.desktop` on KDE (D-1.1), or `org.kde.union` when KDE's
+widget style is Union (D-1.3). Every Qt surface that can overlap
 the video (menus, submenus, tooltips, dialogs, the full-screen controls) is
 its own native window, so it shows above the video, and menus and submenus
 open and close without animation (D-1.2).
@@ -269,7 +271,8 @@ _(My call.)_
 - **AC-UI-005.3** A file on the command line that doesn't exist or can't be
   played starts Kinoteka anyway and shows the error (REQ-PLAY-008).
 - **AC-UI-005.4** With no file on the command line, Kinoteka starts with no
-  file open; it doesn't reopen the last file (AC-PLAY-004.2).
+  file open, on the welcome screen (REQ-UI-009); it doesn't reopen the last
+  file (AC-PLAY-004.2).
 
 ## REQ-UI-006: Window title
 
@@ -286,8 +289,9 @@ file of a folder is playing. The file name shows as it is. (Owner request,
 
 ## REQ-UI-007: Drag and drop
 
-A video file dragged from the file manager and dropped on the video is
-opened as by **File → Open file…**. Kinoteka's own drop handling does it, in Qt (D-3.1);
+A video file dragged from the file manager and dropped on the video, or on
+the welcome screen in its place (REQ-UI-009), is opened as by **File → Open
+file…**. Kinoteka's own drop handling does it, in Qt (D-3.1);
 mpv's is off, and `drag-and-drop` in `mpv.conf` is an ignored option
 (REQ-CONF-004). (Owner request, 2026-12-02.)
 
@@ -350,6 +354,44 @@ installed, which the README describes. (Owner request, 2026-12-03.)
   REQ-PLAY-008 with the whole URL. _(My call.)_
 - **AC-UI-008.5** The same on Windows and Linux, in all four packages
   (AC-PKG-001.7).
+
+## REQ-UI-009: Welcome screen
+
+From start until the first file loads, the video area shows a **welcome
+screen** instead of the black video: the app icon, `Welcome`, the buttons
+**Open file…** and **Open URL…**, and **Recent files**. It is ordinary Qt
+content on the theme's window background: the video window is hidden until
+the first file loads, so nothing covers it (D-1.2). (Owner request,
+2026-12-03.)
+
+**Acceptance criteria**
+
+- **AC-UI-009.1** At start, the video area shows the welcome screen, centred,
+  on the theme's window background; no video window is shown. The menu bar
+  and the control bar are as with no file: the control bar stays visible,
+  its controls disabled, so the window doesn't change size when the video
+  appears. The control bar has the theme's background, so nothing shows
+  through it in a small window.
+- **AC-UI-009.2** Its **Open file…** and **Open URL…** buttons do what the
+  File menu entries do.
+- **AC-UI-009.3** Under the title `Recent files` it lists all of Recent
+  files (REQ-PLAY-005), newest first, in a list 500 px wide: each row shows
+  the file name and, below it, smaller and dimmer, its folder, both as they
+  are (never markup) and elided; the full path shows as a tooltip. Ten rows
+  show and the rest scroll; a window too short for ten shows fewer and still
+  scrolls. A click opens the file as its menu entry does. With no recent
+  files, `Or drop a video file here` shows instead. _(My call: the folder
+  line and the hint.)_
+- **AC-UI-009.4** A file that fails to open, by any route, shows the error
+  (REQ-PLAY-008) and leaves the welcome screen as it was.
+- **AC-UI-009.5** The first file that loads hides the welcome screen until
+  Kinoteka restarts: it doesn't come back when a later file fails or ends.
+  A file from the command line (REQ-UI-005) shows the welcome screen until
+  it has loaded.
+- **AC-UI-009.6** A file dropped on the welcome screen opens as on the video
+  (REQ-UI-007). A click or double-click on it neither plays nor toggles full
+  screen; F11 and Alt+Enter still do. None of it takes the keyboard focus,
+  like the control bar (REQ-UI-002). _(My call.)_
 
 ## Open questions
 

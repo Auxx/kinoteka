@@ -19,6 +19,10 @@ void kinoteka_embed_window(QQuickWindow* child, QQuickItem* item);
 // Qt reads the C runtime's copy of the environment.)
 void kinoteka_set_quick_style(const QString& name);
 
+// True if the QML module at `path` (e.g. `org/kde/union`) has a qmldir in
+// Qt's QML folder or a folder of QML_IMPORT_PATH.
+bool kinoteka_qml_module_installed(const QString& path);
+
 // Asks the desktop to open the local file `path` with its default program
 // (Linux: xdg-open, or the OpenURI portal in the Flatpak). False only if that
 // request can't be made: xdg-open runs detached and the portal answers later,

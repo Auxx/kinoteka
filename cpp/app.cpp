@@ -33,6 +33,6 @@ int kinoteka_exec(const QString& qml_url, const QString& style)
     kinoteka_add_icon_provider(engine);
     engine.load(QUrl(qml_url));
     if (engine.rootObjects().isEmpty())
-        return 1;
+        return KINOTEKA_LOAD_FAILED;
     return app.exec();
 }

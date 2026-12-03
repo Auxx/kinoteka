@@ -14,6 +14,9 @@ pub struct PlaybackState {
     pub paused: bool,
     pub eof: bool,
     pub has_file: bool,
+    /// A file has loaded since start: the welcome screen is gone for good
+    /// (REQ-UI-009).
+    pub played: bool,
     /// A file was asked for and hasn't loaded yet: events until then may
     /// still be the old file's, or a file asked for before it.
     loading: bool,
@@ -110,12 +113,14 @@ impl PlaybackState {
                 LoadKind::Superseded => {}
                 LoadKind::Requested => {
                     self.has_file = true;
+                    self.played = true;
                     self.loading = false;
                 }
                 // mpv's own file replaced any file still asked for: the
                 // wait is over, and mpv's file isn't unpaused.
                 LoadKind::Own => {
                     self.has_file = true;
+                    self.played = true;
                     self.loading = false;
                     self.requested = None;
                     self.earlier.clear();
@@ -134,6 +139,7 @@ impl PlaybackState {
                 let loading = self.loading && !failed;
                 *self = PlaybackState {
                     paused: self.paused,
+                    played: self.played,
                     loading,
                     requested: if loading { self.requested } else { None },
                     earlier: if loading { std::mem::take(&mut self.earlier) } else { Vec::new() },
@@ -349,6 +355,45 @@ mod tests {
     fn seek_command_modes() {
         assert_eq!(seek_command(12.5, false), ["seek", "12.5", "absolute+keyframes"]);
         assert_eq!(seek_command(12.5, true), ["seek", "12.5", "absolute+exact"]);
+    }
+
+    /// A file that fails to load leaves the welcome screen (AC-UI-009.4).
+    #[test]
+    fn ac_ui_009_4_failed_open_keeps_welcome() {
+        let mut s = PlaybackState::default();
+        s.start_loading(Some(1));
+        s.apply(&MpvEvent::StartFile { entry: 1 });
+        s.apply(&MpvEvent::EndFile { error: Some("unrecognized file format".into()), entry: 1 });
+        assert!(!s.played);
+    }
+
+    /// The first file that loads ends the welcome screen for good, also when
+    /// a later file fails or is closed (AC-UI-009.5).
+    #[test]
+    fn ac_ui_009_5_first_load_ends_welcome_for_good() {
+        let mut s = PlaybackState::default();
+        assert!(!s.played);
+        s.start_loading(Some(1));
+        s.apply(&MpvEvent::StartFile { entry: 1 });
+        s.apply(&MpvEvent::FileLoaded);
+        assert!(s.played);
+        s.start_loading(Some(2));
+        s.apply(&MpvEvent::StartFile { entry: 2 });
+        s.apply(&MpvEvent::EndFile { error: None, entry: 1 });
+        s.apply(&MpvEvent::EndFile { error: Some("unrecognized file format".into()), entry: 2 });
+        assert!(s.played);
+    }
+
+    /// A file asked for before the last one, loaded on the way, is not the
+    /// first file loaded (LoadKind::Superseded).
+    #[test]
+    fn superseded_load_does_not_end_welcome() {
+        let mut s = PlaybackState::default();
+        s.start_loading(Some(1));
+        s.start_loading(Some(2));
+        s.apply(&MpvEvent::StartFile { entry: 1 });
+        s.apply(&MpvEvent::FileLoaded);
+        assert!(!s.played);
     }
 
     #[test]

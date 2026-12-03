@@ -78,9 +78,13 @@ private:
     std::unique_ptr<VideoColorSpec> m_lastColor;
 };
 
-// Creates the surface as a child of `item`'s window, or null if it has none
-// or the render context can't be created.
+// Creates the surface as a child of `item`'s window, hidden until
+// kinoteka_video_show, or null if it has none or the render context can't be
+// created.
 std::unique_ptr<KinotekaVideoSurface> kinoteka_video_create(QQuickItem* item, std::size_t mpv_handle);
+// Shows the surface: the first file has loaded, and the welcome screen under
+// it goes (REQ-UI-009).
+void kinoteka_video_show(KinotekaVideoSurface& s);
 // Places the surface, in logical pixels of the main window.
 void kinoteka_video_set_geometry(KinotekaVideoSurface& s, double x, double y, double w, double h);
 bool kinoteka_video_set_color(KinotekaVideoSurface& s, const VideoColorSpec& c);
