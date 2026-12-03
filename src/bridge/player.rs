@@ -38,6 +38,9 @@ pub mod qobject {
         #[qproperty(f64, duration)]
         #[qproperty(bool, paused)]
         #[qproperty(bool, has_file)]
+        /// True until the first file loads: the welcome screen shows
+        /// instead of the video (REQ-UI-009).
+        #[qproperty(bool, welcome, READ, NOTIFY)]
         #[qproperty(bool, seekable)]
         #[qproperty(QString, time_text)]
         #[qproperty(bool, has_previous)]
@@ -229,6 +232,7 @@ pub struct PlayerRust {
     duration: f64,
     paused: bool,
     has_file: bool,
+    welcome: bool,
     seekable: bool,
     time_text: QString,
     has_previous: bool,
@@ -296,6 +300,7 @@ impl Default for PlayerRust {
             duration: 0.0,
             paused: false,
             has_file: false,
+            welcome: true,
             seekable: false,
             time_text: QString::from(&PlaybackState::default().time_text()),
             has_previous: false,
@@ -1075,6 +1080,9 @@ impl qobject::Player {
         self.as_mut().set_duration(s.duration.unwrap_or(0.0));
         self.as_mut().set_paused(s.paused);
         self.as_mut().set_has_file(s.has_file);
+        if self.welcome && s.played {
+            self.as_mut().end_welcome();
+        }
         self.as_mut().set_tracks_loading(s.is_loading());
         self.as_mut().set_seekable(s.seekable());
         self.as_mut().set_time_text(QString::from(&s.time_text()));
@@ -1091,6 +1099,15 @@ impl qobject::Player {
         if ended && let Some(next) = self.as_mut().update_neighbours().next {
             self.open_path(next);
         }
+    }
+}
+
+impl qobject::Player {
+    /// The first file has loaded: the welcome screen goes for good
+    /// (REQ-UI-009).
+    fn end_welcome(mut self: Pin<&mut Self>) {
+        self.as_mut().rust_mut().welcome = false;
+        self.as_mut().welcome_changed();
     }
 }
 
