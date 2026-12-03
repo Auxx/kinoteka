@@ -7,9 +7,8 @@
   <summary>Play HDR and SDR videos with mpv</summary>
   <description>
     <p>
-      Kinoteka is a simple video player built on libmpv. It plays HDR video
-      on HDR displays and SDR video everywhere, moves through the videos of
-      a folder, and remembers where you stopped.
+      Kinoteka is a free and open-source video player powered by MPV playback engine.
+      It features support for most video formats, including HDR.
     </p>
   </description>
   <developer id="org.hexmode">
@@ -26,6 +25,20 @@
     <category>Video</category>
     <category>Player</category>
   </categories>
+  <screenshots>
+    <screenshot type="default">
+      <caption>The main window with a video ready to play</caption>
+      <image type="source" width="1923" height="1251">https://images.hexmode.org/kinoteka/linux-021-01.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>A video playing in the main window</caption>
+      <image type="source" width="1923" height="1251">https://images.hexmode.org/kinoteka/linux-021-02.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>A video playing in full screen with the controls shown</caption>
+      <image type="source" width="3840" height="2160">https://images.hexmode.org/kinoteka/linux-021-03.png</image>
+    </screenshot>
+  </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
     <release version="0.2.1" date="2026-12-03"/>
