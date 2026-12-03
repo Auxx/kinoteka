@@ -28,7 +28,10 @@ pub mod ffi {
 }
 
 /// The platform's default Qt Quick Controls style.
-pub const DEFAULT_STYLE: &str = if cfg!(windows) { "FluentWinUI3" } else { "org.kde.desktop" };
+pub const DEFAULT_STYLE: &str = if cfg!(windows) { "FluentWinUI3" } else { KDE_DESKTOP_STYLE };
+
+/// KDE's Qt Quick Controls style, the default on Linux.
+const KDE_DESKTOP_STYLE: &str = "org.kde.desktop";
 
 /// KDE's own Qt Quick Controls style for its Union widget style.
 const UNION_STYLE: &str = "org.kde.union";
@@ -46,7 +49,7 @@ pub fn quick_style() -> String {
     linux_style(None, widget_style.as_deref(), union)
 }
 
-/// The style to start again with if `style` fails to load: `DEFAULT_STYLE`
+/// The style to start again with if `style` fails to load: `org.kde.desktop`
 /// when Kinoteka picked another itself, none when the user set
 /// `QT_QUICK_CONTROLS_STYLE` or the default already failed.
 pub fn fallback_style(style: &str) -> String {
@@ -54,7 +57,7 @@ pub fn fallback_style(style: &str) -> String {
 }
 
 fn fallback_for(style: &str, user_set: bool) -> String {
-    if user_set || style == DEFAULT_STYLE { String::new() } else { DEFAULT_STYLE.into() }
+    if user_set || style == KDE_DESKTOP_STYLE { String::new() } else { KDE_DESKTOP_STYLE.into() }
 }
 
 /// The Qt Quick Controls style on Linux: `env` if set; Union's own style
@@ -65,7 +68,7 @@ pub fn linux_style(env: Option<String>, widget_style: Option<&str>, union_instal
     match env {
         Some(style) => style,
         None if union_installed && widget_style.is_some_and(is_union) => UNION_STYLE.into(),
-        None => DEFAULT_STYLE.into(),
+        None => KDE_DESKTOP_STYLE.into(),
     }
 }
 
@@ -141,8 +144,8 @@ mod tests {
     /// and a style the user set don't, so starting again can't loop.
     #[test]
     fn only_a_picked_style_falls_back() {
-        assert_eq!(fallback_for("org.kde.union", false), DEFAULT_STYLE);
-        assert_eq!(fallback_for(DEFAULT_STYLE, false), "");
+        assert_eq!(fallback_for("org.kde.union", false), "org.kde.desktop");
+        assert_eq!(fallback_for("org.kde.desktop", false), "");
         assert_eq!(fallback_for("org.kde.union", true), "");
     }
 
