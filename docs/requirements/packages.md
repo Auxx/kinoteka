@@ -170,6 +170,11 @@ changed blocks. Kinoteka itself has no update UI in the MVP (D-4.6).
   with no newer release, the tool reports it up to date and changes nothing.
 - **AC-PKG-004.8** Kinoteka does not check for updates or download anything
   by itself. _(My call: D-4.6.)_
+- **AC-PKG-004.9** **File → Open…** in the AppImage shows the desktop's own
+  file dialog through the XDG desktop portal (KDE's on Plasma, GNOME's on
+  GNOME), through the bundled Qt's `xdgdesktopportal` platform theme; the
+  chosen file opens with its real path, so its folder list works. Without a
+  running portal, Qt's own dialog is shown instead.
 
 ## REQ-PKG-005: Flatpak
 

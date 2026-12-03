@@ -98,7 +98,8 @@ loaded by the AppImage's own Qt. Set `QT_QUICK_CONTROLS_STYLE` to pick
 another of the Qt styles it carries (`Basic`, `Material`, `Universal`,
 `Imagine`). It ignores `QT_PLUGIN_PATH`, `QT_QPA_PLATFORM_PLUGIN_PATH`, `QML_IMPORT_PATH` and the platform
 theme of your session, so no plugin of the system's Qt is ever loaded into
-it. `mpv.conf`, the state and the log are in the same folders as for any
+it. Its file dialog is still your desktop's: it asks for one through the XDG
+desktop portal. `mpv.conf`, the state and the log are in the same folders as for any
 other Linux build (see "mpv.conf" below).
 
 Kinoteka doesn't update itself. The AppImage carries update information that
