@@ -4,6 +4,9 @@
 
 use std::path::Path;
 
+use crate::paths::is_url;
+use crate::web_url::display_name;
+
 /// A message window's title and text. The text is plain text, never markup
 /// (AC-PLAY-008.5).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -15,7 +18,10 @@ pub struct Message {
 /// The message for a file mpv can't play, with mpv's `reason`
 /// (AC-PLAY-008.1).
 pub fn cannot_play(path: &Path, reason: &str) -> Message {
-    Message { title: "Can't play this file".into(), text: format!("{}\n\nmpv says: {reason}", name(path)) }
+    // A URL is shown whole: its last segment alone may not say which link
+    // failed (AC-UI-008.4).
+    let shown = if is_url(&path.to_string_lossy()) { path.to_string_lossy().into_owned() } else { name(path) };
+    Message { title: "Can't play this file".into(), text: format!("{shown}\n\nmpv says: {reason}") }
 }
 
 /// The message for a recent file that no longer exists (AC-PLAY-008.2).
@@ -59,7 +65,13 @@ pub fn cannot_open_conf(path: &Path) -> Message {
 /// `Kinoteka`; just `Kinoteka` with no file (AC-UI-006.1).
 pub fn window_title(current: Option<&Path>) -> String {
     match current {
-        Some(path) => format!("{} — Kinoteka", name(path)),
+        Some(path) => {
+            let text = path.to_string_lossy();
+            // A URL shows its file name, decoded and without the query
+            // (AC-UI-008.3).
+            let shown = if is_url(&text) { display_name(&text) } else { name(path) };
+            format!("{shown} — Kinoteka")
+        }
         None => "Kinoteka".into(),
     }
 }
@@ -130,6 +142,21 @@ mod tests {
                        Kinoteka can only play files on this computer or on a mounted drive."
                     .into(),
             }
+        );
+    }
+
+    #[test]
+    fn ac_ui_008_3_title_for_url() {
+        let url = Path::new("https://example.com/f/Ep%201.mkv?t=1");
+        assert_eq!(window_title(Some(url)), "Ep 1.mkv — Kinoteka");
+    }
+
+    #[test]
+    fn ac_ui_008_4_cannot_play_url_shows_whole_url() {
+        let url = "https://example.com/f/Ep%201.mkv?t=1";
+        assert_eq!(
+            cannot_play(Path::new(url), "loading failed"),
+            Message { title: "Can't play this file".into(), text: format!("{url}\n\nmpv says: loading failed") }
         );
     }
 

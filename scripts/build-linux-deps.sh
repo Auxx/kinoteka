@@ -10,7 +10,7 @@
 # Each download is checked against its SHA-256; a mismatch or a failed
 # download stops the script. The script installs nothing on the system: on
 # Ubuntu 24.04 install the packages below first (CI does), on Fedora their
-# -devel counterparts.
+# -devel counterparts (libgnutls28-dev is gnutls-devel).
 
 set -euo pipefail
 # Command substitutions ($(fetch ...)) stop on errors too.
@@ -22,7 +22,7 @@ shopt -s inherit_errexit
 APT_PACKAGES=(
     build-essential pkg-config meson ninja-build nasm python3 curl ca-certificates xz-utils
     libwayland-dev libwayland-bin libxkbcommon-dev libegl-dev libdrm-dev libva-dev
-    libdav1d-dev libass-dev libluajit-5.1-dev zlib1g-dev
+    libdav1d-dev libass-dev libluajit-5.1-dev zlib1g-dev libgnutls28-dev
     libvulkan-dev libexpat1-dev libffi-dev
     libpipewire-0.3-dev libpulse-dev libasound2-dev
 )
@@ -119,6 +119,7 @@ dir=$(fetch ffmpeg)
     ./configure --prefix="$prefix" --libdir="$prefix/lib" \
         --enable-shared --disable-static --disable-programs --disable-doc \
         --enable-libdav1d --enable-vaapi --enable-ffnvcodec --enable-nvdec \
+        --enable-gnutls \
         --extra-ldflags="$LDFLAGS"
     make -j "$jobs"
     make install

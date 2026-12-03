@@ -24,8 +24,10 @@ The **menu bar** at the top of the main window has three menus. Their
 entries, with the mnemonic (`&`) and shortcut each has, are: _(My call.)_
 
 - **`&File`**
-  - **`&Open…`** (`Ctrl+O`): the native file dialog, filtered to video files
-    (REQ-PLAY-001) with an "All files" choice; the chosen file is opened.
+  - **`&Open file…`** (`Ctrl+O`): the native file dialog, filtered to video
+    files (REQ-PLAY-001) with an "All files" choice; the chosen file is
+    opened.
+  - **`Open &URL…`** (`Ctrl+U`): the Open URL dialog (REQ-UI-008).
   - **`&Recent files`** ▸: one entry per file in Recent files
     (REQ-PLAY-005), newest first, showing the file name; then a separator
     and **`&Clear list`**. Disabled when the list is empty.
@@ -165,7 +167,8 @@ window on Wayland (D-1.2).
 | ------------ | --------------------------------------- |
 | Space        | Play/Pause                              |
 | Alt+Enter    | Toggle full screen                      |
-| Ctrl+O       | Open…                                   |
+| Ctrl+O       | Open file…                              |
+| Ctrl+U       | Open URL…                               |
 | F11          | Toggle full screen                      |
 | Esc          | Leave full screen (only in full screen) |
 | Click        | Play/Pause (on the video)               |
@@ -190,16 +193,17 @@ mouse movement and shown again when the mouse moves, as in the prototypes.
   2026-11-30.)
 - **AC-UI-003.3** While a menu is open, keys go to the menu: Space activates
   the highlighted entry, it doesn't play or pause. Shortcuts don't fire while
-  a dialog of Kinoteka's (the file dialog, a message, About) has the focus.
+  a dialog of Kinoteka's (the file dialog, Open URL, a message, About) has
+  the focus.
   _(My call.)_
 - **AC-UI-003.4** No control in the control bar or the full-screen controls
   keeps the focus after a click, so Space after clicking a button or the
   volume slider plays or pauses.
 - **AC-UI-003.5** Alt+Enter and F11 in full screen leave it, and the window
   comes back to the state it had before (normal or maximised).
-- **AC-UI-003.6** Ctrl+O in full screen shows the file dialog above the
-  video; if a platform shows it below the video, Kinoteka leaves full screen
-  first. _(My call.)_
+- **AC-UI-003.6** Ctrl+O in full screen shows the file dialog, and Ctrl+U
+  the Open URL dialog, above the video; if a platform shows one below the
+  video, Kinoteka leaves full screen first. _(My call.)_
 - **AC-UI-003.7** Shortcuts work with any keyboard layout active: Ctrl+O is
   the key marked `O` on a Russian (standard or Mnemonic) or any other
   layout. (Owner report, 2026-11-30.)
@@ -247,7 +251,7 @@ copied, for a bug report. _(My call.)_
 ## REQ-UI-005: Command line
 
 `kinoteka <file>` starts Kinoteka and opens the file through the same route
-as File → Open…, so it resumes (REQ-PLAY-004), goes to the top of Recent
+as File → Open file…, so it resumes (REQ-PLAY-004), goes to the top of Recent
 files (REQ-PLAY-005), and a file that can't be played shows the error
 (REQ-PLAY-008). The packages register Kinoteka as an "Open with" choice for
 video files so that the desktop starts it this way; that is REQ-PKG's part
@@ -258,7 +262,7 @@ _(My call.)_
 **Acceptance criteria**
 
 - **AC-UI-005.1** A file passed on the command line is opened at start as by
-  File → Open…: it resumes at its saved position and goes to the top of
+  File → Open file…: it resumes at its saved position and goes to the top of
   Recent files.
 - **AC-UI-005.2** A path given relative to the current folder, and a path
   with characters that aren't valid Unicode on Linux, opens the right file.
@@ -283,14 +287,14 @@ file of a folder is playing. The file name shows as it is. (Owner request,
 ## REQ-UI-007: Drag and drop
 
 A video file dragged from the file manager and dropped on the video is
-opened as by **File → Open…**. Kinoteka's own drop handling does it, in Qt (D-3.1);
+opened as by **File → Open file…**. Kinoteka's own drop handling does it, in Qt (D-3.1);
 mpv's is off, and `drag-and-drop` in `mpv.conf` is an ignored option
 (REQ-CONF-004). (Owner request, 2026-12-02.)
 
 **Acceptance criteria**
 
 - **AC-UI-007.1** A local file dropped on the video, in the window or in
-  full screen, is opened through the same route as File → Open…: it
+  full screen, is opened through the same route as File → Open file…: it
   resumes (REQ-PLAY-004), goes to the top of Recent files (REQ-PLAY-005),
   sets the title (REQ-UI-006), and shows the error if it can't be played
   (REQ-PLAY-008). The main window is brought forward, so Space works at
@@ -310,7 +314,42 @@ mpv's is off, and `drag-and-drop` in `mpv.conf` is an ignored option
   full-screen controls does nothing. _(My call: the request names the
   video.)_
 - **AC-UI-007.5** In the Flatpak, a dropped file keeps its real path, so its
-  folder list, Previous and Next work as for File → Open….
+  folder list, Previous and Next work as for File → Open file….
+
+## REQ-UI-008: Open URL
+
+**File → Open URL…** plays a direct `http` or `https` link to a video file,
+as a one-off: a URL is not remembered. Web pages (YouTube and the like) are
+not designed for; mpv's youtube-dl support may play them where `yt-dlp` is
+installed, which the README describes. (Owner request, 2026-12-03.)
+
+**Acceptance criteria**
+
+- **AC-UI-008.1** The Open URL dialog is titled `Open URL` and has a `URL:`
+  field and the buttons **Open** and **Cancel**. It opens with the field
+  empty and focused, modal to the main window, as its own window above the
+  video, in full screen too. Open is the default button (Enter) and is
+  disabled while the field is empty or only spaces; Cancel and Escape close
+  the dialog and do nothing else. _(My call.)_
+- **AC-UI-008.2** The text is checked when Open is pressed. Spaces around it
+  are ignored. It must start with `http://` or `https://` (any case),
+  otherwise the error is `The URL must start with http:// or https://.`; it
+  must be a valid URL with a host, otherwise `This isn't a valid URL. Check
+  it for typos.` An error shows under the field; the dialog stays open with
+  the text selected, and editing the text hides the error. _(My call.)_
+- **AC-UI-008.3** A URL that passes the check closes the dialog and plays as
+  a file does: the file playing first has its position saved
+  (REQ-PLAY-004), and the URL becomes the current file. The window title
+  shows the URL's last path segment, decoded and without the query (the
+  host when the path is empty). The URL is not added to Recent files and
+  gets no saved position, saved tracks or saved contrast. Previous and Next
+  are disabled, and at its end Kinoteka stops on the last frame. _(My
+  call.)_
+- **AC-UI-008.4** The dialog checks only the form of the URL. A link that
+  can't be played (not found, no network, not a video) shows the error of
+  REQ-PLAY-008 with the whole URL. _(My call.)_
+- **AC-UI-008.5** The same on Windows and Linux, in all four packages
+  (AC-PKG-001.7).
 
 ## Open questions
 

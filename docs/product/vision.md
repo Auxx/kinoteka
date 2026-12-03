@@ -81,8 +81,9 @@ options it needs to draw the video and handle input, and says which ones.
 
 - **A media library or "home screen".** Kinoteka plays files; it does not
   scan, catalogue or fetch metadata.
-- **Streaming services and network sources** as a feature. Whatever mpv
-  plays may work, but it isn't designed for.
+- **Streaming services** as a feature. Kinoteka opens direct links to video
+  files (**File → Open URL…**); pages such as YouTube may work through
+  mpv's youtube-dl support, but aren't designed for.
 - **mpv's on-screen controller or Lua UIs** (OSC, uosc). Kinoteka's UI is Qt.
 - **Hiding mpv behind a settings window.** `mpv.conf` is the settings.
 

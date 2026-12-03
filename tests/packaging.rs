@@ -112,3 +112,18 @@ fn ac_pkg_001_4_desktop_file_lists_every_video_extensions_mime_types() {
     // The desktop passes the chosen file as the argument (REQ-UI-005).
     assert!(desktop.lines().any(|l| l.starts_with("Exec=") && l.contains("%f")));
 }
+
+const FLATPAK: &str = include_str!("../packaging/flatpak/org.hexmode.Kinoteka.yml");
+
+#[test]
+fn ac_pkg_001_7_linux_ffmpeg_builds_with_gnutls() {
+    let script = include_str!("../scripts/build-linux-deps.sh");
+    assert!(FLATPAK.contains("- --enable-gnutls"));
+    assert!(script.contains("--enable-gnutls") && script.contains("libgnutls28-dev"));
+}
+
+#[test]
+fn ac_pkg_005_2_flatpak_has_network() {
+    let finish = FLATPAK.split("finish-args:").nth(1).unwrap().split("\n\n").next().unwrap();
+    assert!(finish.contains("- --share=network"), "{finish}");
+}

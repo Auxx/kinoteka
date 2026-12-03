@@ -520,6 +520,7 @@ dependencies = [
  "dirs",
  "embed-resource",
  "log",
+ "percent-encoding",
  "pkg-config",
  "qt-build-utils",
  "serde",

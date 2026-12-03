@@ -36,11 +36,16 @@ ApplicationWindow {
             title: qsTr("&File")
             onClosed: mainWindow.menuClosedAt = Date.now()
             Action {
-                text: qsTr("&Open…")
+                text: qsTr("&Open file…")
                 // Handed to the full-screen Shortcut below while the menu
                 // bar is hidden.
                 shortcut: mpvPlayer.fullscreen ? "" : "Ctrl+O"
                 onTriggered: fileDialog.open()
+            }
+            Action {
+                text: qsTr("Open &URL…")
+                shortcut: mpvPlayer.fullscreen ? "" : "Ctrl+U"
+                onTriggered: openUrlDialog.open()
             }
             PopupMenu {
                 id: recentMenu
@@ -228,6 +233,11 @@ ApplicationWindow {
         id: errorDialog
         ownerWindow: mainWindow
     }
+    OpenUrlDialog {
+        id: openUrlDialog
+        ownerWindow: mainWindow
+        player: mpvPlayer
+    }
     Connections {
         target: mpvPlayer
         function onErrorOccurred(title, text) {
@@ -244,7 +254,7 @@ ApplicationWindow {
             qsTr("Video files (%1)").arg(mpvPlayer.videoPatterns.join(" ")),
             qsTr("All files (*)")
         ]
-        onAccepted: mpvPlayer.openUrl(selectedFile.toString())
+        onAccepted: mpvPlayer.openFileUrl(selectedFile.toString())
     }
 
     ColumnLayout {
@@ -388,13 +398,19 @@ ApplicationWindow {
         autoRepeat: false
         onActivated: mpvPlayer.toggleFullscreen()
     }
-    // Ctrl+O is the File → Open action's while the menu bar shows; in full
-    // screen the menu bar is hidden, so this one takes over. Never both at
-    // once: two shortcuts with the same keys in one window block each other.
+    // Ctrl+O and Ctrl+U are the File → Open file and Open URL actions' while
+    // the menu bar shows; in full screen the menu bar is hidden, so these take
+    // over. Never both at once: two shortcuts with the same keys in one window
+    // block each other.
     Shortcut {
         sequence: "Ctrl+O"
         enabled: mpvPlayer.fullscreen
         onActivated: fileDialog.open()
+    }
+    Shortcut {
+        sequence: "Ctrl+U"
+        enabled: mpvPlayer.fullscreen
+        onActivated: openUrlDialog.open()
     }
     Shortcut {
         sequence: "Esc"
