@@ -74,5 +74,7 @@ fn run() -> i32 {
     use cxx_qt_lib::QString;
     use kinoteka::bridge::{app::quick_style, linux_app::ffi::kinoteka_exec};
 
-    kinoteka_exec(&QString::from(MAIN_QML), &QString::from(&quick_style()))
+    let style = quick_style();
+    log::info!("Qt Quick style = {style}");
+    kinoteka_exec(&QString::from(MAIN_QML), &QString::from(&style))
 }

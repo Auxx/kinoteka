@@ -30,6 +30,14 @@ explicitly confirmed; they can be revisited cheaply.
   can't position top-level windows. (Linux prototype, 2026-11-29; see
   `docs/prototype/linux-prototype-report.md`.)
 
+- **D-1.3** On Linux, when KDE's widget style is **Union** (`widgetStyle`
+  in the `[KDE]` group of `kdeglobals`) and its Qt Quick style
+  **`org.kde.union`** is installed, Kinoteka uses that style instead of
+  `org.kde.desktop`: `org.kde.desktop` draws Union's text fields with no
+  background and no focus line. Any other widget style keeps
+  `org.kde.desktop`, and `QT_QUICK_CONTROLS_STYLE` still wins (so the
+  AppImage keeps Fusion, D-4.2). (Owner decision, 2026-12-03.)
+
 ## D-2: Video output
 
 - **D-2.1** On Linux, the video is a **child window (`wl_subsurface`) that
@@ -115,7 +123,8 @@ requirements are in [packages](../requirements/packages.md).
 ## Consequences for the architecture
 
 - The UI layer is Qt Quick with the platform's Qt Quick Controls style
-  (FluentWinUI3 on Windows, `org.kde.desktop` on KDE), selected through
+  (FluentWinUI3 on Windows, `org.kde.desktop` on KDE, `org.kde.union` with
+  KDE's Union widget style, D-1.3), selected through
   `QQuickStyle` before QML loads.
 - Overlays over the video (full-screen controls, menus, future OSD-like UI)
   are designed as separate windows from the start (D-1.2): top-level owned
