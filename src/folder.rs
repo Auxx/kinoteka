@@ -6,6 +6,8 @@ use std::cmp::Ordering;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
+use crate::paths::is_url;
+
 /// The video files directly in `dir`, in natural order; empty when the folder
 /// can't be read (REQ-PLAY-001). The folder is read on every call.
 pub fn folder_list(dir: &Path) -> Vec<PathBuf> {
@@ -41,8 +43,11 @@ pub struct Neighbours {
 
 /// The video files sorting just before and after `current` in its folder's
 /// list, read now (REQ-PLAY-001, REQ-PLAY-002). `current` need not be on the
-/// list, nor exist.
+/// list, nor exist. A URL has no folder (AC-UI-008.3).
 pub fn neighbours(current: &Path) -> Neighbours {
+    if is_url(&current.to_string_lossy()) {
+        return Neighbours::default();
+    }
     let (Some(dir), Some(name)) = (current.parent(), current.file_name()) else {
         return Neighbours::default();
     };
@@ -225,6 +230,12 @@ fn compare_text(x: &str, y: &str) -> TextOrdering {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ac_ui_008_3_url_has_no_neighbours() {
+        let n = neighbours(Path::new("https://example.com/films/a.mkv"));
+        assert!(n.previous.is_none() && n.next.is_none());
+    }
 
     fn sorted(names: &[&str]) -> Vec<String> {
         let mut v: Vec<&str> = names.to_vec();
