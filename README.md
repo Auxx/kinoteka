@@ -154,7 +154,9 @@ The Flatpak may use Wayland (no X11), the GPU, audio, and **read the whole
 file system, read-only** (`--filesystem=host:ro`): Previous, Next and
 auto-advance move through the other videos in the folder of the file you
 open, and a sandbox that could read only the file you picked couldn't list
-them. It can't write anywhere outside its own folders. It also keeps the KDE
+them. When the file dialog hands Kinoteka a document-portal path
+(`/run/user/<uid>/doc/…`), Kinoteka asks the portal for the file's real path
+and opens that. It can't write anywhere outside its own folders. It also keeps the KDE
 runtime's default permissions for the colour scheme (reading `kdeglobals`,
 listening for theme changes).
 

@@ -194,7 +194,13 @@ Publishing on Flathub is out of scope. _(My call.)_
   else. _(My call.)_
 - **AC-PKG-005.3** A file opened from anywhere the user can read, by any
   route, plays, and Previous and Next move through its folder list
-  (REQ-PLAY-001, REQ-PLAY-002).
+  (REQ-PLAY-001, REQ-PLAY-002) A file the document portal hands over as
+  `/run/user/<uid>/doc/<id>/<name>` (the file dialog may, since the sandbox
+  can't write the file) is opened by its real path, which the portal's
+  `GetHostPaths` gives, when the sandbox can read it: the folder list,
+  Recent files and the saved position all use the real path. When the
+  portal can't say or the real path can't be read (it is in `/tmp`), the
+  file plays alone, with Previous and Next disabled. _(My call.)_
 - **AC-PKG-005.4** Installed with `flatpak install` from the bundle,
   Kinoteka runs on current Fedora with KDE Plasma and plays HDR on an HDR
   display as the development build does (D-2.2).
