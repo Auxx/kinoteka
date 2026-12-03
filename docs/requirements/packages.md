@@ -55,6 +55,9 @@ identity instead (REQ-PKG-003). The development KWin rule
   check (REQ-REL-005) covers every file in the repository that states it.
 - **AC-PKG-001.6** Each package has Kinoteka's icon: in the Start menu or the
   application launcher, on the window and in the "Open with" list.
+- **AC-PKG-001.7** Each package plays `http` and `https` links (REQ-UI-008):
+  on Linux, FFmpeg is built with GnuTLS. Certificates are checked only when
+  `mpv.conf` sets `tls-verify=yes`, as in mpv. (Owner request, 2026-12-03.)
 
 ## REQ-PKG-002: NSIS installer
 
@@ -170,7 +173,7 @@ changed blocks. Kinoteka itself has no update UI in the MVP (D-4.6).
   with no newer release, the tool reports it up to date and changes nothing.
 - **AC-PKG-004.8** Kinoteka does not check for updates or download anything
   by itself. _(My call: D-4.6.)_
-- **AC-PKG-004.9** **File → Open…** in the AppImage shows the desktop's own
+- **AC-PKG-004.9** **File → Open file…** in the AppImage shows the desktop's own
   file dialog through the XDG desktop portal (KDE's on Plasma, GNOME's on
   GNOME), through the bundled Qt's `xdgdesktopportal` platform theme; the
   chosen file opens with its real path, so its folder list works. Without a
@@ -190,8 +193,8 @@ Publishing on Flathub is out of scope. _(My call.)_
   style.
 - **AC-PKG-005.2** Its permissions are Wayland (no X11 socket and no X11
   fallback), the GPU (`--device=dri`), audio (PulseAudio, which PipeWire
-  serves), and read-only access to the whole file system (D-4.5); nothing
-  else. _(My call.)_
+  serves), read-only access to the whole file system (D-4.5), and the
+  network, for Open URL (REQ-UI-008); nothing else. _(My call.)_
 - **AC-PKG-005.3** A file opened from anywhere the user can read, by any
   route, plays, and Previous and Next move through its folder list
   (REQ-PLAY-001, REQ-PLAY-002) A file the document portal hands over as

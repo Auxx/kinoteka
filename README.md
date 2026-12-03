@@ -150,8 +150,8 @@ On NVIDIA, hardware decoding (`nvdec`) needs the Flatpak NVIDIA driver
 extension matching your driver (`flatpak list` shows
 `org.freedesktop.Platform.GL.nvidia-…`); `flatpak update` installs it.
 
-The Flatpak may use Wayland (no X11), the GPU, audio, and **read the whole
-file system, read-only** (`--filesystem=host:ro`): Previous, Next and
+The Flatpak may use Wayland (no X11), the GPU, audio, the network (for
+**File → Open URL…**), and **read the whole file system, read-only** (`--filesystem=host:ro`): Previous, Next and
 auto-advance move through the other videos in the folder of the file you
 open, and a sandbox that could read only the file you picked couldn't list
 them. When the file dialog hands Kinoteka a document-portal path
@@ -190,6 +190,22 @@ builds the pinned libraries (below) with the same options as
 extension. Cargo downloads the crates during the build, which Flathub
 wouldn't allow. The release build builds the bundle in Flathub's KDE
 container.
+
+## Opening links
+
+**File → Open URL…** (`Ctrl+U`) plays a direct `http` or `https` link to a
+video file, such as `https://example.com/film.mkv`, in every package. A link
+is a one-off: it isn't added to Recent files and doesn't resume where you
+stopped.
+
+Web pages (YouTube and the like) aren't supported. mpv's youtube-dl support
+is on, though, so a page may play when [`yt-dlp`](https://github.com/yt-dlp/yt-dlp)
+is on your `PATH`, or when `mpv.conf` points at it with
+`script-opts=ytdl_hook-ytdl_path=<path to yt-dlp>`. This doesn't work in the
+Flatpak, whose sandbox can't run a `yt-dlp` installed on your system.
+
+As in mpv, HTTPS certificates aren't checked by default; add
+`tls-verify=yes` to `mpv.conf` to check them.
 
 ## Linux (Fedora, KDE Plasma on Wayland)
 

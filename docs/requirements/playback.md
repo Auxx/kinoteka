@@ -12,9 +12,9 @@ not how they look. Kinoteka's state is stored in `state.json` in the data
 folder (REQ-CONF-001). Points marked _(My call.)_ come from the MVP with that
 mark, or were decided while writing this file.
 
-Throughout, a file is **opened** by any of these routes: **File → Open…**, an
-entry in **Recent files**, Previous, Next, auto-advance, the command line, or
-a drop on the video (REQ-UI-007).
+Throughout, a file is **opened** by any of these routes: **File → Open
+file…**, an entry in **Recent files**, Previous, Next, auto-advance, the
+command line, or a drop on the video (REQ-UI-007).
 Every path Kinoteka keeps is first made absolute (`std::path::absolute`) and
 then has its `.` and `..` parts removed lexically, so `~/films/x/../a.mkv` is
 kept as `~/films/a.mkv`. Two such paths name the same file when they are
@@ -152,7 +152,7 @@ Positions are kept only for the files in Recent files
 
 **Acceptance criteria**
 
-- **AC-PLAY-004.1** A file opened by any route (Open…, Recent files,
+- **AC-PLAY-004.1** A file opened by any route (Open file…, Recent files,
   Previous, Next, auto-advance, the command line, a drop on the video) that
   has a saved position
   starts at that position, with no prompt. Opening the file that is playing
