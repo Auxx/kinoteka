@@ -62,7 +62,6 @@ Window {
             placeholderText: "https://"
             onTextEdited: dialog.error = ""
             onAccepted: dialog.tryOpen()
-            Keys.onEscapePressed: dialog.close()
         }
 
         // Always one line tall, so an error doesn't resize the window.
@@ -89,13 +88,25 @@ Window {
                 highlighted: true
                 enabled: field.text.trim().length > 0
                 DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+                // Qt Quick buttons press on Space only; Enter on a focused
+                // button does what the button says, as in KDE and Windows.
+                Keys.onReturnPressed: dialog.tryOpen()
+                Keys.onEnterPressed: dialog.tryOpen()
             }
             Button {
                 text: qsTr("Cancel")
                 DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+                Keys.onReturnPressed: dialog.close()
+                Keys.onEnterPressed: dialog.close()
             }
             onAccepted: dialog.tryOpen()
             onRejected: dialog.close()
         }
+    }
+
+    // Wherever the focus is in the dialog (AC-UI-008.1).
+    Shortcut {
+        sequence: "Esc"
+        onActivated: dialog.close()
     }
 }
