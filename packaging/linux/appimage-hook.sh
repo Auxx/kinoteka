@@ -8,10 +8,11 @@
 export QT_QPA_PLATFORM=wayland
 
 # Fusion, unless the user picked another style (AC-PKG-004.3).
-# org.kde.desktop is part of KDE Frameworks, built against the host's Qt, so
-# the bundled Qt can't load it: Fusion replaces it too.
+# KDE's styles (org.kde.desktop, and org.kde.union for the Union widget
+# style, D-1.3) are built against the host's Qt, so the bundled Qt can't load
+# them: Fusion replaces them too.
 case "${QT_QUICK_CONTROLS_STYLE:-}" in
-    "" | org.kde.desktop) export QT_QUICK_CONTROLS_STYLE=Fusion ;;
+    "" | org.kde.desktop | org.kde.union) export QT_QUICK_CONTROLS_STYLE=Fusion ;;
 esac
 
 # Plugins and QML modules come from the AppImage only (its qt.conf).
