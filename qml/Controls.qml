@@ -18,6 +18,9 @@ ColumnLayout {
     Slider {
         id: seekBar
         Layout.fillWidth: true
+        // In line with the row of buttons below.
+        Layout.leftMargin: 8
+        Layout.rightMargin: 8
         from: 0
         to: Math.max(root.player.duration, 1)
         enabled: root.player.seekable

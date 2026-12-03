@@ -358,6 +358,9 @@ ApplicationWindow {
             // still reach the DropArea, as nothing here accepts them.
             Loader {
                 anchors.fill: parent
+                // A window shorter than the screen cuts it off here, not
+                // over the menu bar or the control bar.
+                clip: true
                 active: mpvPlayer.welcome
                 sourceComponent: WelcomeScreen {
                     player: mpvPlayer
@@ -367,11 +370,19 @@ ApplicationWindow {
             }
         }
 
-        Controls {
-            id: controls
+        // The theme's background, so nothing under the bar shows through it
+        // in a small window.
+        Rectangle {
             Layout.fillWidth: true
+            implicitHeight: controls.implicitHeight
             visible: !mpvPlayer.fullscreen
-            player: mpvPlayer
+            color: palette.window
+
+            Controls {
+                id: controls
+                anchors.fill: parent
+                player: mpvPlayer
+            }
         }
     }
 

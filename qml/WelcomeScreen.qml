@@ -35,7 +35,8 @@ Item {
     ColumnLayout {
         id: column
         anchors.centerIn: parent
-        width: Math.min(root.width - 2 * root.margin, 560)
+        // Long names and paths are elided; the tooltip shows them whole.
+        width: Math.min(root.width - 2 * root.margin, 500)
         // Shorter than it wants in a short window: the list gives way first.
         height: Math.min(implicitHeight, root.height - 2 * root.margin)
         spacing: 12
