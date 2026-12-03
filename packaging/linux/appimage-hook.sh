@@ -18,6 +18,11 @@ esac
 unset QT_PLUGIN_PATH QT_QPA_PLATFORM_PLUGIN_PATH QML_IMPORT_PATH QML2_IMPORT_PATH \
     QT_QPA_PLATFORMTHEME QT_STYLE_OVERRIDE
 
+# The bundled Qt's portal theme, so that the file dialog is the desktop's own
+# through the XDG desktop portal (AC-PKG-004.9). Qt picks it by itself only
+# inside Flatpak and Snap; without a running portal, Qt's own dialog is shown.
+export QT_QPA_PLATFORMTHEME=xdgdesktopportal
+
 # libva is the host's, so that its VA drivers load (they export only the
 # init function of the libva they were built for). A host without all of
 # libva (a fresh Ubuntu desktop has none) gets the bundled copies instead,
