@@ -39,6 +39,9 @@ pub mod ffi {
         /// `mpv_handle*` that outlives the surface.
         unsafe fn kinoteka_video_create(item: *mut QQuickItem, mpv_handle: usize) -> UniquePtr<KinotekaVideoSurface>;
 
+        /// Shows the surface, hidden since its creation (REQ-UI-009).
+        fn kinoteka_video_show(s: Pin<&mut KinotekaVideoSurface>);
+
         /// Places the surface, in logical pixels of the main window.
         fn kinoteka_video_set_geometry(s: Pin<&mut KinotekaVideoSurface>, x: f64, y: f64, w: f64, h: f64);
 

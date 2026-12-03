@@ -200,6 +200,7 @@ use crate::app_dirs;
 #[cfg(target_os = "linux")]
 use crate::bridge::video::ffi::{
     KinotekaVideoSurface, VideoColorSpec, kinoteka_video_create, kinoteka_video_set_color, kinoteka_video_set_geometry,
+    kinoteka_video_show,
 };
 use crate::cli::options;
 #[cfg(target_os = "linux")]
@@ -1108,6 +1109,20 @@ impl qobject::Player {
     fn end_welcome(mut self: Pin<&mut Self>) {
         self.as_mut().rust_mut().welcome = false;
         self.as_mut().welcome_changed();
+        self.as_mut().show_video();
+    }
+
+    /// Shows the native video window, hidden since it was created.
+    #[allow(unused_mut)]
+    fn show_video(mut self: Pin<&mut Self>) {
+        #[cfg(windows)]
+        if let Some(host) = &self.host {
+            host.show();
+        }
+        #[cfg(target_os = "linux")]
+        if let Some(video) = self.as_mut().rust_mut().video.as_mut() {
+            kinoteka_video_show(video.pin_mut());
+        }
     }
 }
 

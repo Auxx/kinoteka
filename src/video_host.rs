@@ -6,8 +6,8 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{BLACK_BRUSH, GetStockObject, HBRUSH};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, HTTRANSPARENT, HWND_TOP, RegisterClassW, SWP_NOACTIVATE,
-    SetWindowPos, WINDOW_EX_STYLE, WM_NCHITTEST, WNDCLASSW, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_VISIBLE,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, HTTRANSPARENT, HWND_TOP, RegisterClassW, SW_SHOWNA, SWP_NOACTIVATE,
+    SetWindowPos, ShowWindow, WINDOW_EX_STYLE, WM_NCHITTEST, WNDCLASSW, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS,
 };
 use windows::core::{PCWSTR, w};
 
@@ -29,7 +29,9 @@ pub struct VideoHost {
 }
 
 impl VideoHost {
-    /// Creates a black child window of `parent_hwnd`.
+    /// Creates a black child window of `parent_hwnd`, hidden until
+    /// [`VideoHost::show`]: the welcome screen is under it until the first
+    /// file loads (REQ-UI-009).
     pub fn new(parent_hwnd: u64) -> Result<VideoHost, String> {
         static REGISTER: Once = Once::new();
         // SAFETY: plain Win32 calls with valid arguments.
@@ -49,7 +51,7 @@ impl VideoHost {
                 WINDOW_EX_STYLE(0),
                 CLASS,
                 w!(""),
-                WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN,
+                WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN,
                 0,
                 0,
                 1,
@@ -66,6 +68,15 @@ impl VideoHost {
 
     pub fn hwnd(&self) -> u64 {
         self.hwnd.0 as u64
+    }
+
+    /// Shows the window, without activating it. `set_rect` keeps a hidden
+    /// window hidden, so it appears where the video area is.
+    pub fn show(&self) {
+        // SAFETY: our own window handle.
+        unsafe {
+            let _ = ShowWindow(self.hwnd, SW_SHOWNA);
+        }
     }
 
     /// Moves/resizes the window, in physical pixels relative to the parent.
@@ -89,7 +100,48 @@ impl Drop for VideoHost {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WS_OVERLAPPEDWINDOW};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GWL_STYLE, GetWindowLongW, IsWindowVisible, SendMessageW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+    };
+
+    fn top_window() -> HWND {
+        // SAFETY: a plain Win32 call; the caller destroys the window.
+        unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                w!("STATIC"),
+                w!(""),
+                WS_OVERLAPPEDWINDOW,
+                0,
+                0,
+                100,
+                100,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap()
+        }
+    }
+
+    /// The video host is hidden until the first file loads (AC-UI-009.1).
+    #[test]
+    fn ac_ui_009_1_host_starts_hidden() {
+        let top = top_window();
+        let host = VideoHost::new(top.0 as u64).unwrap();
+        let hwnd = HWND(host.hwnd() as *mut _);
+        // SAFETY: plain Win32 calls on windows this test owns.
+        unsafe {
+            assert_eq!(GetWindowLongW(hwnd, GWL_STYLE) as u32 & WS_VISIBLE.0, 0);
+            assert!(!IsWindowVisible(hwnd).as_bool());
+            host.show();
+            // The parent is never shown, so the style bit, not IsWindowVisible.
+            assert_ne!(GetWindowLongW(hwnd, GWL_STYLE) as u32 & WS_VISIBLE.0, 0);
+            drop(host);
+            let _ = DestroyWindow(top);
+        }
+    }
 
     /// Mouse input over the video reaches the Qt window under the host:
     /// the host is transparent to hit testing (D-3.1).
