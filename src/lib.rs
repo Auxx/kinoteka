@@ -21,6 +21,7 @@ pub mod state;
 pub mod tracks;
 #[cfg(windows)]
 pub mod video_host;
+pub mod web_url;
 
 /// Kinoteka's version, from `Cargo.toml` (REQ-REL-005): the startup log
 /// line and the About window (REQ-UI-004).
