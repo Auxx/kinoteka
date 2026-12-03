@@ -101,7 +101,7 @@ impl Drop for VideoHost {
 mod tests {
     use super::*;
     use windows::Win32::UI::WindowsAndMessaging::{
-        GWL_STYLE, GetWindowLongW, IsWindowVisible, SendMessageW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+        GWL_STYLE, GetWindowLongW, SendMessageW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
     };
 
     fn top_window() -> HWND {
@@ -134,9 +134,9 @@ mod tests {
         // SAFETY: plain Win32 calls on windows this test owns.
         unsafe {
             assert_eq!(GetWindowLongW(hwnd, GWL_STYLE) as u32 & WS_VISIBLE.0, 0);
-            assert!(!IsWindowVisible(hwnd).as_bool());
             host.show();
-            // The parent is never shown, so the style bit, not IsWindowVisible.
+            // The parent is never shown, so the style bit tells, not
+            // IsWindowVisible.
             assert_ne!(GetWindowLongW(hwnd, GWL_STYLE) as u32 & WS_VISIBLE.0, 0);
             drop(host);
             let _ = DestroyWindow(top);

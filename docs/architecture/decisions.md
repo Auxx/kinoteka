@@ -36,7 +36,10 @@ explicitly confirmed; they can be revisited cheaply.
   `org.kde.desktop`: `org.kde.desktop` draws Union's text fields with no
   background and no focus line. Any other widget style keeps
   `org.kde.desktop`, and `QT_QUICK_CONTROLS_STYLE` still wins (so the
-  AppImage keeps Fusion, D-4.2). (Owner decision, 2026-12-03.)
+  AppImage keeps Fusion, D-4.2). The Flatpak reads its own sandboxed
+  `kdeglobals`, not the user's, so it keeps `org.kde.desktop`. If the chosen
+  style fails to load, Kinoteka starts again with `org.kde.desktop`. (Owner
+  decision, 2026-12-03.)
 
 ## D-2: Video output
 
@@ -133,8 +136,9 @@ requirements are in [packages](../requirements/packages.md).
   Windows implementation (child HWND, `wid`) and a Wayland one (child
   `QWindow`, render API, own EGL, colour tagging).
 - The Qt Quick Controls style is chosen per package on Linux (D-4.2):
-  `org.kde.desktop` in development builds and the Flatpak, Fusion in the
-  AppImage, set by the AppImage's launch hook rather than in code.
+  `org.kde.desktop` in development builds and the Flatpak, or
+  `org.kde.union` with KDE's Union widget style (D-1.3), chosen in code;
+  Fusion in the AppImage, set by its launch hook.
 - On Linux the build links against a prefix of pinned libraries (D-4.1)
   instead of the system's libmpv; `build.rs` takes that prefix from the
   environment, and the Flatpak manifest builds the same pins (REQ-PKG-006).

@@ -124,7 +124,9 @@ Item {
         readonly property int nameStart: Math.max(modelData.lastIndexOf("/"),
             Qt.platform.os === "windows" ? modelData.lastIndexOf("\\") : -1)
         readonly property string fileName: modelData.substring(nameStart + 1)
-        readonly property string folder: nameStart > 0 ? modelData.substring(0, nameStart) : modelData.substring(0, 1)
+        // The root keeps its separator: `/`, and `C:\` rather than `C:`.
+        readonly property string folder: nameStart > 0 && modelData.charAt(nameStart - 1) !== ":"
+            ? modelData.substring(0, nameStart) : modelData.substring(0, nameStart + 1)
 
         focusPolicy: Qt.NoFocus
 

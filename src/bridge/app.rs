@@ -46,6 +46,17 @@ pub fn quick_style() -> String {
     linux_style(None, widget_style.as_deref(), union)
 }
 
+/// The style to start again with if `style` fails to load: `DEFAULT_STYLE`
+/// when Kinoteka picked another itself, none when the user set
+/// `QT_QUICK_CONTROLS_STYLE` or the default already failed.
+pub fn fallback_style(style: &str) -> String {
+    fallback_for(style, std::env::var_os("QT_QUICK_CONTROLS_STYLE").is_some())
+}
+
+fn fallback_for(style: &str, user_set: bool) -> String {
+    if user_set || style == DEFAULT_STYLE { String::new() } else { DEFAULT_STYLE.into() }
+}
+
 /// The Qt Quick Controls style on Linux: `env` if set; Union's own style
 /// when KDE's widget style is Union and that style is installed, since
 /// `org.kde.desktop` draws Union's text fields without a background or a
@@ -124,6 +135,15 @@ mod tests {
     fn other_widget_styles_keep_kde_desktop() {
         assert_eq!(linux_style(None, Some("Breeze"), true), "org.kde.desktop");
         assert_eq!(linux_style(None, None, true), "org.kde.desktop");
+    }
+
+    /// A style Kinoteka picked itself falls back to the default; the default
+    /// and a style the user set don't, so starting again can't loop.
+    #[test]
+    fn only_a_picked_style_falls_back() {
+        assert_eq!(fallback_for("org.kde.union", false), DEFAULT_STYLE);
+        assert_eq!(fallback_for(DEFAULT_STYLE, false), "");
+        assert_eq!(fallback_for("org.kde.union", true), "");
     }
 
     #[test]
