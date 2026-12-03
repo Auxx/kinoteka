@@ -112,11 +112,13 @@ focus, so a shortcut like Space always reaches Kinoteka (REQ-UI-003).
 _(My call.)_
 
 In full screen the control bar is replaced by the **full-screen controls**:
-the same bar, over the bottom of the video. They are collapsed to a thin,
-almost invisible strip at the bottom edge until the mouse enters it, expand
-while the mouse is over them, and collapse when it leaves, with no time-out;
-a drag of the seek bar or the volume slider keeps them open until the button
-is released. (Owner decision at the Windows prototype's checkpoint 3.) They
+the same bar, over the bottom of the video. They are hidden until the mouse
+enters the area at the bottom edge where the bar shows, which is as tall as
+the bar; they fade in while the mouse is over them and fade out when it
+leaves, with no time-out; a drag of the seek bar or the volume slider keeps
+them open until the button is released. (Owner decision at the Windows
+prototype's checkpoint 3; the hover area was a 12 px strip until the owner
+found it too hard to hit, and the fade was added at the same time.) They
 are a separate top-level window on Windows and a child window of the main
 window on Wayland (D-1.2).
 
@@ -151,10 +153,11 @@ window on Wayland (D-1.2).
   Kinoteka's bundled Breeze copy is used. No button is ever blank.
 - **AC-UI-002.8** Tooltips appear above the video, in the window and in
   full screen (D-1.2).
-- **AC-UI-002.9** In full screen, the full-screen controls are collapsed
-  until the mouse enters the strip at the bottom edge, and collapse when it
-  leaves; a drag on the seek bar or the volume slider that ends outside them
-  collapses them only once the button is released.
+- **AC-UI-002.9** In full screen, the full-screen controls are hidden until
+  the mouse enters the area at the bottom edge they show in, which is as tall
+  as the control bar, and hide when it leaves, fading in and out; a drag on
+  the seek bar or the volume slider that ends outside them hides them only
+  once the button is released.
 
 ## REQ-UI-003: Keyboard and mouse
 

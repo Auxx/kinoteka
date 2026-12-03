@@ -135,8 +135,8 @@ the video (REQ-UI-002). _Avoid_ toolbar, transport bar, OSC.
 
 **Full-screen controls**
 : The control bar in full screen: a separate window over the bottom of the
-video, collapsed to a thin strip until the mouse enters it (REQ-UI-002).
-_Avoid_ overlay (in prose), OSD, OSC.
+video, as tall as the control bar and hidden until the mouse enters it,
+fading in and out (REQ-UI-002). _Avoid_ overlay (in prose), OSD, OSC.
 
 **About window**
 : The non-modal window from **Help → About Kinoteka** with Kinoteka's and
