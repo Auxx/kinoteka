@@ -46,7 +46,7 @@ install)
     w wmclassmatch 1        # exact match
     w wmclasscomplete false
     w screen "$screen"
-    w screenrule 2          # force
+    w screenrule 3          # apply initially: the window can still be moved
     set_rules add
     reconfigure
     echo "KWin rule installed (screen $screen)."
@@ -61,9 +61,11 @@ remove)
     echo "KWin rule removed."
     ;;
 status)
-    # A rule from before the app ID changed doesn't count.
+    # A rule from before the app ID changed doesn't count, nor one that
+    # forces the screen (2), which pulled the window back to it after every move.
     rules | tr ',' '\n' | grep -q -x "$GROUP" &&
-        [ "$(kreadconfig6 --file "$FILE" --group "$GROUP" --key wmclass)" = "$APP_ID" ]
+        [ "$(kreadconfig6 --file "$FILE" --group "$GROUP" --key wmclass)" = "$APP_ID" ] &&
+        [ "$(kreadconfig6 --file "$FILE" --group "$GROUP" --key screenrule)" = 3 ]
     ;;
 *)
     echo "usage: $0 install [SCREEN] | remove | status" >&2

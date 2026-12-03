@@ -260,7 +260,9 @@ platforms together: here and in `third_party/libmpv.toml` (Windows, see
 ### KWin rule for development
 
 Wayland apps can't choose their own monitor, so a KWin window rule opens
-Kinoteka on the secondary monitor during development. `scripts/run.sh` refuses
+Kinoteka on the secondary monitor during development. It applies only when the
+window opens, so the window can still be moved to another monitor; an older
+rule that forced the monitor is out of date. `scripts/run.sh` refuses
 to start without it. The rule matches only windows whose app ID is exactly
 `org.hexmode.Kinoteka`, and lives in `~/.config/kwinrulesrc` as the group
 `[kinoteka-dev]`. A rule installed before the app ID changed from `kinoteka`
