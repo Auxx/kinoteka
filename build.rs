@@ -76,10 +76,13 @@ fn main() {
         // QApplication: the org.kde.desktop style draws through QStyle.
         builder = builder
             .qt_module("Widgets")
-            .files(["src/bridge/linux_app.rs", "src/bridge/video.rs"])
+            // The document portal's real paths (src/bridge/portal.rs).
+            .qt_module("DBus")
+            .files(["src/bridge/linux_app.rs", "src/bridge/video.rs", "src/bridge/portal.rs"])
             .cpp_file("cpp/app.cpp")
             .cpp_file("cpp/video_surface.cpp")
-            .cpp_file("cpp/color_surface.cpp");
+            .cpp_file("cpp/color_surface.cpp")
+            .cpp_file("cpp/portal.cpp");
     }
     builder.build();
 

@@ -707,6 +707,10 @@ impl qobject::Player {
     /// (REQ-PLAY-004, REQ-PLAY-005). Reopening the file that is playing
     /// restarts it where it is.
     fn open_path(mut self: Pin<&mut Self>, path: PathBuf) {
+        // A document-portal path becomes the real one, so the folder list,
+        // Recent files and the saved position use it (AC-PKG-005.3).
+        #[cfg(target_os = "linux")]
+        let path = crate::bridge::portal::host_path(path);
         let path = std::path::absolute(&path).unwrap_or(path);
         self.as_mut().record_stop(false);
         let start = self.app_state.resume_position(&path);
