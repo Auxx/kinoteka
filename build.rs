@@ -30,6 +30,7 @@ fn main() {
         "qml/TrackItem.qml",
         "qml/About.qml",
         "qml/WelcomeScreen.qml",
+        "qml/PlainToolTip.qml",
     ]))
     // The control bar's fallback icons, next to the QML files that use them
     // (`icons/<name>.svg` relative to `Controls.qml`).

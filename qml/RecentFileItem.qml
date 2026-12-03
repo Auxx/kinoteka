@@ -26,19 +26,11 @@ MenuItem {
     // The full path tells files with the same name apart; its own window, or
     // the menu's window clips it.
     readonly property alias pathToolTip: pathToolTip
-    ToolTip {
+    PlainToolTip {
         id: pathToolTip
         popupType: Popup.Window
         visible: item.hovered
         delay: 500
         text: item.modelData
-        // The path as it is, never markup.
-        contentItem: Label {
-            text: pathToolTip.text
-            textFormat: Text.PlainText
-            font: pathToolTip.font
-            wrapMode: Text.Wrap
-            color: pathToolTip.palette.toolTipText
-        }
     }
 }

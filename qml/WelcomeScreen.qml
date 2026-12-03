@@ -155,19 +155,11 @@ Item {
             Qt.callLater(() => root.player.openRecent(i))
         }
 
-        // The full path, as it is, never markup.
-        ToolTip {
-            id: pathToolTip
+        // The full path.
+        PlainToolTip {
             visible: row.hovered
             delay: 500
             text: row.modelData
-            contentItem: Label {
-                text: pathToolTip.text
-                textFormat: Text.PlainText
-                font: pathToolTip.font
-                wrapMode: Text.Wrap
-                color: pathToolTip.palette.toolTipText
-            }
         }
     }
 }
