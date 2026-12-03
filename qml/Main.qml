@@ -266,7 +266,8 @@ ApplicationWindow {
             id: videoArea
             Layout.fillWidth: true
             Layout.fillHeight: true
-            color: "black"
+            // The theme's background under the welcome screen (REQ-UI-009).
+            color: mpvPlayer.welcome ? palette.window : "black"
 
             function syncVideoRect() {
                 if (!mainWindow.contentItem)
@@ -288,7 +289,9 @@ ApplicationWindow {
             // (AC-UI-003.9). A press and drag is no tap (DragThreshold).
             // A press while a menu is open, or just after one closed, closed
             // that menu: its tap does nothing (AC-UI-003.9).
+            // Not on the welcome screen (AC-UI-009.6).
             TapHandler {
+                enabled: !mpvPlayer.welcome
                 property bool closedMenu: false
                 onPressedChanged: if (pressed)
                     closedMenu = fileMenu.visible || playMenu.visible || helpMenu.visible
@@ -331,7 +334,7 @@ ApplicationWindow {
                 acceptedButtons: Qt.NoButton
                 hoverEnabled: true
                 property bool idle: false
-                cursorShape: mpvPlayer.fullscreen && idle ? Qt.BlankCursor : Qt.ArrowCursor
+                cursorShape: mpvPlayer.fullscreen && idle && !mpvPlayer.welcome ? Qt.BlankCursor : Qt.ArrowCursor
                 onPositionChanged: {
                     idle = false
                     cursorTimer.restart()
@@ -347,6 +350,19 @@ ApplicationWindow {
                     function onFullscreenChanged() {
                         cursorArea.idle = false
                     }
+                }
+            }
+
+            // Until the first file loads (REQ-UI-009). Above the mouse
+            // areas, so its buttons and rows get hover and clicks; drops
+            // still reach the DropArea, as nothing here accepts them.
+            Loader {
+                anchors.fill: parent
+                active: mpvPlayer.welcome
+                sourceComponent: WelcomeScreen {
+                    player: mpvPlayer
+                    onOpenFileRequested: fileDialog.open()
+                    onOpenUrlRequested: openUrlDialog.open()
                 }
             }
         }
