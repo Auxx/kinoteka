@@ -7,9 +7,8 @@
   <summary>Play HDR and SDR videos with mpv</summary>
   <description>
     <p>
-      Kinoteka is a simple video player built on libmpv. It plays HDR video
-      on HDR displays and SDR video everywhere, moves through the videos of
-      a folder, and remembers where you stopped.
+      Kinoteka is a free and open-source video player powered by MPV playback engine.
+      It features support for most video formats, including HDR.
     </p>
   </description>
   <developer id="org.hexmode">
