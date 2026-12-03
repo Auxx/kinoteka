@@ -23,7 +23,7 @@
   <Identity
     Name="62205hexmode.org.Kinoteka"
     Publisher="CN=A139D0AB-B22F-434F-A983-4845D29D550E"
-    Version="0.2.0.0"
+    Version="0.2.1.0"
     ProcessorArchitecture="x64" />
 
   <Properties>
