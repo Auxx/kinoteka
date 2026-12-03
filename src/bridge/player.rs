@@ -92,7 +92,13 @@ pub mod qobject {
 
         /// Opens a `file:` URL from the file dialog.
         #[qinvokable]
-        fn open_url(self: Pin<&mut Player>, url: &QString);
+        fn open_file_url(self: Pin<&mut Player>, url: &QString);
+
+        /// Open URL (REQ-UI-008): plays the `http`/`https` link typed as
+        /// `text`. Returns "" once mpv has it, else the error to show under
+        /// the field, and the current file goes on playing.
+        #[qinvokable]
+        fn open_web_url(self: Pin<&mut Player>, text: &QString) -> QString;
 
         /// Whether a drag of `urls` over the video has a file to open
         /// (AC-UI-007.3).
@@ -214,6 +220,7 @@ use crate::state::{AppState, Saver};
 use crate::tracks::{TrackKind, TrackMenu, active_choice, menu, read_tracks, restore_command, select_command};
 #[cfg(windows)]
 use crate::video_host::VideoHost;
+use crate::web_url;
 
 pub struct PlayerRust {
     initial_screen: i32,
@@ -474,7 +481,7 @@ impl qobject::Player {
         }
     }
 
-    fn open_url(self: Pin<&mut Self>, url: &QString) {
+    fn open_file_url(self: Pin<&mut Self>, url: &QString) {
         let url = url.to_string();
         match url_to_path(&url) {
             Ok(path) => self.open_path(path),
@@ -482,6 +489,20 @@ impl qobject::Player {
                 log::error!("{e}");
                 self.show_message(messages::not_local(&url));
             }
+        }
+    }
+
+    fn open_web_url(mut self: Pin<&mut Self>, text: &QString) -> QString {
+        match web_url::check(&text.to_string()) {
+            Ok(url) => {
+                // A URL is a one-off: the file before is saved, but nothing
+                // is looked up or recorded for the URL (AC-UI-008.3).
+                self.as_mut().record_stop(false);
+                self.as_mut().save_state();
+                self.load(PathBuf::from(url), None, None);
+                QString::default()
+            }
+            Err(e) => QString::from(e.message()),
         }
     }
 
@@ -718,6 +739,13 @@ impl qobject::Player {
         self.as_mut().rust_mut().app_state.opened(&path);
         self.as_mut().save_state();
         self.as_mut().refresh_recent();
+        self.load(path, start, contrast);
+    }
+
+    /// Asks mpv to play `path` (a local file or a URL) from `start` with
+    /// `contrast`, and makes it the current file. A command mpv rejects at
+    /// once is reported as a file that can't be played.
+    fn load(mut self: Pin<&mut Self>, path: PathBuf, start: Option<f64>, contrast: Option<Contrast>) {
         let cmd = loadfile_command(path.as_os_str(), start, contrast);
         log::debug!("command {cmd:?}");
         let args: Vec<&OsStr> = cmd.iter().map(|a| a.as_os_str()).collect();

@@ -24,6 +24,7 @@ fn main() {
         "qml/FsOverlay.qml",
         "qml/FsOverlayWayland.qml",
         "qml/ErrorDialog.qml",
+        "qml/OpenUrlDialog.qml",
         "qml/PopupMenu.qml",
         "qml/RecentFileItem.qml",
         "qml/TrackItem.qml",
