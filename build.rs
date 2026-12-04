@@ -52,7 +52,8 @@ fn main() {
     .files(["src/bridge/player.rs", "src/bridge/app.rs"])
     .include_dir("cpp")
     .cpp_file("cpp/helpers.cpp")
-    .cpp_file("cpp/icons.cpp");
+    .cpp_file("cpp/icons.cpp")
+    .cpp_file("cpp/popup_background.cpp");
     // SAFETY: only adds a warning flag.
     builder = unsafe {
         // GCC 16 warns about Qt 6.11's own headers (QChar); not our code.

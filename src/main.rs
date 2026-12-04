@@ -56,6 +56,7 @@ fn run() -> i32 {
     let mut engine = QQmlApplicationEngine::new();
     if let Some(mut engine) = engine.as_mut() {
         kinoteka::bridge::app::ffi::kinoteka_add_icon_provider(engine.as_mut());
+        kinoteka::bridge::app::ffi::kinoteka_fix_popup_background(engine.as_mut());
         engine.load(&QUrl::from(MAIN_QML));
     }
     // Without a window the event loop would run hidden and forever: the
