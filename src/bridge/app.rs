@@ -24,6 +24,12 @@ pub mod ffi {
         /// Registers the `image://themeicon/` provider for the control bar's
         /// icons (see `icons.h`). Call before loading QML.
         fn kinoteka_add_icon_provider(engine: Pin<&mut QQmlApplicationEngine>);
+
+        include!("popup_background.h");
+        /// Draws FluentWinUI3's menu shadow without its stray colour, a grey
+        /// glow over the video (see `popup_background.h`). Call before
+        /// loading QML.
+        fn kinoteka_fix_popup_background(engine: Pin<&mut QQmlApplicationEngine>);
     }
 }
 

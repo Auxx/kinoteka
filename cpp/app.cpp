@@ -1,5 +1,6 @@
 #include "app.h"
 #include "icons.h"
+#include "popup_background.h"
 
 #include <QtGui/QIcon>
 #include <QtQml/QQmlApplicationEngine>
@@ -31,6 +32,7 @@ int kinoteka_exec(const QString& qml_url, const QString& style)
 
     QQmlApplicationEngine engine;
     kinoteka_add_icon_provider(engine);
+    kinoteka_fix_popup_background(engine);
     engine.load(QUrl(qml_url));
     if (engine.rootObjects().isEmpty())
         return KINOTEKA_LOAD_FAILED;
