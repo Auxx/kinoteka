@@ -1,0 +1,49 @@
+//! Every icon the control bar names is bundled, so no button is ever blank
+//! (REQ-UI-002, AC-UI-002.7).
+
+use std::collections::BTreeSet;
+
+fn read(path: &str) -> String {
+    std::fs::read_to_string(format!("{}/{path}", env!("CARGO_MANIFEST_DIR"))).unwrap()
+}
+
+/// `name` is in `qml/icons/`, in both of `build.rs`'s resource lists and in
+/// the icons' README.
+fn assert_bundled(name: &str) {
+    let svg = format!("{}/qml/icons/{name}.svg", env!("CARGO_MANIFEST_DIR"));
+    assert!(std::path::Path::new(&svg).is_file(), "missing qml/icons/{name}.svg");
+    let build = read("build.rs");
+    assert!(build.contains(&format!("\"qml/icons/{name}.svg\"")), "build.rs's qrc_resources lacks {name}");
+    assert!(build.contains(&format!("\"{name}\"")), "build.rs's hicolor_icons lacks {name}");
+    assert!(read("qml/icons/README.md").contains(&format!("`{name}.svg`")), "qml/icons/README.md lacks {name}");
+}
+
+/// A freedesktop icon name: lowercase words joined by `-`.
+fn is_icon_name(s: &str) -> bool {
+    s.contains('-') && s.split('-').all(|w| !w.is_empty() && w.bytes().all(|b| b.is_ascii_lowercase()))
+}
+
+/// Every icon name on an `iconName:` line of `Controls.qml`.
+fn control_bar_icon_names() -> BTreeSet<String> {
+    read("qml/Controls.qml")
+        .lines()
+        .filter(|l| l.contains("iconName:"))
+        .flat_map(|l| l.split('"').skip(1).step_by(2).map(str::to_owned).collect::<Vec<_>>())
+        .filter(|s| is_icon_name(s))
+        .collect()
+}
+
+#[test]
+fn every_control_bar_icon_is_bundled() {
+    let names = control_bar_icon_names();
+    assert!(names.len() >= 6, "found only {names:?} in Controls.qml");
+    for name in &names {
+        assert_bundled(name);
+    }
+}
+
+#[test]
+fn full_screen_icons_are_bundled() {
+    assert_bundled("view-fullscreen");
+    assert_bundled("view-restore");
+}

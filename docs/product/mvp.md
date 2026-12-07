@@ -286,8 +286,9 @@ overlay _(My call)_):
 - the full-width seek bar, as now;
 - then, left to right: **Previous**, **Play/Pause**, **Next** as icon buttons
   (Play/Pause shows a play or pause icon instead of text), the time text
-  (`position / duration`, as now), empty space, **Mute** (icon shows muted or
-  not) and the **volume slider**.
+  (`position / duration`, as now), empty space, **Full screen** (toggles full
+  screen, as F11 does; owner request, 2026-12-07), **Mute** (icon shows muted
+  or not) and the **volume slider**.
 - Icon buttons have tooltips. The icons come from the platform's icon theme
   (Segoe Fluent Icons on Windows, the user's theme on Linux, Breeze on KDE),
   with Breeze's copies bundled as the fallback. (Owner decision,
