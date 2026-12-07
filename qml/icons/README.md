@@ -17,6 +17,8 @@ icon loader searches last, so a lookup by name finds them too. They are copied u
 | `media-skip-forward.svg`   | `icons/actions/22/media-skip-forward.svg`   |
 | `audio-volume-high.svg`    | `icons/status/22/audio-volume-high.svg`     |
 | `audio-volume-muted.svg`   | `icons/status/22/audio-volume-muted.svg`    |
+| `view-fullscreen.svg`      | `icons/actions/22/view-fullscreen.svg`      |
+| `view-restore.svg`         | `icons/actions/22/view-restore.svg`         |
 
 `COPYING-ICONS` is the release's licence file for everything under `icons/`:
 GNU Lesser General Public License, version 3 or later. (The release's other

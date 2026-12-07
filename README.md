@@ -542,7 +542,7 @@ Set `KINOTEKA_MPV_LOG=<file>` to write mpv's own log (verbose, with input tracin
 
 ## Licences
 
-Kinoteka is under the MIT licence (`LICENSE`). It ships six icons from KDE's
+Kinoteka is under the MIT licence (`LICENSE`). It ships eight icons from KDE's
 Breeze icon theme, in `qml/icons/`, as the fallback for the control bar's
 buttons when the platform's icon theme lacks them. They are under the GNU
 Lesser General Public License, version 3 or later, as their licence file

@@ -41,6 +41,8 @@ fn main() {
         "qml/icons/media-skip-forward.svg",
         "qml/icons/audio-volume-high.svg",
         "qml/icons/audio-volume-muted.svg",
+        "qml/icons/view-fullscreen.svg",
+        "qml/icons/view-restore.svg",
     ])
     // The same icons as part of the `hicolor` theme, which every icon loader
     // (Qt's and KDE's) searches last: a name the user's theme lacks finds
@@ -156,7 +158,17 @@ fn hicolor_icons() -> QResources {
         .prefix("/icons/hicolor")
         .file(QResourceFile::new("qml/icons/index.theme").alias("index.theme"));
     for (context, names) in [
-        ("actions", &["media-skip-backward", "media-playback-start", "media-playback-pause", "media-skip-forward"][..]),
+        (
+            "actions",
+            &[
+                "media-skip-backward",
+                "media-playback-start",
+                "media-playback-pause",
+                "media-skip-forward",
+                "view-fullscreen",
+                "view-restore",
+            ][..],
+        ),
         ("status", &["audio-volume-high", "audio-volume-muted"][..]),
     ] {
         for name in names {

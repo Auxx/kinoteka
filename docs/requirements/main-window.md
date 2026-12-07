@@ -97,19 +97,20 @@ holds:
 - **Previous**, **Play/Pause** and **Next** as icon buttons; the time text,
   `position / duration` (`0:05 / 2:05`, `1:02:05 / 2:00:00` once the
   duration reaches an hour, `--:-- / --:--` with no file or an unknown
-  duration); empty space; **Mute** as an icon button; the volume slider
-  (0–100).
+  duration); empty space; **Full screen** as an icon button; **Mute** as an
+  icon button; the volume slider (0–100). Full screen toggles full screen,
+  as F11 does (REQ-UI-003). (Owner request, 2026-12-07.)
 
 The icons come from the platform's icon theme, by their standard
 freedesktop names (`media-skip-backward`, `media-playback-start`,
-`media-playback-pause`, `media-skip-forward`, `audio-volume-high`,
-`audio-volume-muted`), so they look like the system's own: on Windows the
-Segoe Fluent Icons glyphs Qt maps those names to, on Linux the user's icon
-theme (Breeze on KDE). Kinoteka bundles Breeze's copies of these six icons
-and uses one whenever the theme lacks it or no theme is known (the AppImage,
-which runs without KDE's platform theme). Icons are tinted with the style's
-text colour, so they follow light and dark themes. (Owner decision,
-2026-11-30.)
+`media-playback-pause`, `media-skip-forward`, `view-fullscreen`,
+`view-restore`, `audio-volume-high`, `audio-volume-muted`), so they look
+like the system's own: on Windows the Segoe Fluent Icons glyphs Qt maps
+those names to, on Linux the user's icon theme (Breeze on KDE). Kinoteka
+bundles Breeze's copies of these eight icons and uses one whenever the
+theme lacks it or no theme is known (the AppImage, which runs without KDE's
+platform theme). Icons are tinted with the style's text colour, so they
+follow light and dark themes. (Owner decision, 2026-11-30.)
 
 Each icon button has a tooltip. No control in the bar takes the keyboard
 focus, so a shortcut like Space always reaches Kinoteka (REQ-UI-003).
@@ -130,14 +131,16 @@ window on Wayland (D-1.2).
 
 - **AC-UI-002.1** The control bar has the seek bar above a row with, in this
   order, Previous, Play/Pause, Next, the time text, a space that takes the
-  remaining width, Mute and the volume slider. At the window's minimum width
-  nothing overlaps; the space shrinks first.
+  remaining width, Full screen, Mute and the volume slider. At the window's
+  minimum width nothing overlaps; the space shrinks first.
 - **AC-UI-002.2** Previous and Next are enabled as AC-PLAY-002.2 says.
   Play/Pause is disabled with no file loaded; it shows a play icon when
   paused, at the end of a file or with no file, and a pause icon while
   playing. Its tooltip
-  says what a click does: `Play` or `Pause`. The others' tooltips are
-  `Previous`, `Next`, and `Mute` or `Unmute`. _(My call.)_
+  says what a click does: `Play` or `Pause`. Full screen shows the
+  full-screen icon and the tooltip `Full screen` while windowed, and the
+  restore icon and `Exit full screen` in full screen. The others' tooltips
+  are `Previous`, `Next`, and `Mute` or `Unmute`. _(My call.)_
 - **AC-UI-002.3** The full-screen controls have every control the control
   bar has, in the same order, and behave the same.
 - **AC-UI-002.4** The seek bar follows playback, except while the user drags
