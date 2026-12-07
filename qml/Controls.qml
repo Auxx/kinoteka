@@ -3,8 +3,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 
 // The control bar: the seek bar over Previous, Play/Pause, Next, the time,
-// Mute and the volume slider. Used below the video in windowed mode and in the
-// full-screen controls.
+// Full screen, Mute and the volume slider. Used below the video in windowed
+// mode and in the full-screen controls.
 ColumnLayout {
     id: root
 
@@ -105,6 +105,13 @@ ColumnLayout {
 
         // Takes the remaining width; shrinks first in a narrow window.
         Item { Layout.fillWidth: true }
+
+        IconButton {
+            // Enabled with or without a file, like F11 (REQ-UI-003).
+            iconName: root.player.fullscreen ? "view-restore" : "view-fullscreen"
+            tip: root.player.fullscreen ? qsTr("Exit full screen") : qsTr("Full screen")
+            onClicked: root.player.toggleFullscreen()
+        }
 
         IconButton {
             iconName: root.player.muted ? "audio-volume-muted" : "audio-volume-high"
