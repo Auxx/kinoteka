@@ -47,3 +47,10 @@ fn full_screen_icons_are_bundled() {
     assert_bundled("view-fullscreen");
     assert_bundled("view-restore");
 }
+
+#[test]
+fn ac_ui_002_1_full_screen_button_uses_both_icons() {
+    let names = control_bar_icon_names();
+    assert!(names.contains("view-fullscreen"), "Controls.qml lacks view-fullscreen: {names:?}");
+    assert!(names.contains("view-restore"), "Controls.qml lacks view-restore: {names:?}");
+}
