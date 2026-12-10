@@ -17,6 +17,15 @@ pub fn data_dir() -> PathBuf {
     resolve(std::env::var_os("KINOTEKA_DATA_DIR"), dirs::data_local_dir())
 }
 
+/// The folder whose `mpv.conf` an outside editor must open: `config_dir()`,
+/// except in the MSIX with no override, where Windows may keep the file in
+/// the package's private folder (AC-CONF-005.5, D-4.4).
+pub fn editable_config_dir() -> PathBuf {
+    let overridden = std::env::var_os("KINOTEKA_CONFIG_DIR").is_some_and(|v| !v.is_empty());
+    let private = if overridden { None } else { crate::package::current_private_folders().map(|f| f.config) };
+    crate::package::physical_config_dir(&config_dir(), private.as_deref())
+}
+
 /// Returns the override if it is set and not empty, else `base/Kinoteka`,
 /// else `Kinoteka` relative to the working folder as a last resort.
 pub fn resolve(override_var: Option<OsString>, base: Option<PathBuf>) -> PathBuf {

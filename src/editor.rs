@@ -38,29 +38,38 @@ pub fn platform_editor() -> Editor {
     choose(None, None)
 }
 
-/// Opens `config_dir/mpv.conf` with `editor`, creating it first if it is
-/// missing (AC-CONF-005.3). `system_open` asks the desktop to open a file and
-/// says whether it could. Returns the file's path.
+/// Opens `mpv.conf` with `editor`, creating it in `config_dir` first if it
+/// is missing (AC-CONF-005.3). The editor gets the file in `physical_dir`,
+/// called after the file exists: the folder Kinoteka actually loads it from,
+/// which in the MSIX can be the package's private copy of `config_dir`
+/// (AC-CONF-005.5). `system_open` asks the desktop to open a file and says
+/// whether it could. Returns the opened file's path.
 ///
 /// Limit: on Linux `system_open` only knows whether the request to the
 /// desktop could be made, not whether a program opened the file (see
 /// `kinoteka_open_file` in `cpp/helpers.h`). A desktop with no program for
 /// the file gives `Ok` and nothing opens, with no error shown.
-pub fn open_conf(config_dir: &Path, editor: Editor, system_open: impl FnOnce(&Path) -> bool) -> io::Result<PathBuf> {
-    open_conf_with(config_dir, editor, notepad_path(std::env::var_os("SystemRoot")), system_open)
+pub fn open_conf(
+    config_dir: &Path,
+    physical_dir: impl FnOnce() -> PathBuf,
+    editor: Editor,
+    system_open: impl FnOnce(&Path) -> bool,
+) -> io::Result<PathBuf> {
+    open_conf_with(config_dir, physical_dir, editor, notepad_path(std::env::var_os("SystemRoot")), system_open)
 }
 
 /// `open_conf` with Notepad at `notepad`.
 fn open_conf_with(
     config_dir: &Path,
+    physical_dir: impl FnOnce() -> PathBuf,
     editor: Editor,
     notepad: PathBuf,
     system_open: impl FnOnce(&Path) -> bool,
 ) -> io::Result<PathBuf> {
-    let path = config_dir.join(MPV_CONF);
     if defaults::ensure_mpv_conf(config_dir, gpu::detect)? {
-        log::info!("created {}", path.display());
+        log::info!("created {}", config_dir.join(MPV_CONF).display());
     }
+    let path = physical_dir().join(MPV_CONF);
     if editor == Editor::System {
         return if system_open(&path) {
             Ok(path)
@@ -195,19 +204,45 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let dir = t.path().join("Kinoteka");
         let mut opened = None;
-        let path = open_conf(&dir, Editor::System, |p| {
-            opened = Some((p.to_path_buf(), p.exists()));
-            true
-        })
+        let path = open_conf(
+            &dir,
+            || dir.clone(),
+            Editor::System,
+            |p| {
+                opened = Some((p.to_path_buf(), p.exists()));
+                true
+            },
+        )
         .unwrap();
         assert_eq!(path, dir.join("mpv.conf"));
         assert_eq!(opened, Some((dir.join("mpv.conf"), true)));
     }
 
     #[test]
+    fn ac_conf_005_5_opens_the_physical_file() {
+        let t = tempfile::tempdir().unwrap();
+        let (merged, physical) = (t.path().join("merged"), t.path().join("physical"));
+        let mut opened = None;
+        let path = open_conf(
+            &merged,
+            || physical.clone(),
+            Editor::System,
+            |p| {
+                opened = Some(p.to_path_buf());
+                true
+            },
+        )
+        .unwrap();
+        // Created through the merged view; the editor gets the physical path.
+        assert!(merged.join("mpv.conf").exists());
+        assert_eq!(path, physical.join("mpv.conf"));
+        assert_eq!(opened, Some(physical.join("mpv.conf")));
+    }
+
+    #[test]
     fn ac_conf_005_4_desktop_refusal_is_an_error() {
         let t = tempfile::tempdir().unwrap();
-        assert!(open_conf(t.path(), Editor::System, |_| false).is_err());
+        assert!(open_conf(t.path(), || t.path().to_path_buf(), Editor::System, |_| false).is_err());
     }
 
     #[test]
@@ -215,7 +250,10 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         // Notepad missing too: no real program may start in a test.
         let program = Editor::Program(t.path().join("no-such-editor"));
-        assert!(open_conf_with(t.path(), program, t.path().join("no-such-notepad"), |_| true).is_err());
+        assert!(
+            open_conf_with(t.path(), || t.path().to_path_buf(), program, t.path().join("no-such-notepad"), |_| true)
+                .is_err()
+        );
     }
 
     #[cfg(windows)]
