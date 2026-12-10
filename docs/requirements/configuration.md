@@ -46,10 +46,11 @@ given. _(My call.)_
 - **AC-CONF-001.3** The configuration folder holds nothing Kinoteka writes
   except `mpv.conf`; the state, the log and the filtered copy are in the
   data folder.
-- **AC-CONF-001.4** In the MSIX package, the configuration folder is the
-  real `%APPDATA%\Kinoteka` that an outside editor and the README name, not a
-  private per-package redirect. _(My call: the MVP's MSIX risk; built with
-  the MSIX package.)_
+- **AC-CONF-001.4** In the MSIX package, Windows keeps new files of the
+  configuration folder in the package's private folder
+  (`%LOCALAPPDATA%\Packages\<package family name>\LocalCache\Roaming\Kinoteka`),
+  which the README names; Edit mpv.conf opens the file there (AC-CONF-005.5,
+  D-4.4). _(Owner decision, 2026-12-10.)_
 - **AC-CONF-001.5** The startup log records both folders (NF-1.2).
 
 ## REQ-CONF-002: Default `mpv.conf`
@@ -203,7 +204,10 @@ time Kinoteka starts. _(My call.)_
 - **AC-CONF-005.4** If the file can't be opened, Kinoteka logs the reason
   and shows an error with the file's full path.
 - **AC-CONF-005.5** The file opened is the one Kinoteka loads at its next
-  start (AC-CONF-001.4 for the MSIX package).
+  start. In the MSIX package the editor gets its physical path: the
+  package's private copy if it exists, else the real
+  `%APPDATA%\Kinoteka\mpv.conf`, else the private copy just created
+  (AC-CONF-001.4, D-4.4).
 
 ## Open questions
 

@@ -49,10 +49,13 @@ install as it is. Its identity in `packaging/windows/AppxManifest.xml` is the
 Store's reservation of the name and must not change; its version is the
 version in `Cargo.toml` with `.0` added.
 
-An MSIX install uses the same folders as the installer: `mpv.conf` in
-`%APPDATA%\Kinoteka`, state and log in `%LOCALAPPDATA%\Kinoteka` (Windows'
-redirection of AppData writes is turned off), so the two can be installed side
-by side and share them. Removing the package leaves those folders alone.
+An MSIX install keeps its files where Windows puts a packaged app's AppData
+writes: `mpv.conf` in
+`%LOCALAPPDATA%\Packages\62205hexmode.org.Kinoteka_3ry6maq71w39w\LocalCache\Roaming\Kinoteka`, state and log in
+`…\LocalCache\Local\Kinoteka`. **File → Edit mpv.conf** opens the right file.
+If a `%APPDATA%\Kinoteka\mpv.conf` from the installer already exists and the
+package has no copy of its own, the MSIX uses that one. Removing the package
+removes its folders.
 
 To build and try an MSIX locally (needs the Windows 10/11 SDK for `makeappx`
 and `signtool`):
@@ -467,6 +470,7 @@ Kinoteka's configuration folder:
 | Platform | `mpv.conf`                                                   |
 | -------- | ------------------------------------------------------------ |
 | Windows  | `%APPDATA%\Kinoteka\mpv.conf`                                |
+| MSIX     | `%LOCALAPPDATA%\Packages\62205hexmode.org.Kinoteka_3ry6maq71w39w\LocalCache\Roaming\Kinoteka\mpv.conf` |
 | Linux    | `$XDG_CONFIG_HOME/Kinoteka/mpv.conf` (normally `~/.config/Kinoteka/mpv.conf`) |
 | Flatpak  | `~/.var/app/org.hexmode.Kinoteka/config/Kinoteka/mpv.conf`   |
 
@@ -524,7 +528,8 @@ with its line number in `mpv.conf`.
 ## Debugging
 
 Kinoteka logs to `kinoteka.log` in its data folder (`%LOCALAPPDATA%\Kinoteka`
-on Windows, `$XDG_DATA_HOME/Kinoteka` on Linux) and to stderr. The file holds
+on Windows, `%LOCALAPPDATA%\Packages\62205hexmode.org.Kinoteka_3ry6maq71w39w\LocalCache\Local\Kinoteka` for the
+MSIX, `$XDG_DATA_HOME/Kinoteka` on Linux) and to stderr. The file holds
 the current run only: the version, the folders, the libmpv and FFmpeg
 builds, the hardware decoder in use, and mpv's own warnings and errors, such
 as a line in `mpv.conf` it could not use.

@@ -65,10 +65,11 @@ fn ac_pkg_003_2_msix_identity_is_the_reservation() {
 }
 
 #[test]
-fn ac_pkg_003_4_msix_writes_to_real_appdata() {
+fn ac_pkg_003_4_msix_keeps_write_virtualisation() {
+    // The Store refused the restricted capability (D-4.4).
     let m = manifest();
-    assert!(m.contains("<rescap:Capability Name=\"unvirtualizedResources\""));
-    assert!(m.contains("<desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>"));
+    assert!(!m.contains("unvirtualizedResources"));
+    assert!(!m.contains("FileSystemWriteVirtualization"));
 }
 
 /// The MIME types shared-mime-info gives each extension of the folder list;

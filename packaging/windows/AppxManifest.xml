@@ -9,16 +9,16 @@
   Version is a version carrier: Cargo.toml's version + ".0" (the Store needs
   the fourth part to be 0; tests/packaging.rs checks it).
 
-  File-system write virtualisation is off (D-4.4), so mpv.conf, state.json
-  and kinoteka.log are at the same real AppData paths as with the NSIS
-  installer.
+  File-system write virtualisation stays on (D-4.4): new files under
+  %APPDATA%\Kinoteka and %LOCALAPPDATA%\Kinoteka land in the package's private
+  folder (%LOCALAPPDATA%\Packages\<family>\LocalCache), and Edit mpv.conf
+  opens mpv.conf there.
 -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
-  IgnorableNamespaces="uap rescap desktop6">
+  IgnorableNamespaces="uap rescap">
 
   <Identity
     Name="62205hexmode.org.Kinoteka"
@@ -30,7 +30,6 @@
     <DisplayName>Kinoteka</DisplayName>
     <PublisherDisplayName>hexmode.org</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
-    <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
   </Properties>
 
   <Dependencies>
@@ -79,6 +78,5 @@
 
   <Capabilities>
     <rescap:Capability Name="runFullTrust" />
-    <rescap:Capability Name="unvirtualizedResources" />
   </Capabilities>
 </Package>

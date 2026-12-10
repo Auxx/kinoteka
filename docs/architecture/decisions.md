@@ -92,25 +92,20 @@ requirements are in [packages](../requirements/packages.md).
   extension** and lets the build **download crates** (`--share=network` in
   `build-args`), which Flathub would refuse; Flathub publishing is out of
   scope. _(My call.)_
-- **D-4.4** The MSIX turns off **file-system write virtualisation** for the
-  whole package (`desktop6:FileSystemWriteVirtualization` with the
-  `unvirtualizedResources` capability; Kinoteka writes only its own AppData
-  folders), so `mpv.conf` is at the same path as with the NSIS installer and
-  outside editors see it. The installer shows this capability as "Write
-  registry entries and files that are not cleaned up on uninstall": the
-  configuration folder and the data folder stay after uninstall, as with
-  NSIS; Kinoteka writes no registry entries. _(My call.)_
-  `unvirtualizedResources` is a restricted capability: the Store submission
-  must justify it, and certification may refuse it. The justification to
-  give in Partner Center: "Kinoteka is a video player configured by the
-  user's own `mpv.conf` at `%APPDATA%\Kinoteka\mpv.conf`, the standard path
-  mpv users and Kinoteka's documentation refer to. The user edits it with
-  any text editor, outside the app, and the same folder is shared with
-  Kinoteka's non-Store installer. With write virtualisation on, the app would
-  read and write a private copy the user can't find, and edits made at the
-  documented path would be ignored. Kinoteka writes only its own
-  `Kinoteka` folders under `%APPDATA%` and `%LOCALAPPDATA%`." If the Store
-  refuses it, this decision is reopened.
+- **D-4.4** The MSIX keeps Windows' **file-system write virtualisation**. New
+  files under `%APPDATA%\Kinoteka` and `%LOCALAPPDATA%\Kinoteka` land in the
+  package's private folders,
+  `%LOCALAPPDATA%\Packages\<package family name>\LocalCache\Roaming\Kinoteka`
+  and `…\LocalCache\Local\Kinoteka`; a file that already exists at the real
+  path (left by the NSIS installer) is read and written in place, and a
+  private copy is read before a real one. Kinoteka reads and writes through
+  Windows' merged view as everywhere else; only **Edit mpv.conf** needs the
+  physical path, and it opens the file where Windows keeps it (the private
+  copy if it exists, else the real file, else the private folder). The
+  startup log names the private folders. Uninstalling the package removes
+  them. _(Owner decision, 2026-12-10: the Store refused the restricted
+  capability `unvirtualizedResources` that turned virtualisation off, and the
+  owner chose this over moving the configuration folder out of AppData.)_
 - **D-4.5** The Flatpak reads the **whole file system**
   (`--filesystem=host:ro`): the folder list needs a played file's
   neighbours, which a portal-picked single file doesn't give. _(My call.)_
@@ -144,4 +139,4 @@ requirements are in [packages](../requirements/packages.md).
   environment, and the Flatpak manifest builds the same pins (REQ-PKG-006).
 - Kinoteka finds its folders the same way in every package; only the
   platform decides where they are (the Flatpak sandbox's own folders,
-  REQ-CONF-001; the real AppData folders in the MSIX, D-4.4).
+  REQ-CONF-001; the package's private AppData folders in the MSIX, D-4.4).
