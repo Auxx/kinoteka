@@ -11,8 +11,19 @@ ApplicationWindow {
     width: 1280
     // The control bar fits without overlap (AC-UI-002.1).
     minimumWidth: 640
-    height: 720 + menuBar.implicitHeight + controls.implicitHeight
     visible: true
+
+    // The first size: 720 px of video plus the bars, once their heights have
+    // settled. Not a lasting binding: the bars' heights change later (an icon
+    // that swaps, the style), and a live binding would then resize the window
+    // over full screen, a maximised window or the user's own size.
+    property bool firstFrameShown: false
+    onFrameSwapped: firstFrameShown = true
+    Binding on height {
+        when: !mainWindow.firstFrameShown && !mpvPlayer.fullscreen
+        value: 720 + menuBar.implicitHeight + controls.implicitHeight
+        restoreMode: Binding.RestoreNone
+    }
     title: mpvPlayer.windowTitle
 
     // When a menu of the menu bar last closed (Date.now()): the press that
