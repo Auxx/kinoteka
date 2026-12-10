@@ -3,7 +3,7 @@ members = [".", "xtask"]
 
 [package]
 name = "kinoteka"
-version = "0.2.1"
+version = "0.3.0"
 edition = "2024"
 # The Flatpak builds with the KDE SDK's rust-stable extension (D-4.3), which
 # trails rust-toolchain.toml: Clippy's incompatible_msrv lint keeps newer std
