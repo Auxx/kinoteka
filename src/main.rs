@@ -3,7 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use kinoteka::conf::{defaults, gpu};
-use kinoteka::{app_dirs, cli, logging};
+use kinoteka::{app_dirs, cli, logging, package};
 
 const MAIN_QML: &str = "qrc:/qt/qml/com/kinoteka/app/qml/Main.qml";
 
@@ -13,6 +13,11 @@ fn main() {
     log::info!("kinoteka-version = {}", kinoteka::app_version());
     log::info!("configuration folder = {}", app_dirs::config_dir().display());
     log::info!("data folder = {}", app_dirs::data_dir().display());
+    if let (Some(family), Some(private)) = (package::family_name(), package::current_private_folders()) {
+        log::info!("package = {family}");
+        log::info!("private configuration folder = {}", private.config.display());
+        log::info!("private data folder = {}", private.data.display());
+    }
     match cli::parse_args(std::env::args_os()) {
         Ok(o) => cli::set_options(o),
         Err(e) => {

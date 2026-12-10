@@ -567,8 +567,8 @@ impl qobject::Player {
     fn edit_config(self: Pin<&mut Self>) {
         let dir = app_dirs::config_dir();
         let open = |p: &Path| qobject::kinoteka_open_file(&QString::from(p.to_string_lossy().as_ref()));
-        if let Err(e) = editor::open_conf(&dir, editor::platform_editor(), open) {
-            let path = dir.join(conf::defaults::MPV_CONF);
+        if let Err(e) = editor::open_conf(&dir, app_dirs::editable_config_dir, editor::platform_editor(), open) {
+            let path = app_dirs::editable_config_dir().join(conf::defaults::MPV_CONF);
             log::error!("can't open {}: {e}", path.display());
             self.show_message(messages::cannot_open_conf(&path));
         }

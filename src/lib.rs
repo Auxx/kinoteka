@@ -15,6 +15,7 @@ pub mod geometry;
 pub mod logging;
 pub mod messages;
 pub mod mpv;
+pub mod package;
 pub mod paths;
 pub mod playback;
 pub mod state;
