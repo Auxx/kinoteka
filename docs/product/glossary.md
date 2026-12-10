@@ -14,7 +14,13 @@ rather than alphabetically.
 **PR checks**
 : The checks GitHub Actions runs on every pull request and every push to
 `master`, on a Windows and a Linux runner: formatting, Clippy, the tests and
-the version check. _Avoid_ CI checks, pipeline, build checks.
+the version check, after the title check on a pull request. _Avoid_ CI
+checks, pipeline, build checks.
+
+**Title check**
+: The first of the PR checks on a pull request: it fails if the title is
+in the _Conventional Commits_ style (AC-REL-001.5). _Avoid_ PR lint, title
+lint.
 
 **Version check**
 : The release tool's command that fails when the files it lists as
