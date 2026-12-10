@@ -20,7 +20,10 @@ GitHub Actions runs the PR checks on every pull request and on every push to
 `master`, on a Windows runner and on a Linux runner. The checks are
 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
 `cargo test` (including the libmpv smoke test) and the version check
-(REQ-REL-005). _(My call for the list.)_
+(REQ-REL-005). _(My call for the list.)_ Before them, on a pull request, a
+title check fails if the title is in the _Conventional Commits_ style, since
+titles become the commits on `master` that the changelog is made from. (Owner
+decision, 2026-12-10.)
 
 **Acceptance criteria**
 
@@ -32,6 +35,10 @@ GitHub Actions runs the PR checks on every pull request and on every push to
 - **AC-REL-001.3** `cargo test` on each runner includes the libmpv smoke test,
   which loads the libmpv that the runner provides; it is not skipped.
 - **AC-REL-001.4** The PR checks pass on `master`.
+- **AC-REL-001.5** On a pull request, the title check runs first; if the title
+  starts with a lowercase type, an optional scope in brackets, an optional `!`
+  and `: ` (such as `fix:` or `feat(ui):`), it fails and the other checks do
+  not run. A push to `master` has no title check.
 
 ## REQ-REL-002: Release build
 
