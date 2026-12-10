@@ -1,6 +1,6 @@
 # MSIX with virtualised AppData — design
 
-> Status: **Draft**, awaiting owner approval. Size: small change.
+> Status: **Approved** (owner, 2026-12-10). Size: small change.
 
 ## Intent
 
