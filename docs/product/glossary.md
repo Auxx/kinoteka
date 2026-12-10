@@ -58,15 +58,15 @@ vendored libraries, bundled dependencies (for the pins).
 
 **Configuration folder**
 : The per-user folder that holds `mpv.conf` and nothing else Kinoteka
-writes: `%APPDATA%\Kinoteka` on Windows (in the MSIX, Windows keeps it
-in the package's private folder), `$XDG_CONFIG_HOME/Kinoteka` on
+writes: `%APPDATA%\Kinoteka` on Windows (in the MSIX, the package's private
+folder unless the real one exists), `$XDG_CONFIG_HOME/Kinoteka` on
 Linux (REQ-CONF-001, AC-CONF-001.4). _Avoid_ settings folder, config dir (in prose).
 
 **Data folder**
 : The per-user, per-machine folder that holds Kinoteka's state
 (`state.json`), its log (`kinoteka.log`) and the filtered copy:
 `%LOCALAPPDATA%\Kinoteka` on Windows (in the MSIX, the package's private
-folder), `$XDG_DATA_HOME/Kinoteka` on Linux (REQ-CONF-001, AC-PKG-003.4). _Avoid_ cache folder, app data (for this folder alone).
+folder unless the real one exists), `$XDG_DATA_HOME/Kinoteka` on Linux (REQ-CONF-001, AC-PKG-003.4). _Avoid_ cache folder, app data (for this folder alone).
 
 **Ignored option**
 : An `mpv.conf` option that Kinoteka does not pass to libmpv, because it

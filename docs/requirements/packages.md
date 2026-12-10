@@ -125,15 +125,17 @@ No signing key or Partner Center credential is ever committed.
   certificate store or outside the repository; `.gitignore` excludes
   `*.pfx`.
 - **AC-PKG-003.4** The MSIX keeps file-system write virtualisation and
-  declares no `unvirtualizedResources` capability. Installed from it,
-  Kinoteka's new files land in the package's private folders under
+  declares no `unvirtualizedResources` capability. Installed from it on a
+  machine without the real `Kinoteka` folders, Kinoteka's files are in the
+  package's private folders under
   `%LOCALAPPDATA%\Packages\<package family name>\LocalCache` (`Roaming\Kinoteka`
-  for the configuration folder, `Local\Kinoteka` for the data folder), and
+  for the configuration folder, `Local\Kinoteka` for the data folder); a
+  real folder that already exists is used instead (D-4.4). In both cases
   **Edit mpv.conf** opens the file Kinoteka loads by its physical path
   (AC-CONF-001.4, AC-CONF-005.5, D-4.4).
 - **AC-PKG-003.5** Removing the MSIX package removes its private folders; a
-  real `%APPDATA%\Kinoteka` or `%LOCALAPPDATA%\Kinoteka` left by the NSIS
-  installer stays. _(Follows from AC-PKG-003.4.)_
+  real `%APPDATA%\Kinoteka` or `%LOCALAPPDATA%\Kinoteka`, and what the MSIX
+  wrote into it, stays. _(Follows from AC-PKG-003.4.)_
 
 ## REQ-PKG-004: AppImage
 

@@ -9,10 +9,10 @@
   Version is a version carrier: Cargo.toml's version + ".0" (the Store needs
   the fourth part to be 0; tests/packaging.rs checks it).
 
-  File-system write virtualisation stays on (D-4.4): new files under
-  %APPDATA%\Kinoteka and %LOCALAPPDATA%\Kinoteka land in the package's private
-  folder (%LOCALAPPDATA%\Packages\<family>\LocalCache), and Edit mpv.conf
-  opens mpv.conf there.
+  File-system write virtualisation stays on (D-4.4): when %APPDATA%\Kinoteka
+  or %LOCALAPPDATA%\Kinoteka doesn't exist, Windows keeps it in the package's
+  private folder (%LOCALAPPDATA%\Packages\<family>\LocalCache), and Edit
+  mpv.conf opens mpv.conf wherever it is.
 -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"

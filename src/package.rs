@@ -1,8 +1,9 @@
 //! The MSIX package Kinoteka may run from (REQ-PKG-003, D-4.4).
 //!
-//! The MSIX keeps Windows' file-system write virtualisation: new files under
-//! `%APPDATA%` and `%LOCALAPPDATA%` land in the package's private folder, an
-//! existing real file is read in place. Kinoteka's own reads and writes go
+//! The MSIX keeps Windows' file-system write virtualisation, which redirects
+//! by folder: when the real `Kinoteka` folder under `%APPDATA%` or
+//! `%LOCALAPPDATA%` doesn't exist, its files go to the package's private
+//! folder; when it exists, they are read and written there, new ones too. Kinoteka's own reads and writes go
 //! through Windows' merged view; only an outside editor needs the physical
 //! path.
 
@@ -15,9 +16,9 @@ const APP_NAME: &str = "Kinoteka";
 /// The package's private copies of the configuration and data folders.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PrivateFolders {
-    /// Where new files under `%APPDATA%\Kinoteka` land.
+    /// Where `%APPDATA%\Kinoteka` is kept when the real folder doesn't exist.
     pub config: PathBuf,
-    /// Where new files under `%LOCALAPPDATA%\Kinoteka` land.
+    /// Where `%LOCALAPPDATA%\Kinoteka` is kept when the real folder doesn't exist.
     pub data: PathBuf,
 }
 
@@ -36,7 +37,7 @@ pub fn current_private_folders() -> Option<PrivateFolders> {
 
 /// The folder whose `mpv.conf` Kinoteka actually loads, following Windows'
 /// open rule: the private copy if it exists, else the real file if it
-/// exists, else the private folder (where a new file lands). With no private
+/// exists, else the private folder. With no private
 /// folder (unpackaged, or an override), `config_dir` itself.
 pub fn physical_config_dir(config_dir: &Path, private_config: Option<&Path>) -> PathBuf {
     match private_config {

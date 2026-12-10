@@ -92,13 +92,15 @@ requirements are in [packages](../requirements/packages.md).
   extension** and lets the build **download crates** (`--share=network` in
   `build-args`), which Flathub would refuse; Flathub publishing is out of
   scope. _(My call.)_
-- **D-4.4** The MSIX keeps Windows' **file-system write virtualisation**. New
-  files under `%APPDATA%\Kinoteka` and `%LOCALAPPDATA%\Kinoteka` land in the
-  package's private folders,
+- **D-4.4** The MSIX keeps Windows' **file-system write virtualisation**. Windows
+  redirects by folder: when the real `%APPDATA%\Kinoteka` or
+  `%LOCALAPPDATA%\Kinoteka` doesn't exist, Kinoteka's files go to the
+  package's private folder,
   `%LOCALAPPDATA%\Packages\<package family name>\LocalCache\Roaming\Kinoteka`
-  and `…\LocalCache\Local\Kinoteka`; a file that already exists at the real
-  path (left by the NSIS installer) is read and written in place, and a
-  private copy is read before a real one. Kinoteka reads and writes through
+  or `…\LocalCache\Local\Kinoteka`; when the real folder exists (left by the
+  NSIS installer or an earlier install), files are read and written there,
+  even new ones. A private copy of a file is read before a real one. (Owner's
+  check on an installed package, 2026-12-10.) Kinoteka reads and writes through
   Windows' merged view as everywhere else; only **Edit mpv.conf** needs the
   physical path, and it opens the file where Windows keeps it (the private
   copy if it exists, else the real file, else the private folder). The

@@ -51,11 +51,12 @@ version in `Cargo.toml` with `.0` added.
 
 An MSIX install keeps its files where Windows puts a packaged app's AppData
 writes: `mpv.conf` in
-`%LOCALAPPDATA%\Packages\62205hexmode.org.Kinoteka_3ry6maq71w39w\LocalCache\Roaming\Kinoteka`, state and log in
-`…\LocalCache\Local\Kinoteka`. **File → Edit mpv.conf** opens the right file.
-If a `%APPDATA%\Kinoteka\mpv.conf` from the installer already exists and the
-package has no copy of its own, the MSIX uses that one. Removing the package
-removes its folders.
+`%LOCALAPPDATA%\Packages\62205hexmode.org.Kinoteka_3ry6maq71w39w\LocalCache\Roaming\Kinoteka`,
+state and log in `…\LocalCache\Local\Kinoteka`. If `%APPDATA%\Kinoteka` or
+`%LOCALAPPDATA%\Kinoteka` already exists (from the installer or an earlier
+install), Windows uses that folder instead. **File → Edit mpv.conf** opens the
+right file either way, and the log's first lines name the folders. Removing
+the package removes its private folders; the real ones stay.
 
 To build and try an MSIX locally (needs the Windows 10/11 SDK for `makeappx`
 and `signtool`):
@@ -529,7 +530,7 @@ with its line number in `mpv.conf`.
 
 Kinoteka logs to `kinoteka.log` in its data folder (`%LOCALAPPDATA%\Kinoteka`
 on Windows, `%LOCALAPPDATA%\Packages\62205hexmode.org.Kinoteka_3ry6maq71w39w\LocalCache\Local\Kinoteka` for the
-MSIX, `$XDG_DATA_HOME/Kinoteka` on Linux) and to stderr. The file holds
+MSIX unless `%LOCALAPPDATA%\Kinoteka` already existed, `$XDG_DATA_HOME/Kinoteka` on Linux) and to stderr. The file holds
 the current run only: the version, the folders, the libmpv and FFmpeg
 builds, the hardware decoder in use, and mpv's own warnings and errors, such
 as a line in `mpv.conf` it could not use.
