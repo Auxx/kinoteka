@@ -382,11 +382,13 @@ ApplicationWindow {
         }
 
         // The theme's background, so nothing under the bar shows through it
-        // in a small window.
+        // in a small window. Hidden in full screen and on the welcome screen
+        // (AC-UI-009.1); the first window height still counts it, so the
+        // video area gives up its height when it appears.
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: controls.implicitHeight
-            visible: !mpvPlayer.fullscreen
+            visible: !mpvPlayer.fullscreen && !mpvPlayer.welcome
             color: palette.window
 
             Controls {

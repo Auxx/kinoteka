@@ -124,7 +124,7 @@ pub fn run(root: &Path, mut a: RunArgs) -> Result<ExitCode, String> {
     }
     #[cfg(windows)]
     if env::var_os("KINOTEKA_DEV_ENV").is_none() {
-        build.envs(windows::vs2022_env()?);
+        build.envs(windows::msvc_env()?);
     }
     let qmake = qmake()?;
     build.env("QMAKE", &qmake);
@@ -175,18 +175,17 @@ mod windows {
     use std::process::Command;
     use std::{env, fs};
 
-    /// The VS 2022 x64 C++ environment, as `dev-env.ps1` loads it: newer
-    /// Visual Studio installs may be incomplete, so pick 2022 explicitly.
-    pub fn vs2022_env() -> Result<Vec<(String, String)>, String> {
-        let missing = || "Visual Studio 2022 C++ x64 build tools not found.".to_string();
+    /// The x64 C++ environment of the newest Visual Studio that has the x64
+    /// C++ tools, as `dev-env.ps1` loads it: a newer install may lack them,
+    /// so it is skipped.
+    pub fn msvc_env() -> Result<Vec<(String, String)>, String> {
+        let missing = || "No Visual Studio with the x64 C++ build tools found.".to_string();
         let program_files = env::var_os("ProgramFiles(x86)").ok_or_else(missing)?;
         let installer = PathBuf::from(program_files).join(r"Microsoft Visual Studio\Installer");
         let out = Command::new(installer.join("vswhere.exe"))
             .args([
                 "-products",
                 "*",
-                "-version",
-                "[17.0,18.0)",
                 "-requires",
                 "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
                 "-latest",

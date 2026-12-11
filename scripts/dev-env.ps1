@@ -1,5 +1,6 @@
 # Loads the build environment for Kinoteka into the current PowerShell session:
-# - the VS 2022 (v17) x64 C++ toolchain, so Rust/cc don't pick a newer but
+# - the x64 C++ toolchain of the newest Visual Studio that has one, as the PR
+#   checks' msvc-env action loads it, so Rust/cc don't pick a newer but
 #   incomplete Visual Studio install;
 # - QMAKE pointing at the MSVC build of Qt.
 #
@@ -9,10 +10,10 @@ $ErrorActionPreference = 'Stop'
 
 if (-not $env:KINOTEKA_DEV_ENV) {
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-    $vs = & $vswhere -products * -version '[17.0,18.0)' `
+    $vs = & $vswhere -products * `
         -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
         -latest -property installationPath
-    if (-not $vs) { throw 'Visual Studio 2022 C++ x64 build tools not found.' }
+    if (-not $vs) { throw 'No Visual Studio with the x64 C++ build tools found.' }
 
     $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
     $env:PATH = "$(Split-Path $vswhere);$env:PATH"   # vcvars itself calls vswhere
