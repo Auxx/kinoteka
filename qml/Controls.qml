@@ -4,7 +4,8 @@ import QtQuick.Layouts
 
 // The control bar: the seek bar over Previous, Play/Pause, Next, a separator,
 // the time, Full screen, a separator, Mute and the volume slider. Used below the video in windowed
-// mode and in the full-screen controls.
+// mode and in the full-screen controls, which also show the current file's
+// name after the time.
 ColumnLayout {
     id: root
 
@@ -16,6 +17,9 @@ ColumnLayout {
     // the line in a fixed colour per colour scheme, and the light theme's
     // vanishes on their dark background. Transparent: the style's own colour.
     property color separatorColor: "transparent"
+    // The current file's name after the time. The full-screen windows set it:
+    // there the title bar that shows the name is hidden (AC-UI-002.12).
+    property bool showFileName: false
 
     // 4 px between the seek bar and the row of buttons (AC-UI-002.10).
     spacing: 4
@@ -123,8 +127,41 @@ ColumnLayout {
             font.features: { "tnum": 1 }
         }
 
-        // Takes the remaining width; shrinks first in a narrow window.
-        Item { Layout.fillWidth: true }
+        // The current file's name, as it is (never markup), in the full-screen
+        // controls. It takes the remaining width and shrinks to nothing before
+        // any button moves; elided, it shows the whole name on hover
+        // (AC-UI-002.12).
+        Label {
+            id: fileNameLabel
+            visible: root.showFileName
+            Layout.leftMargin: 8
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            // A long name doesn't widen the row; it gets what is left.
+            Layout.preferredWidth: 0
+            text: root.player.fileName
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            color: palette.windowText
+            font.family: "Segoe UI"
+
+            HoverHandler { id: fileNameHover }
+
+            // Its own window, so it shows above the video (D-1.2).
+            PlainToolTip {
+                visible: fileNameHover.hovered && fileNameLabel.truncated
+                text: fileNameLabel.text
+                delay: Qt.styleHints.mousePressAndHoldInterval
+                popupType: Popup.Window
+            }
+        }
+
+        // Takes the remaining width when there is no name; shrinks first in a
+        // narrow window.
+        Item {
+            visible: !root.showFileName
+            Layout.fillWidth: true
+        }
 
         // Not checkable: the icon shows the state. Enabled with or without a
         // file, like F11.
