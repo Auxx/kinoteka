@@ -177,8 +177,9 @@ the current file's name after the time text. (Issue #66, 2026-12-11.)
 - **AC-UI-002.7** Every icon shows in every package and development build:
   where the icon theme lacks one, or no theme is known (the AppImage),
   Kinoteka's bundled Breeze copy is used; on Windows, where the font lacks
-  ChromeFullScreen or ChromeBackToWindow, Full screen uses the bundled
-  `view-fullscreen` or `view-restore`. No button is ever blank. _(My call.)_
+  ChromeFullScreen or ChromeBackToWindow, Full screen uses the icon Qt gives
+  `view-fullscreen` or `view-restore`, ending with the bundled copy. No
+  button is ever blank. _(My call.)_
 - **AC-UI-002.8** Tooltips appear above the video, in the window and in
   full screen (D-1.2).
 - **AC-UI-002.9** In full screen, once a file has loaded (AC-UI-009.1), the

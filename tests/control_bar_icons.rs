@@ -1,5 +1,6 @@
 //! Every icon the control bar names is bundled, so no button is ever blank
-//! (REQ-UI-002, AC-UI-002.7).
+//! (REQ-UI-002, AC-UI-002.7), and Full screen has its own glyphs on Windows
+//! (AC-UI-002.6).
 
 use std::collections::BTreeSet;
 
