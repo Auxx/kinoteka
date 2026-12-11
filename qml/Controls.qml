@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// The control bar: the seek bar over Previous, Play/Pause, Next, the time,
-// Full screen, Mute and the volume slider. Used below the video in windowed
+// The control bar: the seek bar over Previous, Play/Pause, Next, a separator,
+// the time, Full screen, a separator, Mute and the volume slider. Used below the video in windowed
 // mode and in the full-screen controls.
 ColumnLayout {
     id: root
@@ -12,6 +12,10 @@ ColumnLayout {
     // True while the user drags the seek bar or the volume slider (the
     // full-screen controls stay open then).
     readonly property bool dragging: seekBar.pressed || volumeSlider.pressed
+    // The separators' line. The full-screen windows set it: FluentWinUI3 draws
+    // the line in a fixed colour per colour scheme, and the light theme's
+    // vanishes on their dark background. Transparent: the style's own colour.
+    property color separatorColor: "transparent"
 
     // 4 px between the seek bar and the row of buttons (AC-UI-002.10).
     spacing: 4
@@ -95,6 +99,21 @@ ColumnLayout {
             onClicked: root.player.playNext()
         }
 
+        // Separators group the buttons (AC-UI-002.11).
+        ToolSeparator {
+            id: firstSeparator
+            // As tall as the row, without setting its height: FluentWinUI3's
+            // separator is taller than the buttons.
+            Layout.fillHeight: true
+            Layout.preferredHeight: 0
+            Binding {
+                target: firstSeparator.contentItem
+                property: "color"
+                value: root.separatorColor
+                when: root.separatorColor.a > 0
+            }
+        }
+
         Label {
             Layout.leftMargin: 8
             text: root.player.timeText
@@ -113,6 +132,18 @@ ColumnLayout {
             iconName: root.player.fullscreen ? "view-restore" : "view-fullscreen"
             tip: root.player.fullscreen ? qsTr("Exit full screen") : qsTr("Full screen")
             onClicked: root.player.toggleFullscreen()
+        }
+
+        ToolSeparator {
+            id: secondSeparator
+            Layout.fillHeight: true
+            Layout.preferredHeight: 0
+            Binding {
+                target: secondSeparator.contentItem
+                property: "color"
+                value: root.separatorColor
+                when: root.separatorColor.a > 0
+            }
         }
 
         IconButton {

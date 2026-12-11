@@ -1,0 +1,49 @@
+//! The order of the control bar's row: buttons, separators and text, as
+//! `qml/Controls.qml` lays them out (REQ-UI-002).
+
+fn read(path: &str) -> String {
+    std::fs::read_to_string(format!("{}/{path}", env!("CARGO_MANIFEST_DIR"))).unwrap()
+}
+
+fn controls_qml() -> String {
+    read("qml/Controls.qml")
+}
+
+/// Byte offset of the first `needle` in `qml`.
+fn position(qml: &str, needle: &str) -> usize {
+    qml.find(needle).unwrap_or_else(|| panic!("Controls.qml lacks {needle:?}"))
+}
+
+#[test]
+fn ac_ui_002_11_separators_group_the_buttons() {
+    let qml = controls_qml();
+    assert_eq!(qml.matches("ToolSeparator {").count(), 2);
+    let first = position(&qml, "ToolSeparator {");
+    let second = first + 1 + position(&qml[first + 1..], "ToolSeparator {");
+    assert!(position(&qml, "playNext()") < first && first < position(&qml, "timeText"));
+    assert!(position(&qml, "toggleFullscreen()") < second && second < position(&qml, "toggleMute()"));
+}
+
+/// The full-screen controls draw on a dark background in both themes, so
+/// both full-screen windows give the separators a light line, as they give
+/// the text light colours (AC-UI-002.11).
+#[test]
+fn ac_ui_002_11_separators_show_in_the_full_screen_controls() {
+    assert!(controls_qml().contains("property color separatorColor"));
+    for file in ["qml/FsOverlay.qml", "qml/FsOverlayWayland.qml"] {
+        assert!(read(file).contains("separatorColor: \"#66eff0f1\""), "{file} leaves the separators dark");
+    }
+}
+
+/// FluentWinUI3's vertical separator is taller than the buttons (48 px to
+/// 36 px); each separator takes the row's height instead of setting it, so
+/// the control bar stays as tall as before (AC-UI-002.11).
+#[test]
+fn ac_ui_002_11_separators_keep_the_row_height() {
+    let qml = controls_qml();
+    for (i, (at, _)) in qml.match_indices("ToolSeparator {").enumerate() {
+        let block = &qml[at..at + position(&qml[at..], "Binding {")];
+        assert!(block.contains("Layout.fillHeight: true"), "separator {i} doesn't fill the row");
+        assert!(block.contains("Layout.preferredHeight: 0"), "separator {i} sets the row's height");
+    }
+}
