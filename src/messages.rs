@@ -65,14 +65,22 @@ pub fn cannot_open_conf(path: &Path) -> Message {
 /// `Kinoteka`; just `Kinoteka` with no file (AC-UI-006.1).
 pub fn window_title(current: Option<&Path>) -> String {
     match current {
+        Some(_) => format!("{} — Kinoteka", file_name(current)),
+        None => "Kinoteka".into(),
+    }
+}
+
+/// The current file's name, shown as it is, as the window title and the
+/// full-screen controls show it; empty with no file (AC-UI-002.12).
+pub fn file_name(current: Option<&Path>) -> String {
+    match current {
         Some(path) => {
             let text = path.to_string_lossy();
             // A URL shows its file name, decoded and without the query
             // (AC-UI-008.3).
-            let shown = if is_url(&text) { display_name(&text) } else { name(path) };
-            format!("{shown} — Kinoteka")
+            if is_url(&text) { display_name(&text) } else { name(path) }
         }
-        None => "Kinoteka".into(),
+        None => String::new(),
     }
 }
 
@@ -165,6 +173,32 @@ mod tests {
         let dir = Path::new("videos");
         assert_eq!(window_title(Some(&dir.join("Show S01E02.mkv"))), "Show S01E02.mkv — Kinoteka");
         assert_eq!(window_title(Some(&dir.join("Кино & Co.mkv"))), "Кино & Co.mkv — Kinoteka");
+    }
+
+    #[test]
+    fn ac_ui_002_12_file_name_of_local_file() {
+        assert_eq!(file_name(Some(Path::new(EP1))), "Ep 1.mkv");
+    }
+
+    #[test]
+    fn ac_ui_002_12_file_name_of_url() {
+        let url = Path::new("https://example.com/v/Ep%201.mkv?token=x");
+        assert_eq!(file_name(Some(url)), "Ep 1.mkv");
+    }
+
+    #[test]
+    fn ac_ui_002_12_file_name_as_it_is() {
+        // A file name can't hold `/`, so the markup has no closing tag.
+        #[cfg(windows)]
+        const MARKUP: &str = r"C:\x\<b>A & B.mkv";
+        #[cfg(not(windows))]
+        const MARKUP: &str = "/x/<b>A & B.mkv";
+        assert_eq!(file_name(Some(Path::new(MARKUP))), "<b>A & B.mkv");
+    }
+
+    #[test]
+    fn ac_ui_002_12_no_file_no_name() {
+        assert_eq!(file_name(None), "");
     }
 
     #[test]
