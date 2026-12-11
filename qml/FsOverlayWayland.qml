@@ -76,6 +76,7 @@ Window {
             // theme too.
             palette.windowText: "#eff0f1"
             palette.buttonText: "#eff0f1"
+            separatorColor: "#66eff0f1"
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
