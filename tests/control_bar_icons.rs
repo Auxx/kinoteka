@@ -54,3 +54,14 @@ fn ac_ui_002_1_full_screen_button_uses_both_icons() {
     assert!(names.contains("view-fullscreen"), "Controls.qml lacks view-fullscreen: {names:?}");
     assert!(names.contains("view-restore"), "Controls.qml lacks view-restore: {names:?}");
 }
+
+/// The Windows glyphs for the Full screen button (AC-UI-002.6, issue #64):
+/// each override is one line of `cpp/icons.cpp` naming the icon and the
+/// code point.
+#[test]
+fn ac_ui_002_6_windows_full_screen_glyphs() {
+    let cpp = read("cpp/icons.cpp");
+    let line = |name: &str| cpp.lines().find(|l| l.contains(&format!("\"{name}\""))).unwrap_or_default().to_owned();
+    assert!(line("view-fullscreen").contains("0xE92D"), "view-fullscreen → ChromeFullScreen");
+    assert!(line("view-restore").contains("0xE92C"), "view-restore → ChromeBackToWindow");
+}
