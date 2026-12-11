@@ -1,5 +1,6 @@
 //! Every icon the control bar names is bundled, so no button is ever blank
-//! (REQ-UI-002, AC-UI-002.7).
+//! (REQ-UI-002, AC-UI-002.7), and Full screen has its own glyphs on Windows
+//! (AC-UI-002.6).
 
 use std::collections::BTreeSet;
 
@@ -53,4 +54,15 @@ fn ac_ui_002_1_full_screen_button_uses_both_icons() {
     let names = control_bar_icon_names();
     assert!(names.contains("view-fullscreen"), "Controls.qml lacks view-fullscreen: {names:?}");
     assert!(names.contains("view-restore"), "Controls.qml lacks view-restore: {names:?}");
+}
+
+/// The Windows glyphs for the Full screen button (AC-UI-002.6, issue #64):
+/// each override is one line of `cpp/icons.cpp` naming the icon and the
+/// code point.
+#[test]
+fn ac_ui_002_6_windows_full_screen_glyphs() {
+    let cpp = read("cpp/icons.cpp");
+    let line = |name: &str| cpp.lines().find(|l| l.contains(&format!("\"{name}\""))).unwrap_or_default().to_owned();
+    assert!(line("view-fullscreen").contains("0xE92D"), "view-fullscreen → ChromeFullScreen");
+    assert!(line("view-restore").contains("0xE92C"), "view-restore → ChromeBackToWindow");
 }

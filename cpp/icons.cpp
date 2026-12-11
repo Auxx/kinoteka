@@ -5,6 +5,28 @@
 
 namespace {
 
+// The Segoe Fluent Icons glyph to draw for `id` instead of the one Qt's
+// Windows icon engine maps it to, or an empty string (AC-UI-002.6, issue
+// #64). Qt draws a one-character theme name as that glyph of the font.
+QString glyphFor(const QString& id)
+{
+    if (id == QLatin1String("view-fullscreen")) return QString(QChar(0xE92D)); // ChromeFullScreen
+    if (id == QLatin1String("view-restore")) return QString(QChar(0xE92C)); // ChromeBackToWindow
+    return QString();
+}
+
+// The glyph override for `id` if the platform draws it, else the theme's `id`.
+QIcon iconFor(const QString& id)
+{
+    const QString glyph = glyphFor(id);
+    if (!glyph.isEmpty()) {
+        const QIcon icon = QIcon::fromTheme(glyph);
+        if (!icon.isNull())
+            return icon;
+    }
+    return QIcon::fromTheme(id);
+}
+
 class ThemeIconProvider : public QQuickImageProvider
 {
 public:
@@ -14,7 +36,7 @@ public:
     {
         const QSize wanted = requestedSize.isEmpty() ? QSize(20, 20) : requestedSize;
         // Device pixel ratio 1: `wanted` is already in device pixels.
-        const QPixmap pixmap = QIcon::fromTheme(id).pixmap(wanted, 1.0);
+        const QPixmap pixmap = iconFor(id).pixmap(wanted, 1.0);
         if (size)
             *size = pixmap.size();
         return pixmap;
