@@ -1,7 +1,7 @@
 # Loads the x64 MSVC build environment (vcvars64.bat of the newest Visual
 # Studio with the x64 C++ tools) into the job's environment: what
-# ilammy/msvc-dev-cmd did, without its Node 20 runtime. build.rs needs
-# dumpbin and lib on PATH; package-windows.ps1 needs VCToolsRedistDir.
+# ilammy/msvc-dev-cmd did, without its Node 20 runtime. build.rs uses its
+# dumpbin and lib (cc finds them); package-windows.ps1 needs VCToolsRedistDir.
 name: MSVC environment
 description: Exports the variables vcvars64.bat sets to the following steps.
 runs:

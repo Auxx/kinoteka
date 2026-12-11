@@ -332,14 +332,22 @@ fn fingerprint(path: &Path) -> String {
     format!("{} {:?}", m.len(), m.modified().unwrap())
 }
 
+/// An MSVC tool (`dumpbin.exe`, `lib.exe`) with the environment it needs: the
+/// developer shell's when there is one, else the newest Visual Studio with the
+/// x64 C++ tools, as cc finds `cl.exe`. So the build also works outside
+/// `scripts/dev-env.ps1`, e.g. when an IDE runs it.
+fn msvc_tool(tool: &str) -> Command {
+    let target = env::var("TARGET").unwrap();
+    cc::windows_registry::find(&target, tool).unwrap_or_else(|| {
+        panic!("{tool} not found: install Visual Studio with the x64 C++ tools, or run from scripts/dev-env.ps1")
+    })
+}
+
 /// Builds an MSVC import library (`mpv.lib`) from the DLL's export table.
 /// `libmpv.dll.a` from the MinGW build is not reliably accepted by link.exe.
 fn generate_import_lib(dll: &Path, out: &Path) {
-    let dump = Command::new("dumpbin")
-        .args(["/nologo", "/exports"])
-        .arg(dll)
-        .output()
-        .expect("dumpbin not found; run from a VS 2022 developer environment (scripts/dev-env.ps1)");
+    let dump =
+        msvc_tool("dumpbin.exe").args(["/nologo", "/exports"]).arg(dll).output().expect("dumpbin.exe failed to start");
     assert!(dump.status.success(), "dumpbin failed");
     let text = String::from_utf8_lossy(&dump.stdout);
 
@@ -355,11 +363,11 @@ fn generate_import_lib(dll: &Path, out: &Path) {
     let def_path = out.join("mpv.def");
     fs::write(&def_path, def).unwrap();
 
-    let status = Command::new("lib")
+    let status = msvc_tool("lib.exe")
         .args(["/nologo", "/machine:x64"])
         .arg(format!("/def:{}", def_path.display()))
         .arg(format!("/out:{}", out.join("mpv.lib").display()))
         .status()
-        .expect("lib.exe not found; run from a VS 2022 developer environment");
+        .expect("lib.exe failed to start");
     assert!(status.success(), "lib.exe failed to create mpv.lib");
 }
