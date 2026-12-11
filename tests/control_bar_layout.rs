@@ -47,3 +47,17 @@ fn ac_ui_002_11_separators_keep_the_row_height() {
         assert!(block.contains("Layout.preferredHeight: 0"), "separator {i} sets the row's height");
     }
 }
+
+#[test]
+fn ac_ui_002_12_file_name_after_time_in_full_screen_only() {
+    let qml = controls_qml();
+    assert!(qml.contains("property bool showFileName: false"));
+    assert!(qml.contains("textFormat: Text.PlainText"));
+    assert!(qml.contains("elide: Text.ElideRight"));
+    let name = position(&qml, "root.player.fileName");
+    assert!(position(&qml, "timeText") < name && name < position(&qml, "toggleFullscreen()"));
+    for file in ["FsOverlay.qml", "FsOverlayWayland.qml"] {
+        assert!(read(&format!("qml/{file}")).contains("showFileName: true"), "{file}");
+    }
+    assert!(!read("qml/Main.qml").contains("showFileName"));
+}

@@ -78,6 +78,9 @@ pub mod qobject {
         /// The main window's title: the current file's name and Kinoteka
         /// (REQ-UI-006).
         #[qproperty(QString, window_title, READ, NOTIFY)]
+        /// The current file's name, for the full-screen controls; empty
+        /// with no file (AC-UI-002.12).
+        #[qproperty(QString, file_name, READ, NOTIFY)]
         type Player = super::PlayerRust;
 
         /// Creates the video child window inside `item`'s window and starts mpv.
@@ -253,6 +256,7 @@ pub struct PlayerRust {
     app_version: QString,
     mpv_version: QString,
     window_title: QString,
+    file_name: QString,
     /// The menus behind `audio_tracks` and `subtitle_tracks`, with mpv's ids.
     audio_menu: TrackMenu,
     subtitle_menu: TrackMenu,
@@ -322,6 +326,7 @@ impl Default for PlayerRust {
             app_version: QString::from(crate::app_version()),
             mpv_version: QString::default(),
             window_title: QString::from(&messages::window_title(None)),
+            file_name: QString::default(),
             audio_menu: TrackMenu::default(),
             subtitle_menu: TrackMenu::default(),
             contrast_default_value: ContrastDefault::Auto,
@@ -835,14 +840,19 @@ impl qobject::Player {
         self.as_mut().rust_mut().last_save = Instant::now();
     }
 
-    /// Makes `path` the current file, and the window title follow it
-    /// (AC-UI-006.1).
+    /// Makes `path` the current file, and the window title and the file
+    /// name follow it (AC-UI-006.1, AC-UI-002.12).
     fn set_current_path(mut self: Pin<&mut Self>, path: PathBuf) {
         let title = QString::from(&messages::window_title(Some(&path)));
+        let name = QString::from(&messages::file_name(Some(&path)));
         self.as_mut().rust_mut().current_path = Some(path);
         if title != self.window_title {
             self.as_mut().rust_mut().window_title = title;
             self.as_mut().window_title_changed();
+        }
+        if name != self.file_name {
+            self.as_mut().rust_mut().file_name = name;
+            self.as_mut().file_name_changed();
         }
     }
 
