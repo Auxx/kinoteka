@@ -26,7 +26,8 @@ Window {
     // As tall as the control bar whether collapsed or not: the whole area is
     // the hover target.
     height: controls.implicitHeight + 16
-    visible: player.fullscreen
+    // Not on the welcome screen (AC-UI-009.1).
+    visible: player.fullscreen && !player.welcome
     flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
     color: "transparent"
 
