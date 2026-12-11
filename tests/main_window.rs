@@ -29,3 +29,30 @@ fn ac_ui_009_1_no_full_screen_controls_on_welcome_screen() {
         assert!(qml(file).contains("visible: player.fullscreen && !player.welcome"), "{file}");
     }
 }
+
+#[test]
+fn ac_ui_002_10_windowed_bar_padded_like_full_screen() {
+    let main = qml("Main.qml");
+    assert!(main.contains("implicitHeight: controls.implicitHeight + 16"));
+    // The margin must belong to the bar's own `Controls`, not any other item.
+    let lines: Vec<&str> = main.lines().map(str::trim).collect();
+    assert!(
+        lines.windows(4).any(|w| w == ["Controls {", "id: controls", "anchors.fill: parent", "anchors.margins: 8"]),
+        "the bar's Controls is placed 8 px in from its edges"
+    );
+    for file in ["FsOverlay.qml", "FsOverlayWayland.qml"] {
+        assert!(qml(file).contains("height: controls.implicitHeight + 16"), "{file}");
+    }
+}
+
+#[test]
+fn ac_ui_002_10_space_under_seek_bar() {
+    // The root column's (one level of indent); `lines()` drops the CR of a
+    // CRLF checkout.
+    assert!(qml("Controls.qml").lines().any(|l| l == "    spacing: 4"));
+}
+
+#[test]
+fn first_height_counts_the_padded_bar() {
+    assert!(qml("Main.qml").contains("value: 720 + menuBar.implicitHeight + controlBar.implicitHeight"));
+}

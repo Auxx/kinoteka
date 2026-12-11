@@ -21,7 +21,7 @@ ApplicationWindow {
     onFrameSwapped: firstFrameShown = true
     Binding on height {
         when: !mainWindow.firstFrameShown && !mpvPlayer.fullscreen
-        value: 720 + menuBar.implicitHeight + controls.implicitHeight
+        value: 720 + menuBar.implicitHeight + controlBar.implicitHeight
         restoreMode: Binding.RestoreNone
     }
     title: mpvPlayer.windowTitle
@@ -384,16 +384,19 @@ ApplicationWindow {
         // The theme's background, so nothing under the bar shows through it
         // in a small window. Hidden in full screen and on the welcome screen
         // (AC-UI-009.1); the first window height still counts it, so the
-        // video area gives up its height when it appears.
+        // video area gives up its height when it appears. The 8 px round
+        // the bar match the full-screen controls' space (AC-UI-002.10).
         Rectangle {
+            id: controlBar
             Layout.fillWidth: true
-            implicitHeight: controls.implicitHeight
+            implicitHeight: controls.implicitHeight + 16
             visible: !mpvPlayer.fullscreen && !mpvPlayer.welcome
             color: palette.window
 
             Controls {
                 id: controls
                 anchors.fill: parent
+                anchors.margins: 8
                 player: mpvPlayer
             }
         }
