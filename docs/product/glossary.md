@@ -137,8 +137,9 @@ Recent files** (REQ-PLAY-005). _Avoid_ history, recently played.
 full screen (REQ-UI-001). _Avoid_ main menu, toolbar.
 
 **Control bar**
-: The seek bar and the row of buttons, time text and volume slider below
-the video (REQ-UI-002). _Avoid_ toolbar, transport bar, OSC.
+: The seek bar and the row of buttons, time text, separators and volume
+slider below the video (REQ-UI-002); hidden while the welcome screen shows.
+_Avoid_ toolbar, transport bar, OSC.
 
 **Full-screen controls**
 : The control bar in full screen: a separate window over the bottom of the
