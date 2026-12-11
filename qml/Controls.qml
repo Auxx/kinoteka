@@ -13,7 +13,8 @@ ColumnLayout {
     // full-screen controls stay open then).
     readonly property bool dragging: seekBar.pressed || volumeSlider.pressed
 
-    spacing: 0
+    // 4 px between the seek bar and the row of buttons (AC-UI-002.10).
+    spacing: 4
 
     Slider {
         id: seekBar
