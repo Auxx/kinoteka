@@ -34,3 +34,16 @@ fn ac_ui_002_11_separators_show_in_the_full_screen_controls() {
         assert!(read(file).contains("separatorColor: \"#66eff0f1\""), "{file} leaves the separators dark");
     }
 }
+
+/// FluentWinUI3's vertical separator is taller than the buttons (48 px to
+/// 36 px); each separator takes the row's height instead of setting it, so
+/// the control bar stays as tall as before (AC-UI-002.11).
+#[test]
+fn ac_ui_002_11_separators_keep_the_row_height() {
+    let qml = controls_qml();
+    for (i, (at, _)) in qml.match_indices("ToolSeparator {").enumerate() {
+        let block = &qml[at..at + position(&qml[at..], "Binding {")];
+        assert!(block.contains("Layout.fillHeight: true"), "separator {i} doesn't fill the row");
+        assert!(block.contains("Layout.preferredHeight: 0"), "separator {i} sets the row's height");
+    }
+}

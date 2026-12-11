@@ -102,6 +102,10 @@ ColumnLayout {
         // Separators group the buttons (AC-UI-002.11).
         ToolSeparator {
             id: firstSeparator
+            // As tall as the row, without setting its height: FluentWinUI3's
+            // separator is taller than the buttons.
+            Layout.fillHeight: true
+            Layout.preferredHeight: 0
             Binding {
                 target: firstSeparator.contentItem
                 property: "color"
@@ -132,6 +136,8 @@ ColumnLayout {
 
         ToolSeparator {
             id: secondSeparator
+            Layout.fillHeight: true
+            Layout.preferredHeight: 0
             Binding {
                 target: secondSeparator.contentItem
                 property: "color"
