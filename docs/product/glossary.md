@@ -144,7 +144,9 @@ _Avoid_ toolbar, transport bar, OSC.
 **Full-screen controls**
 : The control bar in full screen: a separate window over the bottom of the
 video, as tall as the control bar and hidden until the mouse enters it,
-fading in and out (REQ-UI-002). _Avoid_ overlay (in prose), OSD, OSC.
+fading in and out; unlike the control bar, it shows the current file's
+name, and it doesn't show while the welcome screen shows (REQ-UI-002,
+REQ-UI-009). _Avoid_ overlay (in prose), OSD, OSC.
 
 **Welcome screen**
 : What the video area shows from start until the first file loads: the

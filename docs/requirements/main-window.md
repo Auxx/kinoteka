@@ -93,7 +93,7 @@ other Windows and KDE apps. (Owner report, 2026-11-30.)
 The **control bar** sits below the video. Top to bottom, left to right, it
 holds:
 
-- the seek bar, the full width of the bar;
+- the seek bar, across the bar inside its padding (AC-UI-002.10);
 - **Previous**, **Play/Pause** and **Next** as icon buttons; a separator;
   the time text, `position / duration` (`0:05 / 2:05`, `1:02:05 / 2:00:00`
   once the duration reaches an hour, `--:-- / --:--` with no file or an
@@ -146,7 +146,8 @@ the current file's name after the time text. (Issue #66, 2026-12-11.)
   order, Previous, Play/Pause, Next, a separator, the time text, in the
   full-screen controls only the current file's name, a space that takes the
   remaining width, Full screen, a separator, Mute and the volume slider. At
-  the window's minimum width nothing overlaps; the space shrinks first.
+  the window's minimum width nothing overlaps; the space shrinks first,
+  then the file name is elided (AC-UI-002.12).
 - **AC-UI-002.2** Previous and Next are enabled as AC-PLAY-002.2 says.
   Play/Pause is disabled with no file loaded; it shows a play icon when
   paused, at the end of a file or with no file, and a pause icon while
@@ -175,17 +176,19 @@ the current file's name after the time text. (Issue #66, 2026-12-11.)
   of each platform's style.
 - **AC-UI-002.7** Every icon shows in every package and development build:
   where the icon theme lacks one, or no theme is known (the AppImage),
-  Kinoteka's bundled Breeze copy is used. No button is ever blank.
+  Kinoteka's bundled Breeze copy is used; on Windows, where the font lacks
+  ChromeFullScreen or ChromeBackToWindow, Full screen uses the bundled
+  `view-fullscreen` or `view-restore`. No button is ever blank. _(My call.)_
 - **AC-UI-002.8** Tooltips appear above the video, in the window and in
   full screen (D-1.2).
-- **AC-UI-002.9** In full screen, the full-screen controls are hidden until
-  the mouse enters the area at the bottom edge they show in, which is as tall
+- **AC-UI-002.9** In full screen, once a file has loaded (AC-UI-009.1), the
+  full-screen controls are hidden until the mouse enters the area at the bottom edge they show in, which is as tall
   as the control bar, and hide when it leaves, fading in and out; a drag on
   the seek bar or the volume slider that ends outside them hides them only
   once the button is released.
 - **AC-UI-002.10** In the window, the control bar's contents sit as far
   from its edges as in the full-screen controls, which add 8 px on every
-  side: the seek bar no longer touches the video. In both, there are 4 px
+  side, so there is space between the seek bar and the video. In both, there are 4 px
   between the seek bar and the row below it. (Issue #63, 2026-12-11; the
   same space at the sides too: _(My call.)_)
 - **AC-UI-002.11** A vertical separator, the style's own (`ToolSeparator`),
@@ -194,9 +197,9 @@ the current file's name after the time text. (Issue #66, 2026-12-11.)
 - **AC-UI-002.12** In the full-screen controls, the current file's name, as
   the window title shows it (REQ-UI-006: the file name, or a URL's decoded
   file name), follows the time text, 8 px after it, in the time text's
-  colour. It is elided at its end (`…`) when the row lacks room, before
-  anything else shrinks, and shows the whole name as a tooltip when elided.
-  With no current file it is empty. The control bar in the window doesn't
+  colour. It is elided at its end (`…`) once the space before Full screen
+  is gone, before anything else shrinks, and shows the whole name as a
+  tooltip when elided. The control bar in the window doesn't
   show it. (Issue #66, 2026-12-11; the elision and tooltip: _(My call.)_)
 
 ## REQ-UI-003: Keyboard and mouse
@@ -407,7 +410,8 @@ the first file loads, so nothing covers it (D-1.2). (Owner request,
   is as with no file. The control bar is hidden, and in full screen the
   full-screen controls don't show, until the first file loads
   (AC-UI-009.5). The window doesn't change size when the bar appears: the
-  video area gives up the bar's height. (Issue #67, 2026-12-11; the
+  video area gives up the bar's height, and the window's minimum size
+  counts the bar's height while it is hidden. (Issue #67, 2026-12-11; the
   full-screen controls and the size: _(My call.)_)
 - **AC-UI-009.2** Its **Open file…** and **Open URL…** buttons do what the
   File menu entries do.
