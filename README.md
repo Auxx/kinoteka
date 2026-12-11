@@ -306,7 +306,7 @@ Window Rules.
 | Item          | Version / location                                                       |
 | ------------- | ------------------------------------------------------------------------ |
 | Rust          | 1.100.1, `x86_64-pc-windows-msvc` (pinned in `rust-toolchain.toml`)      |
-| C++ toolchain | Visual Studio 2022 Build Tools with the x64 C++ tools and a Windows SDK |
+| C++ toolchain | Visual Studio 2022 or newer (Build Tools or any edition) with the x64 C++ tools and a Windows SDK |
 | Qt            | 6.12.1, **MSVC 2022 64-bit** kit at `C:\Qt\6.12.1\msvc2022_64`           |
 | libmpv        | fetched by `scripts/fetch-libmpv.ps1`, see below                         |
 
@@ -357,10 +357,13 @@ your session:
 cargo test
 ```
 
-`dev-env.ps1` selects the Visual Studio 2022 C++ toolchain explicitly, because
-a newer Visual Studio install without the x64 C++ libraries would otherwise be
-picked and linking fails with `LNK1104: cannot open file 'msvcrt.lib'`. It
-also sets `QMAKE` to the MSVC build of Qt.
+`dev-env.ps1` loads the newest Visual Studio that has the x64 C++ tools, as
+the PR checks do, because a newer Visual Studio install without them (for
+example one with only the UWP workload) would otherwise be picked, and the
+build fails with `cannot open include file` or `LNK1104: cannot open file
+'msvcrt.lib'`. It also sets `QMAKE` to the MSVC build of Qt. If every Visual
+Studio you have includes the x64 C++ tools and `QMAKE` is set in your user
+environment, plain `cargo` works without it.
 
 ## Running with cargo xtask
 
@@ -382,7 +385,7 @@ cargo xtask run [--release] [--screen=N] [--fullscreen] [--quit-after=SECS] [--m
 | `FILE`              | The video to open                                                               |
 
 On Linux it refuses to run without the KWin rule, like `run.sh`. On Windows it
-loads the Visual Studio 2022 environment for Kinoteka's build (unless
+loads the same Visual Studio environment as `dev-env.ps1` for Kinoteka's build (unless
 `dev-env.ps1` already did), runs `windeployqt` when the binary changed and
 copies libmpv next to it. `xtask` itself is compiled before that, with the
 Visual Studio rustc finds on its own: on a machine with a newer, incomplete
