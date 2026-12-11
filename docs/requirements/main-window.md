@@ -93,12 +93,13 @@ other Windows and KDE apps. (Owner report, 2026-11-30.)
 The **control bar** sits below the video. Top to bottom, left to right, it
 holds:
 
-- the seek bar, the full width of the window;
-- **Previous**, **Play/Pause** and **Next** as icon buttons; the time text,
-  `position / duration` (`0:05 / 2:05`, `1:02:05 / 2:00:00` once the
-  duration reaches an hour, `--:-- / --:--` with no file or an unknown
-  duration); empty space; **Full screen** as an icon button; **Mute** as an
-  icon button; the volume slider (0–100).
+- the seek bar, across the bar inside its padding (AC-UI-002.10);
+- **Previous**, **Play/Pause** and **Next** as icon buttons; a separator;
+  the time text, `position / duration` (`0:05 / 2:05`, `1:02:05 / 2:00:00`
+  once the duration reaches an hour, `--:-- / --:--` with no file or an
+  unknown duration); in the full-screen controls only, the current file's
+  name; empty space; **Full screen** as an icon button; a separator;
+  **Mute** as an icon button; the volume slider (0–100).
 
 **Full screen** toggles full screen, as F11 does (REQ-UI-003). (Owner
 request, 2026-12-07.)
@@ -108,7 +109,13 @@ freedesktop names (`media-skip-backward`, `media-playback-start`,
 `media-playback-pause`, `media-skip-forward`, `view-fullscreen`,
 `view-restore`, `audio-volume-high`, `audio-volume-muted`), so they look
 like the system's own: on Windows the Segoe Fluent Icons glyphs Qt maps
-those names to, on Linux the user's icon theme (Breeze on KDE). Kinoteka
+those names to, on Linux the user's icon theme (Breeze on KDE). The one
+exception is **Full screen** on Windows: it uses the Segoe Fluent Icons
+glyphs **ChromeFullScreen** (U+E92D) while windowed and
+**ChromeBackToWindow** (U+E92C) in full screen, not the glyphs Qt maps
+`view-fullscreen` and `view-restore` to (FullScreen, U+E740, and
+UpdateRestore, U+E777, a circular "revert" arrow). (Issue #64, owner
+decision 2026-12-11.) Kinoteka
 bundles Breeze's copies of these eight icons
 and uses one whenever the theme lacks it or no theme is known (the AppImage,
 which runs without KDE's platform theme). Icons are tinted with the style's
@@ -130,12 +137,17 @@ found it too hard to hit, and the fade was added at the same time.) They
 are a separate top-level window on Windows and a child window of the main
 window on Wayland (D-1.2).
 
+The title bar is hidden in full screen, so the full-screen controls show
+the current file's name after the time text. (Issue #66, 2026-12-11.)
+
 **Acceptance criteria**
 
 - **AC-UI-002.1** The control bar has the seek bar above a row with, in this
-  order, Previous, Play/Pause, Next, the time text, a space that takes the
-  remaining width, Full screen, Mute and the volume slider. At the window's minimum width
-  nothing overlaps; the space shrinks first.
+  order, Previous, Play/Pause, Next, a separator, the time text, in the
+  full-screen controls only the current file's name, a space that takes the
+  remaining width, Full screen, a separator, Mute and the volume slider. At
+  the window's minimum width nothing overlaps; the space shrinks first,
+  then the file name is elided (AC-UI-002.12).
 - **AC-UI-002.2** Previous and Next are enabled as AC-PLAY-002.2 says.
   Play/Pause is disabled with no file loaded; it shows a play icon when
   paused, at the end of a file or with no file, and a pause icon while
@@ -145,7 +157,8 @@ window on Wayland (D-1.2).
   full-screen icon and the tooltip `Full screen` while windowed, and the
   restore icon and `Exit full screen` in full screen. _(My call.)_
 - **AC-UI-002.3** The full-screen controls have every control the control
-  bar has, in the same order, and behave the same.
+  bar has, in the same order, and behave the same; they also show the file
+  name (AC-UI-002.12).
 - **AC-UI-002.4** The seek bar follows playback, except while the user drags
   it; dragging seeks live, and releasing it seeks exactly to where it was
   let go. It is disabled when the file can't be seeked (no file, an unknown
@@ -155,19 +168,39 @@ window on Wayland (D-1.2).
   (AC-PLAY-007.2). The volume slider is a plain slider, with no tick marks.
   (Owner report, 2026-11-30.)
 - **AC-UI-002.6** The icons are the platform's: Segoe Fluent Icons glyphs
-  on Windows 11, the icon theme's on Linux (Breeze on KDE). Each is visible
-  and tinted to the text colour in the light and the dark theme of each
-  platform's style.
+  on Windows 11, the icon theme's on Linux (Breeze on KDE). On Windows, Full
+  screen shows ChromeFullScreen (U+E92D) while windowed and
+  ChromeBackToWindow (U+E92C) in full screen, not FullScreen (U+E740) and
+  UpdateRestore (U+E777). (Issue #64, owner decision 2026-12-11.) Each icon
+  is visible and tinted to the text colour in the light and the dark theme
+  of each platform's style.
 - **AC-UI-002.7** Every icon shows in every package and development build:
   where the icon theme lacks one, or no theme is known (the AppImage),
-  Kinoteka's bundled Breeze copy is used. No button is ever blank.
+  Kinoteka's bundled Breeze copy is used; on Windows, where the font lacks
+  ChromeFullScreen or ChromeBackToWindow, Full screen uses the bundled
+  `view-fullscreen` or `view-restore`. No button is ever blank. _(My call.)_
 - **AC-UI-002.8** Tooltips appear above the video, in the window and in
   full screen (D-1.2).
-- **AC-UI-002.9** In full screen, the full-screen controls are hidden until
-  the mouse enters the area at the bottom edge they show in, which is as tall
+- **AC-UI-002.9** In full screen, once a file has loaded (AC-UI-009.1), the
+  full-screen controls are hidden until the mouse enters the area at the bottom edge they show in, which is as tall
   as the control bar, and hide when it leaves, fading in and out; a drag on
   the seek bar or the volume slider that ends outside them hides them only
   once the button is released.
+- **AC-UI-002.10** In the window, the control bar's contents sit as far
+  from its edges as in the full-screen controls, which add 8 px on every
+  side, so there is space between the seek bar and the video. In both, there are 4 px
+  between the seek bar and the row below it. (Issue #63, 2026-12-11; the
+  same space at the sides too: _(My call.)_)
+- **AC-UI-002.11** A vertical separator, the style's own (`ToolSeparator`),
+  stands between Next and the time text and between Full screen and Mute,
+  in the window and in the full-screen controls. (Issue #65, 2026-12-11.)
+- **AC-UI-002.12** In the full-screen controls, the current file's name, as
+  the window title shows it (REQ-UI-006: the file name, or a URL's decoded
+  file name), follows the time text, 8 px after it, in the time text's
+  colour. It is elided at its end (`…`) once the space before Full screen
+  is gone, before anything else shrinks, and shows the whole name as a
+  tooltip when elided. The control bar in the window doesn't
+  show it. (Issue #66, 2026-12-11; the elision and tooltip: _(My call.)_)
 
 ## REQ-UI-003: Keyboard and mouse
 
@@ -374,10 +407,12 @@ the first file loads, so nothing covers it (D-1.2). (Owner request,
 
 - **AC-UI-009.1** At start, the video area shows the welcome screen, centred,
   on the theme's window background; no video window is shown. The menu bar
-  and the control bar are as with no file: the control bar stays visible,
-  its controls disabled, so the window doesn't change size when the video
-  appears. The control bar has the theme's background, so nothing shows
-  through it in a small window.
+  is as with no file. The control bar is hidden, and in full screen the
+  full-screen controls don't show, until the first file loads
+  (AC-UI-009.5). The window doesn't change size when the bar appears: the
+  video area gives up the bar's height, and the window's minimum size
+  counts the bar's height while it is hidden. (Issue #67, 2026-12-11; the
+  full-screen controls and the size: _(My call.)_)
 - **AC-UI-009.2** Its **Open file…** and **Open URL…** buttons do what the
   File menu entries do.
 - **AC-UI-009.3** Under the title `Recent files` it lists all of Recent
@@ -396,8 +431,8 @@ the first file loads, so nothing covers it (D-1.2). (Owner request,
   it has loaded.
 - **AC-UI-009.6** A file dropped on the welcome screen opens as on the video
   (REQ-UI-007). A click or double-click on it neither plays nor toggles full
-  screen; F11 and Alt+Enter still do. None of it takes the keyboard focus,
-  like the control bar (REQ-UI-002). _(My call.)_
+  screen; F11 and Alt+Enter still do. None of it takes the keyboard focus.
+  _(My call.)_
 
 ## Open questions
 
