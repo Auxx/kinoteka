@@ -37,9 +37,10 @@ explicitly confirmed; they can be revisited cheaply.
   background and no focus line. Any other widget style keeps
   `org.kde.desktop`, and `QT_QUICK_CONTROLS_STYLE` still wins (the AppImage
   sets Fusion through it in bundled Qt mode, D-4.2; in system Qt mode it
-  follows this rule). The Flatpak reads its own sandboxed
-  `kdeglobals`, not the user's, so it keeps `org.kde.desktop`. If the chosen
-  style fails to load, Kinoteka starts again with `org.kde.desktop`. (Owner
+  follows this rule). The Flatpak reads the user's own `kdeglobals`
+  (read-only), so it follows their colours, fonts and widget style; its KDE
+  runtime has `org.kde.union`. (Issue #84, 2026-12-12.) If the chosen style
+  fails to load, Kinoteka starts again with `org.kde.desktop`. (Owner
   decision, 2026-12-03.)
 
 ## D-2: Video output
