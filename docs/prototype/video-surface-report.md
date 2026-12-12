@@ -19,10 +19,13 @@ that decisions D-2.1 to D-2.3 require.
 ## Build and run
 
 Build against Fedora's own Qt, because that is the RPM case being decided,
-with the pinned libraries:
+with the pinned libraries. `scripts/run.sh` builds before it runs, so set
+the variables once for the whole terminal, or a run rebuilds against the
+system libraries:
 
 ```sh
-KINOTEKA_DEPS=$HOME/kinoteka-deps QMAKE=qmake6 cargo build --release
+export KINOTEKA_DEPS=$HOME/kinoteka-deps QMAKE=qmake6
+cargo build --release
 KINOTEKA_DEBUG=1 KINOTEKA_SURFACE=qt  scripts/run.sh --release <hdr-file> 2>&1 | tee qt.log
 KINOTEKA_DEBUG=1 KINOTEKA_SURFACE=qpa scripts/run.sh --release <hdr-file> 2>&1 | tee qpa.log
 ```
