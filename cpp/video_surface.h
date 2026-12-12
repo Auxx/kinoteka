@@ -29,12 +29,16 @@ struct wl_surface;
 struct VideoColorSpec; // cxx shared struct, src/bridge/video.rs
 class VideoRenderer;   // render-thread state, video_surface.cpp
 class ColorSurface;    // color_surface.h
+class OwnSubsurface;   // own_subsurface.h
+struct wp_viewport;
 
-// How the window's wl_surface is found, chosen at start by KINOTEKA_SURFACE
-// (prototype, plan 0.4.0-07): Qt's private QWaylandWindow interface and its
-// surfaceCreated/surfaceDestroyed signals (qt, the default), or the QPA
-// native resource "surface" plus the window's own events (qpa).
-enum class SurfaceSource { Qt, Qpa };
+// How the video's wl_surface is found, chosen at start by KINOTEKA_SURFACE
+// (prototypes, plans 0.4.0-07 and 08): Qt's private QWaylandWindow interface
+// and its surfaceCreated/surfaceDestroyed signals (qt, the default), the QPA
+// native resource "surface" plus the window's own events (qpa), or a
+// wl_subsurface Kinoteka creates itself (own; the QWindow then never gets a
+// platform window and only carries the geometry).
+enum class SurfaceSource { Qt, Qpa, Own };
 
 class KinotekaVideoSurface : public QWindow {
 public:
@@ -52,14 +56,24 @@ public:
     // Called from mpv's update callback (any thread).
     void wake();
 
-    // Starts hiding and re-showing the window every KINOTEKA_SURFACE_CHURN
+    SurfaceSource source() const { return m_source; }
+
+    // Shows the video: the first file has loaded.
+    void showVideo();
+
+    // Places the video, in logical pixels of the main window.
+    void place(int x, int y, int w, int h);
+
+    // Starts hiding and re-showing the video every KINOTEKA_SURFACE_CHURN
     // milliseconds, if that is set (debugging aid of the surface
     // prototypes). Qt may keep the wl_surface across a hide (Qt 6.11 does)
-    // or destroy and recreate it.
+    // or destroy and recreate it. In own mode the subsurface is destroyed and
+    // created again.
     void startChurn();
 
 protected:
     bool event(QEvent* e) override;
+    bool eventFilter(QObject* watched, QEvent* e) override;
     void resizeEvent(QResizeEvent* e) override;
 
 private:
@@ -70,6 +84,10 @@ private:
     void watchSurface();
     void watchQtSurface(QNativeInterface::Private::QWaylandWindow* wl);
     void followQpaSurface(QEvent* e);
+    bool createOwn();
+    void destroyOwn();
+    void restackOwn();
+    void fallBackToQpa(const char* why);
     void setSurface(wl_surface* s);
     void renderLoop(VideoRenderer& r);
 
@@ -85,8 +103,11 @@ private:
     bool m_surfaceChanged = false;
     bool m_rendering = false;
     wl_surface* m_surface = nullptr;
-    int m_width = 1;
+    int m_width = 1;  // buffer, device pixels
     int m_height = 1;
+    int m_logicalW = 1; // own: the viewport's destination
+    int m_logicalH = 1;
+    wp_viewport* m_viewport = nullptr; // own only
 
     std::thread m_thread;
 
@@ -95,6 +116,7 @@ private:
     QObject* m_wl = nullptr;            // Qt's QWaylandWindow native interface (qt)
     wl_surface* m_guiSurface = nullptr; // the surface last passed to setSurface
     QTimer* m_churn = nullptr;
+    std::unique_ptr<OwnSubsurface> m_own;
     std::unique_ptr<ColorSurface> m_color;
     std::unique_ptr<VideoColorSpec> m_lastColor;
 };
@@ -104,7 +126,8 @@ private:
 // created.
 std::unique_ptr<KinotekaVideoSurface> kinoteka_video_create(QQuickItem* item, std::size_t mpv_handle);
 // Shows the surface: the first file has loaded, and the welcome screen under
-// it goes (REQ-UI-009).
+// it goes (REQ-UI-009). In own mode the subsurface is created only now, so
+// nothing covers the welcome screen.
 void kinoteka_video_show(KinotekaVideoSurface& s);
 // Places the surface, in logical pixels of the main window.
 void kinoteka_video_set_geometry(KinotekaVideoSurface& s, double x, double y, double w, double h);

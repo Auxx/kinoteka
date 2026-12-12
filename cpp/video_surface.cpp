@@ -1,6 +1,7 @@
 #include "video_surface.h"
 
 #include "color_surface.h"
+#include "own_subsurface.h"
 
 #include "kinoteka/src/bridge/video.cxx.h"
 
@@ -20,6 +21,8 @@
 #include <mpv/render_gl.h>
 #include <wayland-client.h>
 #include <wayland-egl.h>
+
+#include "viewporter-client-protocol.h"
 
 #include <ctime>
 #include <future>
@@ -48,6 +51,8 @@ SurfaceSource surface_source()
             return SurfaceSource::Qt;
         if (v == "qpa")
             return SurfaceSource::Qpa;
+        if (v == "own")
+            return SurfaceSource::Own;
         qWarning("kinoteka: unknown KINOTEKA_SURFACE=%s, using qt", v.constData());
         return SurfaceSource::Qt;
     }();
@@ -56,7 +61,14 @@ SurfaceSource surface_source()
 
 const char* source_name(SurfaceSource s)
 {
-    return s == SurfaceSource::Qpa ? "qpa" : "qt";
+    switch (s) {
+    case SurfaceSource::Qpa:
+        return "qpa";
+    case SurfaceSource::Own:
+        return "own";
+    default:
+        return "qt";
+    }
 }
 
 // The window's wl_surface through the QPA native interface, without Qt's
@@ -159,9 +171,22 @@ public:
 
     // Replaces the EGL window surface (null: none, e.g. the wl_surface is
     // about to be destroyed).
+    // own: the viewport and the logical size it maps the buffer onto. Set
+    // before setSurface/resize; applied with the next frame's commit.
+    void setViewport(wp_viewport* v, int w, int h)
+    {
+        if (v == m_viewport && w == m_destW && h == m_destH)
+            return;
+        m_viewport = v;
+        m_destW = w;
+        m_destH = h;
+        m_destDirty = true;
+    }
+
     void setSurface(wl_surface* s, int w, int h)
     {
         dropSurface();
+        m_destDirty = true;
         if (!s)
             return;
         // Frame callbacks are requested through a wrapper on our own queue.
@@ -215,6 +240,12 @@ public:
         // Ask for a frame callback; the swap's commit carries the request.
         m_frame = wl_surface_frame(m_frameSurface);
         wl_callback_add_listener(m_frame, &frame_listener, &m_frame);
+        // The new logical size lands in the same commit as the buffer of the
+        // new size.
+        if (m_viewport && m_destDirty) {
+            wp_viewport_set_destination(m_viewport, m_destW, m_destH);
+            m_destDirty = false;
+        }
         eglSwapBuffers(m_display, m_surface);
         mpv_render_context_report_swap(m_render);
     }
@@ -340,6 +371,10 @@ private:
     wl_event_queue* m_queue = nullptr;
     wl_surface* m_frameSurface = nullptr; // wrapper on m_queue
     wl_callback* m_frame = nullptr;        // pending frame callback
+    wp_viewport* m_viewport = nullptr;     // own: owned by OwnSubsurface
+    int m_destW = 1;
+    int m_destH = 1;
+    bool m_destDirty = false;
 };
 
 KinotekaVideoSurface::KinotekaVideoSurface(QWindow* parent, mpv_handle* mpv)
@@ -373,6 +408,8 @@ KinotekaVideoSurface::~KinotekaVideoSurface()
     if (m_wl)
         QObject::disconnect(m_wl, nullptr, this, nullptr);
     m_color.reset(); // before its wl_surface goes away
+    // own: the render thread dropped its EGL surface when it shut down.
+    m_own.reset();
     destroy();
 }
 
@@ -393,7 +430,14 @@ bool KinotekaVideoSurface::start()
         return false;
     }
     qInfo("kinoteka: video surface source: %s", source_name(m_source));
-    watchSurface();
+    if (m_source == SurfaceSource::Own) {
+        // No platform window, so no DevicePixelRatioChange of its own: follow
+        // the main window's. The subsurface comes with showVideo().
+        if (parent())
+            parent()->installEventFilter(this);
+    } else {
+        watchSurface();
+    }
     updateSize();
     // mpv can't measure the refresh rate through the render API; without it
     // display sync (video-sync=display-resample, interpolation) stays off.
@@ -411,6 +455,7 @@ void KinotekaVideoSurface::renderLoop(VideoRenderer& r)
         if (m_quit)
             return;
         const int w = m_width, h = m_height;
+        r.setViewport(m_viewport, m_logicalW, m_logicalH);
         const bool surfaceChanged = m_surfaceChanged;
         const bool resized = m_resized;
         const bool redraw = m_redraw;
@@ -513,17 +558,22 @@ void KinotekaVideoSurface::updateDisplayFps()
 
 void KinotekaVideoSurface::updateSize()
 {
-    const BufferSize size = kinoteka_buffer_size(width(), height(), devicePixelRatio());
+    const bool own = m_source == SurfaceSource::Own;
+    const double dpr = own && parent() ? parent()->devicePixelRatio() : devicePixelRatio();
+    const BufferSize size = kinoteka_buffer_size(width(), height(), dpr);
+    const int lw = qMax(1, width()), lh = qMax(1, height());
     {
         std::lock_guard lock(m_mutex);
-        if (size.w == m_width && size.h == m_height)
+        if (size.w == m_width && size.h == m_height && (!own || (lw == m_logicalW && lh == m_logicalH)))
             return;
         m_width = size.w;
         m_height = size.h;
+        m_logicalW = lw;
+        m_logicalH = lh;
         m_resized = true;
     }
     if (debug())
-        qInfo("kinoteka: video buffer %dx%d (dpr %g)", size.w, size.h, devicePixelRatio());
+        qInfo("kinoteka: video buffer %dx%d (dpr %g)", size.w, size.h, dpr);
     m_cv.notify_all();
 }
 
@@ -586,6 +636,118 @@ void KinotekaVideoSurface::followQpaSurface(QEvent* e)
         setSurface(nullptr);
 }
 
+bool KinotekaVideoSurface::eventFilter(QObject* watched, QEvent* e)
+{
+    if (m_source == SurfaceSource::Own) {
+        if (watched == parent() && e->type() == QEvent::DevicePixelRatioChange) {
+            updateSize();
+        } else if (watched != parent() && e->type() == QEvent::Expose) {
+            // A sibling (the full-screen controls) was shown; Qt's raise() of
+            // it doesn't know about our subsurface. After Qt is done with it.
+            QTimer::singleShot(0, this, [this] { restackOwn(); });
+        }
+    }
+    return QWindow::eventFilter(watched, e);
+}
+
+void KinotekaVideoSurface::showVideo()
+{
+    if (m_source == SurfaceSource::Own) {
+        if (!m_own)
+            createOwn();
+    } else {
+        setVisible(true);
+    }
+    startChurn();
+}
+
+void KinotekaVideoSurface::place(int x, int y, int w, int h)
+{
+    setGeometry(x, y, w, h);
+    if (m_source != SurfaceSource::Own)
+        return; // resizeEvent() follows
+    if (m_own) {
+        m_own->setPosition(x, y);
+        restackOwn();
+    }
+    updateSize();
+}
+
+// own: creates the subsurface and puts the EGL on it; on failure, qpa for the
+// rest of the run.
+bool KinotekaVideoSurface::createOwn()
+{
+    auto* app = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>();
+    wl_surface* parentSurface = parent() ? qpa_surface(parent()) : nullptr;
+    const char* why = nullptr;
+    if (!app)
+        why = "not running on Wayland";
+    else if (!parentSurface)
+        why = "the main window has no wl_surface";
+    else
+        m_own = OwnSubsurface::create(app->display(), app->compositor(), parentSurface, &why);
+    if (!m_own) {
+        fallBackToQpa(why);
+        return false;
+    }
+    trace("own subsurface created", m_own->surface());
+    {
+        std::lock_guard lock(m_mutex);
+        m_viewport = m_own->viewport();
+    }
+    m_own->setPosition(x(), y());
+    restackOwn();
+    updateSize();
+    setSurface(m_own->surface()); // also tags the colour space again
+    return true;
+}
+
+// own: the EGL surface first, then the subsurface.
+void KinotekaVideoSurface::destroyOwn()
+{
+    if (!m_own)
+        return;
+    trace("own subsurface destroyed", m_own->surface());
+    {
+        std::lock_guard lock(m_mutex);
+        m_viewport = nullptr;
+    }
+    setSurface(nullptr);
+    m_own.reset();
+    if (auto* top = qobject_cast<QQuickWindow*>(parent()))
+        top->update();
+}
+
+// own: the video below Qt's child windows (the full-screen controls). Order
+// and position are the parent's state: ask Qt to commit it.
+void KinotekaVideoSurface::restackOwn()
+{
+    if (!m_own || !parent())
+        return;
+    m_own->placeLowest();
+    for (QWindow* w : parent()->findChildren<QWindow*>(Qt::FindDirectChildrenOnly)) {
+        if (w != this && w->parent() == parent())
+            w->installEventFilter(this); // again: Qt keeps one
+    }
+    if (auto* top = qobject_cast<QQuickWindow*>(parent()))
+        top->update();
+    else
+        parent()->requestUpdate();
+}
+
+void KinotekaVideoSurface::fallBackToQpa(const char* why)
+{
+    qWarning("kinoteka: own subsurface unavailable: %s, using qpa", why);
+    {
+        std::lock_guard lock(m_mutex);
+        m_viewport = nullptr;
+    }
+    m_source = SurfaceSource::Qpa;
+    create();
+    watchSurface();
+    setVisible(true);
+}
+
 void KinotekaVideoSurface::resizeEvent(QResizeEvent*)
 {
     updateSize();
@@ -601,6 +763,15 @@ void KinotekaVideoSurface::startChurn()
         return;
     m_churn = new QTimer(this);
     QObject::connect(m_churn, &QTimer::timeout, this, [this] {
+        if (m_source == SurfaceSource::Own) {
+            const bool show = !m_own;
+            qInfo("kinoteka: churn %s", show ? "show" : "hide");
+            if (show)
+                createOwn();
+            else
+                destroyOwn();
+            return;
+        }
         const bool show = !isVisible();
         qInfo("kinoteka: churn %s", show ? "show" : "hide");
         setVisible(show);
@@ -631,7 +802,9 @@ std::unique_ptr<KinotekaVideoSurface> kinoteka_video_create(QQuickItem* item, st
     // created now, so watchSurface() finds it; its wl_surface comes with the
     // show, and until then the render thread draws nothing.
     auto surface = std::make_unique<KinotekaVideoSurface>(item->window(), reinterpret_cast<::mpv_handle*>(mpv_handle));
-    surface->create();
+    // own: no platform window at all; the subsurface comes with the show.
+    if (surface->source() != SurfaceSource::Own)
+        surface->create();
     if (!surface->start())
         return nullptr;
     return surface;
@@ -639,13 +812,12 @@ std::unique_ptr<KinotekaVideoSurface> kinoteka_video_create(QQuickItem* item, st
 
 void kinoteka_video_show(KinotekaVideoSurface& s)
 {
-    s.setVisible(true);
-    s.startChurn();
+    s.showVideo();
 }
 
 void kinoteka_video_set_geometry(KinotekaVideoSurface& s, double x, double y, double w, double h)
 {
-    s.setGeometry(qRound(x), qRound(y), qMax(1, qRound(w)), qMax(1, qRound(h)));
+    s.place(qRound(x), qRound(y), qMax(1, qRound(w)), qMax(1, qRound(h)));
 }
 
 bool kinoteka_video_set_color(KinotekaVideoSurface& s, const VideoColorSpec& c)
