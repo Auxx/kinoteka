@@ -30,6 +30,16 @@ fn video_surface_uses_no_private_qt_header() {
     }
 }
 
+/// Qt hands out a `QNativeInterface` only to a binary built against the same
+/// revision of it (`QWaylandApplication` is 1 in Qt 6.10, 2 in 6.11), so one
+/// would tie the binary to the Qt it was built against all the same.
+#[test]
+fn video_surface_uses_no_native_interface() {
+    for (name, text) in cpp_sources() {
+        assert!(!text.contains("QNativeInterface::"), "{name} uses a QNativeInterface");
+    }
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn binary_needs_no_private_qt_symbols() {
