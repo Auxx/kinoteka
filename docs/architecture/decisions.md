@@ -45,9 +45,16 @@ explicitly confirmed; they can be revisited cheaply.
 
 - **D-2.1** On Linux, the video is a **child window (`wl_subsurface`) that
   Kinoteka owns**, and libmpv draws into it through the **OpenGL render
-  API** (`vo=libmpv`); libmpv can't embed its own window on Wayland. On
-  Windows, libmpv keeps its own window and swapchain (`wid`). (Linux
-  prototype, 2026-11-29.)
+  API** (`vo=libmpv`); libmpv can't embed its own window on Wayland.
+  Kinoteka creates the video's `wl_surface` and a desynchronised
+  `wl_subsurface` of the main window itself, with a `wp_viewport` for the
+  scale; only the main window's `wl_surface` comes from Qt, through its QPA
+  native interface. Where the compositor lacks `wl_subcompositor` or
+  `wp_viewporter`, Kinoteka uses a Qt child window's surface instead.
+  Neither uses Qt's private `QWaylandWindow`, so the video surface doesn't
+  tie the binary to one Qt version. (Video surface prototypes, 2026-12-12.) On Windows,
+  libmpv keeps its own window and swapchain (`wid`). (Linux prototype,
+  2026-11-29.)
 - **D-2.2** On Linux, Kinoteka **tags the video surface with each file's own
   colour space and HDR metadata** (color-management-v1) and has mpv output
   that colour space untouched (`target-peak=10000` for PQ), so KWin does the

@@ -117,12 +117,12 @@ jobs:
           # The same aqtinstall as the Windows job (see there).
           aqtsource: git+https://github.com/miurahr/aqtinstall.git@8e4ea786f8a4f9dc578516738a137dec80a0362c
 
-      # The Wayland platform plugin and QtGui's private headers (the video
-      # surface's wl_surface) must be part of the install.
+      # The Wayland platform plugin and QtGui's header of the QPA native
+      # interface (the main window's wl_surface) must be part of the install.
       - name: Point QMAKE at Qt
         run: |
           ls "$QT_ROOT_DIR"/plugins/platforms/libqwayland*.so
-          ls "$QT_ROOT_DIR/include/QtGui/6.12.1/QtGui/qpa/qplatformwindow_p.h"
+          ls "$QT_ROOT_DIR/include/QtGui/6.12.1/QtGui/qpa/qplatformnativeinterface.h"
           echo "QMAKE=$QT_ROOT_DIR/bin/qmake" >> "$GITHUB_ENV"
 
       - name: Pinned Linux libraries

@@ -220,6 +220,10 @@ sudo dnf install rustup \
 rustup-init -y --default-toolchain none
 ```
 
+`qt6-qtbase-private-devel` carries Qt's QPA headers, which the video surface
+needs to find the main window's `wl_surface`; the video surface uses no
+private Qt symbols.
+
 Then add `~/.cargo/bin` to `PATH` (Fish: `fish_add_path ~/.cargo/bin`). The
 Rust version pinned in `rust-toolchain.toml` is installed on the first build.
 The build uses the system Qt (`qmake6`) and the system libmpv (`pkg-config mpv`),
@@ -540,6 +544,11 @@ Set `KINOTEKA_DEBUG=1` to also log every mpv command and event:
 ```powershell
 $env:KINOTEKA_DEBUG = '1'; ./scripts/run.ps1
 ```
+
+On Linux, set `KINOTEKA_SURFACE=qpa` to show the video on a Qt child
+window's surface instead of Kinoteka's own subsurface, to check the fallback
+used where the compositor lacks `wl_subcompositor` or `wp_viewporter`. The
+log says which one is in use (`video surface: own` or `video surface: qpa`).
 
 Set `KINOTEKA_CONFIG_DIR` and `KINOTEKA_DATA_DIR` to point Kinoteka at other
 configuration and data folders (used as given, for tests and development).
