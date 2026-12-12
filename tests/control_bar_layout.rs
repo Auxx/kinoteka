@@ -61,3 +61,22 @@ fn ac_ui_002_12_file_name_after_time_in_full_screen_only() {
     }
     assert!(!read("qml/Main.qml").contains("showFileName"));
 }
+
+/// On Wayland the full-screen controls are a child window, which Qt can't
+/// use as a popup window's transient parent (#78): their tooltips stay
+/// inside it. Everywhere else the tooltips are windows of their own.
+#[test]
+fn wayland_full_screen_controls_keep_tooltips_inside() {
+    let qml = controls_qml();
+    assert!(qml.contains("property bool inlineTips: false"));
+    assert_eq!(qml.matches("popupType: root.inlineTips ? Popup.Item : Popup.Window").count(), 2);
+    assert!(!qml.contains("popupType: Popup.Window"));
+    assert!(qml.contains("singleLine: root.inlineTips"));
+    assert!(read("qml/FsOverlayWayland.qml").contains("inlineTips: true"));
+    for file in ["qml/FsOverlay.qml", "qml/Main.qml"] {
+        assert!(!read(file).contains("inlineTips"), "{file}");
+    }
+    let tip = read("qml/PlainToolTip.qml");
+    assert!(tip.contains("property bool singleLine: false"));
+    assert!(tip.contains("Text.ElideMiddle"));
+}
