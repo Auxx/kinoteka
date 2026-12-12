@@ -13,7 +13,10 @@
 #
 # Needs KINOTEKA_DEPS pointing at the prefix of scripts/build-linux-deps.sh
 # and QMAKE (or qmake6 on PATH) for the Qt to bundle: Qt 6.12.1 from the Qt
-# installer in the release build (D-4.1). The tools of
+# installer in the release build (D-4.1). Prototype (plan 0.5.0-02):
+# QMAKE_BUILD, if set, is the Qt Kinoteka is built against, older than the
+# bundled one, so that the AppImage can run on a host Qt that is older than
+# the bundled Qt. The tools of
 # third_party/linux-tools.toml are downloaded into
 # ${KINOTEKA_TOOLS_CACHE:-~/.cache/kinoteka-tools} and checked by SHA-256.
 # The host's GPU drivers (EGL, GL, CUDA, VA-API) are never bundled.
@@ -59,6 +62,10 @@ mkdir -p "$2"
 out=$(cd "$2" && pwd)
 deps=$(cd "$KINOTEKA_DEPS" && pwd)
 export QMAKE="${QMAKE:-qmake6}"
+qmake_build="${QMAKE_BUILD:-$QMAKE}"
+# The build's Qt tools (qmake, moc, rcc) use Qt's private API: they need
+# their own Qt's libraries first, whatever LD_LIBRARY_PATH names.
+build_env=(env "QMAKE=$qmake_build" "LD_LIBRARY_PATH=$(dirname "$qmake_build")/../lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}")
 qt_libs=$("$QMAKE" -query QT_INSTALL_LIBS)
 cache="${KINOTEKA_TOOLS_CACHE:-$HOME/.cache/kinoteka-tools}"
 mkdir -p "$cache"
@@ -112,7 +119,7 @@ export APPIMAGE_EXTRACT_AND_RUN=1
 export NO_STRIP=1
 
 cd "$root"
-cargo build --release
+"${build_env[@]}" cargo build --release
 
 target="${CARGO_TARGET_DIR:-$root/target}"
 appdir="$target/appimage/AppDir"
@@ -124,6 +131,10 @@ install -Dm 644 packaging/linux/org.hexmode.Kinoteka.metainfo.xml \
 # Sourced by AppRun after linuxdeploy-plugin-qt's hook (hooks run in name
 # order), so its settings win.
 install -m 644 packaging/linux/appimage-hook.sh "$appdir/apprun-hooks/zz-kinoteka.sh"
+# The hook's check of the host's Qt, and the Qt version Kinoteka was built
+# against, which the host's Qt must be at least.
+install -Dm 644 packaging/linux/appimage-qt-check.sh "$appdir/usr/share/kinoteka/appimage-qt-check.sh"
+"${build_env[@]}" "$qmake_build" -query QT_VERSION > "$appdir/usr/share/kinoteka/qt-version"
 
 # The Qt plugin: the QML modules Kinoteka's QML imports, and the Wayland
 # platform plugins next to the default xcb one (AC-PKG-004.4: Wayland only,
@@ -174,6 +185,61 @@ for lib in "${va_libs[@]}"; do
 done
 
 work="$target/appimage"
+
+# needed_closure <AppDir> <soname>...: the sonames in usr/lib that the given
+# ones need, followed through NEEDED, the given ones included.
+needed_closure() {
+    local lib="$1/usr/lib" name dep
+    shift
+    local -A seen=()
+    local todo=("$@")
+    while [ ${#todo[@]} -gt 0 ]; do
+        name=${todo[0]}
+        todo=("${todo[@]:1}")
+        if [ -n "${seen[$name]:-}" ] || [ ! -f "$lib/$name" ]; then
+            continue
+        fi
+        seen[$name]=1
+        echo "$name"
+        while read -r dep; do
+            todo+=("$dep")
+        done < <(readelf -d "$lib/$name" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
+    done
+}
+
+# qt_apart <AppDir>: moves the bundled Qt and every library only it needs
+# from usr/lib to usr/lib/qt/lib, and its plugins, QML modules and
+# translations to usr/lib/qt. What the binary needs besides Qt, and libmpv
+# with FFmpeg and libplacebo, stay in usr/lib, in both modes. qt.conf goes:
+# next to the binary, the host's Qt would read it too; in bundled mode the
+# hook sets QT_PLUGIN_PATH and QML_IMPORT_PATH instead. linuxdeploy-plugin-
+# qt's own hook (GTK theme on GNOME) is emptied: it is for the bundled Qt,
+# and Kinoteka's hook sets the theme itself.
+qt_apart() {
+    local appdir="$1" qt="$1/usr/lib/qt" bin_needs keep f name
+    mkdir -p "$qt/lib"
+    for f in plugins qml translations; do
+        if [ -d "$appdir/usr/$f" ]; then
+            mv "$appdir/usr/$f" "$qt/$f"
+        fi
+    done
+    mv "$appdir/usr/bin/qt.conf" "$qt/qt.conf.unused"
+    bin_needs=$(readelf -d "$appdir/usr/bin/kinoteka" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | grep -v '^libQt6')
+    # shellcheck disable=SC2086 # one soname per word
+    keep=$(needed_closure "$appdir" $bin_needs)
+    for f in "$appdir"/usr/lib/*.so*; do
+        name=${f##*/}
+        if ! printf '%s\n' "$keep" | grep -qxF "$name"; then
+            mv "$f" "$qt/lib/$name"
+        fi
+    done
+    # The moved libraries find each other through $ORIGIN, and what stayed
+    # in usr/lib through the hook's LD_LIBRARY_PATH in bundled mode.
+    echo "==> kept in usr/lib: $(printf '%s\n' "$keep" | sort | tr '\n' ' ')" >&2
+    echo "==> moved to usr/lib/qt/lib: $(find "$qt/lib" -maxdepth 1 -name '*.so*' | wc -l) libraries" >&2
+    printf '# Emptied by scripts/package-appimage.sh (plan 0.5.0-02).\n' \
+        > "$appdir/apprun-hooks/linuxdeploy-plugin-qt-hook.sh"
+}
 rm -f "$work/$appimage" "$work/$appimage.zsync"
 (
     cd "$work"
@@ -183,7 +249,24 @@ rm -f "$work/$appimage" "$work/$appimage.zsync"
         --icon-filename org.hexmode.Kinoteka \
         "${exclude[@]}" \
         --library "$deps/lib/libwayland-client.so.0" \
-        --plugin qt --output appimage
+        --plugin qt
+)
+
+# Prototype (plan 0.5.0-02): the bundled Qt apart, in usr/lib/qt, so that
+# the binary and libmpv don't find it and the hook chooses it at start.
+qt_apart "$appdir"
+
+# The AppImage from the AppDir as it is now. A second linuxdeploy run would
+# deploy the binary's Qt libraries into usr/lib again, so its AppImage
+# plugin runs alone (it reads the same LDAI_* variables).
+ld_extracted="$(dirname "$linuxdeploy")/extracted"
+if [ ! -x "$ld_extracted/plugins/linuxdeploy-plugin-appimage/usr/bin/linuxdeploy-plugin-appimage" ]; then
+    rm -rf "$ld_extracted" "$(dirname "$linuxdeploy")/squashfs-root"
+    (cd "$(dirname "$linuxdeploy")" && "$linuxdeploy" --appimage-extract >/dev/null && mv squashfs-root extracted)
+fi
+(
+    cd "$work"
+    "$ld_extracted/plugins/linuxdeploy-plugin-appimage/usr/bin/linuxdeploy-plugin-appimage" --appdir "$appdir"
 )
 
 if [ ! -f "$work/$appimage.zsync" ]; then

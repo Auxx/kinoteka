@@ -10,7 +10,6 @@
 #include <QtGui/QGuiApplication>
 #include <QtGui/QPlatformSurfaceEvent>
 #include <QtGui/QScreen>
-#include <QtGui/qguiapplication_platform.h>
 #include <QtGui/qpa/qplatformnativeinterface.h>
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
@@ -71,6 +70,27 @@ wl_surface* qpa_surface(QWindow* w)
     return static_cast<wl_surface*>(native->nativeResourceForWindow("surface", w));
 }
 
+// The application's wl_display and wl_compositor through the QPA native
+// interface. Not through Qt's QWaylandApplication native interface: Qt hands
+// that out only to a binary built against the same revision of it (1 in Qt
+// 6.10, 2 in 6.11), so a binary built against an older Qt would not find
+// Wayland on a newer one. Null when not on Wayland.
+void* qpa_integration_resource(const char* name)
+{
+    auto* native = QGuiApplication::platformNativeInterface();
+    return native ? native->nativeResourceForIntegration(name) : nullptr;
+}
+
+wl_display* qpa_display()
+{
+    return static_cast<wl_display*>(qpa_integration_resource("wl_display"));
+}
+
+wl_compositor* qpa_compositor()
+{
+    return static_cast<wl_compositor*>(qpa_integration_resource("compositor"));
+}
+
 void trace(const char* name, const void* surface)
 {
     if (debug())
@@ -113,14 +133,13 @@ public:
 
     bool init()
     {
-        auto* wl = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>();
-        if (!wl) {
+        m_wlDisplay = qpa_display();
+        if (!m_wlDisplay) {
             qWarning("kinoteka: not running on Wayland");
             return false;
         }
-        m_wlDisplay = wl->display();
         m_queue = wl_display_create_queue(m_wlDisplay);
-        m_display = eglGetPlatformDisplay(EGL_PLATFORM_WAYLAND_KHR, wl->display(), nullptr);
+        m_display = eglGetPlatformDisplay(EGL_PLATFORM_WAYLAND_KHR, m_wlDisplay, nullptr);
         if (m_display == EGL_NO_DISPLAY || !eglInitialize(m_display, nullptr, nullptr)) {
             qWarning("kinoteka: cannot initialise EGL");
             return false;
@@ -139,7 +158,7 @@ public:
         mpv_render_param params[] = {
             {MPV_RENDER_PARAM_API_TYPE, const_cast<char*>(MPV_RENDER_API_TYPE_OPENGL)},
             {MPV_RENDER_PARAM_OPENGL_INIT_PARAMS, &gl_init},
-            {MPV_RENDER_PARAM_WL_DISPLAY, wl->display()},
+            {MPV_RENDER_PARAM_WL_DISPLAY, m_wlDisplay},
             {MPV_RENDER_PARAM_INVALID, nullptr},
         };
         int rc = mpv_render_context_create(&m_render, m_owner->m_mpv, params);
@@ -483,8 +502,8 @@ void KinotekaVideoSurface::setSurface(wl_surface* s)
     // The colour-management object belongs to the old wl_surface.
     m_color.reset();
     if (s) {
-        if (auto* wl = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>())
-            m_color = ColorSurface::create(wl->display(), s);
+        if (auto* display = qpa_display())
+            m_color = ColorSurface::create(display, s);
         if (m_color && m_lastColor)
             m_color->set(*m_lastColor);
     }
@@ -678,15 +697,16 @@ void KinotekaVideoSurface::positionOwn()
 // rest of the run.
 bool KinotekaVideoSurface::createOwn()
 {
-    auto* app = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>();
+    wl_display* display = qpa_display();
+    wl_compositor* compositor = qpa_compositor();
     wl_surface* parentSurface = parent() ? qpa_surface(parent()) : nullptr;
     const char* why = nullptr;
-    if (!app)
+    if (!display || !compositor)
         why = "not running on Wayland";
     else if (!parentSurface)
         why = "the main window has no wl_surface";
     else
-        m_own = OwnSubsurface::create(app->display(), app->compositor(), parentSurface, &why);
+        m_own = OwnSubsurface::create(display, compositor, parentSurface, &why);
     if (!m_own) {
         fallBackToQpa(why);
         return false;

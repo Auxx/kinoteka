@@ -1,0 +1,85 @@
+# TEMPORARY, for the prototype of plan 0.5.0-02 (issue #82): never merged.
+# The release build's appimage job, with version 0.0.0, for pushes to the
+# prototype's branch only. Kinoteka is built against an older Qt than the
+# one it bundles (QMAKE_BUILD), so that the AppImage can run on the host's
+# Qt where that is at least the build's. The AppImage is kept as a workflow
+# artifact.
+name: prototype-appimage
+
+on:
+  push:
+    branches: ['prototype/appimage-system-qt']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  appimage:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      # The Qt Kinoteka is built against: the lowest that the host's Qt has
+      # to be at least.
+      - name: Install the build's Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.10.*'
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          dir: ${{ runner.temp }}/qt-build
+          # Its LD_LIBRARY_PATH would come before the bundled Qt's.
+          set-env: false
+          cache: true
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@8e4ea786f8a4f9dc578516738a137dec80a0362c
+
+      - name: Point QMAKE_BUILD at the build's Qt
+        run: echo "QMAKE_BUILD=$(ls -d "$RUNNER_TEMP"/qt-build/Qt/6.10.*/gcc_64 | tail -n1)/bin/qmake" >> "$GITHUB_ENV"
+
+      # The Qt the AppImage bundles, as in the release build.
+      - name: Install the bundled Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.12.1
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          cache: true
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@8e4ea786f8a4f9dc578516738a137dec80a0362c
+
+      - name: Point QMAKE at the bundled Qt
+        run: |
+          echo "QMAKE=$QT_ROOT_DIR/bin/qmake" >> "$GITHUB_ENV"
+          echo "build's Qt: $(LD_LIBRARY_PATH="$(dirname "$QMAKE_BUILD")/../lib" "$QMAKE_BUILD" -query QT_VERSION), bundled Qt: $("$QT_ROOT_DIR/bin/qmake" -query QT_VERSION)"
+
+      - name: Pinned Linux libraries
+        uses: ./.github/actions/linux-deps
+
+      - name: Install the packaging libraries
+        run: sudo apt-get install -y -q $(scripts/package-appimage.sh --list-packages)
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: prototype-appimage-${{ hashFiles('third_party/libmpv.toml', 'third_party/linux-deps.toml') }}
+
+      - name: Build the AppImage
+        run: scripts/package-appimage.sh 0.0.0 out
+
+      - name: The binary takes no private Qt symbol
+        run: |
+          objdump -T target/release/kinoteka | grep PRIVATE_API && exit 1 || true
+          readelf -d target/appimage/AppDir/usr/bin/kinoteka | grep -E 'NEEDED|RUNPATH'
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: appimage
+          path: |
+            out/Kinoteka-*-x86_64.AppImage
+            out/Kinoteka-*-x86_64.AppImage.zsync
+          if-no-files-found: error
