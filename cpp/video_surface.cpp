@@ -5,9 +5,12 @@
 #include "kinoteka/src/bridge/video.cxx.h"
 
 #include <QtCore/QDebug>
+#include <QtCore/QTimer>
 #include <QtGui/QGuiApplication>
+#include <QtGui/QPlatformSurfaceEvent>
 #include <QtGui/QScreen>
 #include <QtGui/qguiapplication_platform.h>
+#include <QtGui/qpa/qplatformnativeinterface.h>
 #include <QtGui/qpa/qplatformwindow_p.h>
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
@@ -35,6 +38,44 @@ bool debug()
 {
     static const bool on = qEnvironmentVariableIsSet("KINOTEKA_DEBUG");
     return on;
+}
+
+SurfaceSource surface_source()
+{
+    static const SurfaceSource source = [] {
+        const QByteArray v = qgetenv("KINOTEKA_SURFACE");
+        if (v.isEmpty() || v == "qt")
+            return SurfaceSource::Qt;
+        if (v == "qpa")
+            return SurfaceSource::Qpa;
+        qWarning("kinoteka: unknown KINOTEKA_SURFACE=%s, using qt", v.constData());
+        return SurfaceSource::Qt;
+    }();
+    return source;
+}
+
+const char* source_name(SurfaceSource s)
+{
+    return s == SurfaceSource::Qpa ? "qpa" : "qt";
+}
+
+// The window's wl_surface through the QPA native interface, without Qt's
+// private QWaylandWindow; null if it has no platform window or no surface.
+wl_surface* qpa_surface(QWindow* w)
+{
+    if (!w->handle())
+        return nullptr;
+    auto* native = QGuiApplication::platformNativeInterface();
+    if (!native)
+        return nullptr;
+    return static_cast<wl_surface*>(native->nativeResourceForWindow("surface", w));
+}
+
+void trace(const char* name, const void* surface)
+{
+    if (debug())
+        qInfo("kinoteka: surface event %s wl_surface 0x%llx", name,
+              static_cast<unsigned long long>(reinterpret_cast<quintptr>(surface)));
 }
 
 void* get_proc_address(void*, const char* name)
@@ -304,6 +345,7 @@ private:
 KinotekaVideoSurface::KinotekaVideoSurface(QWindow* parent, mpv_handle* mpv)
     : QWindow(parent)
     , m_mpv(mpv)
+    , m_source(surface_source())
 {
     // Qt never draws into this window; Kinoteka's own EGL does.
     setSurfaceType(QSurface::RasterSurface);
@@ -313,6 +355,8 @@ KinotekaVideoSurface::KinotekaVideoSurface(QWindow* parent, mpv_handle* mpv)
 
 KinotekaVideoSurface::~KinotekaVideoSurface()
 {
+    if (m_churn)
+        m_churn->stop();
     // Runs before QWindow destroys the wl_surface, and before
     // mpv_terminate_destroy (which waits for the render context to be freed).
     if (m_thread.joinable()) {
@@ -348,6 +392,7 @@ bool KinotekaVideoSurface::start()
         m_thread.join();
         return false;
     }
+    qInfo("kinoteka: video surface source: %s", source_name(m_source));
     watchSurface();
     updateSize();
     // mpv can't measure the refresh rate through the render API; without it
@@ -402,10 +447,20 @@ void KinotekaVideoSurface::watchSurface()
         return;
     }
     m_wl = wl;
-    QObject::connect(wl, &QNativeInterface::Private::QWaylandWindow::surfaceCreated, this,
-                     [this, wl] { setSurface(wl->surface()); }, Qt::DirectConnection);
-    QObject::connect(wl, &QNativeInterface::Private::QWaylandWindow::surfaceDestroyed, this,
-                     [this] { setSurface(nullptr); }, Qt::DirectConnection);
+    QObject::connect(
+        wl, &QNativeInterface::Private::QWaylandWindow::surfaceCreated, this,
+        [this, wl] {
+            trace("surfaceCreated", wl->surface());
+            setSurface(wl->surface());
+        },
+        Qt::DirectConnection);
+    QObject::connect(
+        wl, &QNativeInterface::Private::QWaylandWindow::surfaceDestroyed, this,
+        [this, wl] {
+            trace("surfaceDestroyed", wl->surface());
+            setSurface(nullptr);
+        },
+        Qt::DirectConnection);
     if (wl->surface())
         setSurface(wl->surface());
 }
@@ -414,6 +469,7 @@ void KinotekaVideoSurface::setSurface(wl_surface* s)
 {
     if (debug())
         qInfo() << "kinoteka: video wl_surface" << static_cast<void*>(s);
+    m_guiSurface = s;
     // The colour-management object belongs to the old wl_surface.
     m_color.reset();
     if (s) {
@@ -462,14 +518,51 @@ void KinotekaVideoSurface::updateSize()
 
 bool KinotekaVideoSurface::event(QEvent* e)
 {
-    if (e->type() == QEvent::DevicePixelRatioChange)
+    switch (e->type()) {
+    case QEvent::Show:
+        trace("Show", qpa_surface(this));
+        break;
+    case QEvent::Hide:
+        trace("Hide", qpa_surface(this));
+        break;
+    case QEvent::Expose:
+        trace(isExposed() ? "Expose exposed" : "Expose unexposed", qpa_surface(this));
+        break;
+    case QEvent::PlatformSurface:
+        trace(static_cast<QPlatformSurfaceEvent*>(e)->surfaceEventType() == QPlatformSurfaceEvent::SurfaceCreated
+                  ? "PlatformSurface SurfaceCreated"
+                  : "PlatformSurface SurfaceAboutToBeDestroyed",
+              qpa_surface(this));
+        break;
+    case QEvent::DevicePixelRatioChange:
         updateSize();
+        break;
+    default:
+        break;
+    }
     return QWindow::event(e);
 }
 
 void KinotekaVideoSurface::resizeEvent(QResizeEvent*)
 {
     updateSize();
+}
+
+void KinotekaVideoSurface::startChurn()
+{
+    if (m_churn)
+        return;
+    bool ok = false;
+    const int ms = qEnvironmentVariableIntValue("KINOTEKA_SURFACE_CHURN", &ok);
+    if (!ok || ms <= 0)
+        return;
+    m_churn = new QTimer(this);
+    QObject::connect(m_churn, &QTimer::timeout, this, [this] {
+        const bool show = !isVisible();
+        qInfo("kinoteka: churn %s", show ? "show" : "hide");
+        setVisible(show);
+    });
+    m_churn->start(ms);
 }
 
 bool KinotekaVideoSurface::setColor(const VideoColorSpec& c)
@@ -504,6 +597,7 @@ std::unique_ptr<KinotekaVideoSurface> kinoteka_video_create(QQuickItem* item, st
 void kinoteka_video_show(KinotekaVideoSurface& s)
 {
     s.setVisible(true);
+    s.startChurn();
 }
 
 void kinoteka_video_set_geometry(KinotekaVideoSurface& s, double x, double y, double w, double h)

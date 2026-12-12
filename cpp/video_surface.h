@@ -20,11 +20,18 @@
 #include <thread>
 
 class QQuickItem;
+class QTimer;
 struct mpv_handle;
 struct wl_surface;
 struct VideoColorSpec; // cxx shared struct, src/bridge/video.rs
 class VideoRenderer;   // render-thread state, video_surface.cpp
 class ColorSurface;    // color_surface.h
+
+// How the window's wl_surface is found, chosen at start by KINOTEKA_SURFACE
+// (prototype, plan 0.4.0-07): Qt's private QWaylandWindow interface and its
+// surfaceCreated/surfaceDestroyed signals (qt, the default), or the QPA
+// native resource "surface" plus the window's own events (qpa).
+enum class SurfaceSource { Qt, Qpa };
 
 class KinotekaVideoSurface : public QWindow {
 public:
@@ -41,6 +48,11 @@ public:
 
     // Called from mpv's update callback (any thread).
     void wake();
+
+    // Starts hiding and re-showing the window every KINOTEKA_SURFACE_CHURN
+    // milliseconds, if that is set: Qt then destroys and recreates its
+    // wl_surface (debugging aid of the surface prototypes).
+    void startChurn();
 
 protected:
     bool event(QEvent* e) override;
@@ -73,7 +85,10 @@ private:
     std::thread m_thread;
 
     // GUI thread only.
-    QObject* m_wl = nullptr; // Qt's QWaylandWindow native interface
+    SurfaceSource m_source;
+    QObject* m_wl = nullptr;            // Qt's QWaylandWindow native interface (qt)
+    wl_surface* m_guiSurface = nullptr; // the surface last passed to setSurface
+    QTimer* m_churn = nullptr;
     std::unique_ptr<ColorSurface> m_color;
     std::unique_ptr<VideoColorSpec> m_lastColor;
 };
