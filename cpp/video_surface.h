@@ -11,7 +11,8 @@
 // interface. If the compositor can't give Kinoteka its own subsurface, the
 // fallback is a child QWindow, whose wl_surface Qt owns and Kinoteka finds
 // through the QPA native interface as well. Neither uses Qt's private
-// QWaylandWindow, so the binary isn't tied to one Qt version.
+// QWaylandWindow, so the video surface doesn't tie the binary to one Qt
+// version.
 //
 // Kinoteka drives the surface's EGL itself, on its own render thread, because
 // Qt's EGL config chooser can't pick the FP16 (float) configs that NVIDIA
@@ -79,6 +80,10 @@ private:
     void takeQpaSurface();
     void followQpaSurface(QEvent* e);
     bool createOwn();
+    void destroyOwn();
+    void followParent(QEvent* e);
+    void positionOwn();
+    void watchSiblings();
     void restackOwn();
     void fallBackToQpa(const char* why);
     void setSurface(wl_surface* s);
@@ -109,6 +114,7 @@ private:
     bool m_shown = false;               // showVideo() was called
     wl_surface* m_guiSurface = nullptr; // the surface last passed to setSurface
     std::unique_ptr<OwnSubsurface> m_own;
+    QPoint m_ownPos; // the subsurface's position last set, in the main window's wl_surface
     std::unique_ptr<ColorSurface> m_color;
     std::unique_ptr<VideoColorSpec> m_lastColor;
 };

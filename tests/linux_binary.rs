@@ -1,5 +1,6 @@
-//! The Linux binary runs on any Qt 6 at least as new as the one it was built
-//! against: it uses none of Qt's private Wayland interface (issue #81).
+//! The Linux video surface uses none of Qt's private Wayland interface, so it
+//! doesn't tie the binary to the Qt it was built against (issue #81). QML's
+//! compiled code still does; the AppImage plans (0.5.0-02, 04) remove that.
 
 use std::fs;
 use std::path::Path;

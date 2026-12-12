@@ -51,8 +51,8 @@ explicitly confirmed; they can be revisited cheaply.
   scale; only the main window's `wl_surface` comes from Qt, through its QPA
   native interface. Where the compositor lacks `wl_subcompositor` or
   `wp_viewporter`, Kinoteka uses a Qt child window's surface instead.
-  Neither uses Qt's private `QWaylandWindow`, so the binary isn't tied to
-  one Qt version. (Video surface prototypes, 2026-12-12.) On Windows,
+  Neither uses Qt's private `QWaylandWindow`, so the video surface doesn't
+  tie the binary to one Qt version. (Video surface prototypes, 2026-12-12.) On Windows,
   libmpv keeps its own window and swapchain (`wid`). (Linux prototype,
   2026-11-29.)
 - **D-2.2** On Linux, Kinoteka **tags the video surface with each file's own

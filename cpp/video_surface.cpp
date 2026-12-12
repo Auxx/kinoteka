@@ -23,6 +23,7 @@
 
 #include "viewporter-client-protocol.h"
 
+#include <climits>
 #include <cstring>
 #include <ctime>
 #include <future>
@@ -592,15 +593,46 @@ void KinotekaVideoSurface::followQpaSurface(QEvent* e)
 bool KinotekaVideoSurface::eventFilter(QObject* watched, QEvent* e)
 {
     if (m_source == SurfaceSource::Own) {
-        if (watched == parent() && e->type() == QEvent::DevicePixelRatioChange) {
-            updateSize();
-        } else if (watched != parent() && e->type() == QEvent::Expose) {
+        if (watched == parent())
+            followParent(e);
+        else if (e->type() == QEvent::Expose)
             // A sibling (the full-screen controls) was shown; Qt's raise() of
             // it doesn't know about our subsurface. After Qt is done with it.
             QTimer::singleShot(0, this, [this] { restackOwn(); });
-        }
     }
     return QWindow::eventFilter(watched, e);
+}
+
+// Own: follows the main window. Its scale sets the buffer size; its frame
+// margins (when Qt draws the decorations, e.g. not in full screen) offset the
+// video inside its wl_surface; a new child window (the full-screen controls)
+// gets the filter that keeps it above the video. If Qt destroys its
+// wl_surface, the subsurface goes first and comes back on the new one.
+void KinotekaVideoSurface::followParent(QEvent* e)
+{
+    switch (e->type()) {
+    case QEvent::DevicePixelRatioChange:
+        updateSize();
+        break;
+    case QEvent::Expose:
+    case QEvent::Resize:
+        positionOwn();
+        break;
+    case QEvent::ChildAdded:
+        // The child isn't fully constructed yet.
+        QTimer::singleShot(0, this, [this] { watchSiblings(); });
+        break;
+    case QEvent::PlatformSurface:
+        if (static_cast<QPlatformSurfaceEvent*>(e)->surfaceEventType()
+            == QPlatformSurfaceEvent::SurfaceAboutToBeDestroyed) {
+            destroyOwn();
+        } else if (m_shown && !m_own) {
+            createOwn();
+        }
+        break;
+    default:
+        break;
+    }
 }
 
 void KinotekaVideoSurface::showVideo()
@@ -621,11 +653,25 @@ void KinotekaVideoSurface::place(int x, int y, int w, int h)
     setGeometry(x, y, w, h);
     if (m_source != SurfaceSource::Own)
         return; // resizeEvent() follows
-    if (m_own) {
-        m_own->setPosition(x, y);
-        restackOwn();
-    }
+    positionOwn();
     updateSize();
+}
+
+// Own: the video's position in the main window's wl_surface: its place in
+// the window's content, plus the frame margins of decorations Qt draws
+// itself (QWindow::frameMargins() is those on xdg-shell; zero when the
+// compositor draws them). Restacks only when it moved.
+void KinotekaVideoSurface::positionOwn()
+{
+    if (!m_own || !parent())
+        return;
+    const QMargins m = parent()->frameMargins();
+    const QPoint pos(x() + m.left(), y() + m.top());
+    if (pos == m_ownPos)
+        return;
+    m_ownPos = pos;
+    m_own->setPosition(pos.x(), pos.y());
+    restackOwn();
 }
 
 // Own: creates the subsurface and puts the EGL on it; on failure, Qpa for the
@@ -650,11 +696,39 @@ bool KinotekaVideoSurface::createOwn()
         std::lock_guard lock(m_mutex);
         m_viewport = m_own->viewport();
     }
-    m_own->setPosition(x(), y());
-    restackOwn();
+    m_ownPos = QPoint(INT_MIN, INT_MIN);
+    positionOwn(); // also restacks
+    watchSiblings();
     updateSize();
     setSurface(m_own->surface()); // also tags the colour space again
     return true;
+}
+
+// Own: the EGL surface first, then the subsurface, before the main window's
+// wl_surface goes.
+void KinotekaVideoSurface::destroyOwn()
+{
+    if (!m_own)
+        return;
+    trace("own subsurface destroyed", m_own->surface());
+    {
+        std::lock_guard lock(m_mutex);
+        m_viewport = nullptr;
+    }
+    setSurface(nullptr);
+    m_own.reset();
+}
+
+// Own: the main window's other child windows (the full-screen controls) get
+// the filter whose Expose restacks the video below them.
+void KinotekaVideoSurface::watchSiblings()
+{
+    if (!parent())
+        return;
+    for (QWindow* w : parent()->findChildren<QWindow*>(Qt::FindDirectChildrenOnly)) {
+        if (w != this && w->parent() == parent())
+            w->installEventFilter(this); // again: Qt keeps one
+    }
 }
 
 // Own: the video below Qt's child windows (the full-screen controls). Order
@@ -664,10 +738,6 @@ void KinotekaVideoSurface::restackOwn()
     if (!m_own || !parent())
         return;
     m_own->placeLowest();
-    for (QWindow* w : parent()->findChildren<QWindow*>(Qt::FindDirectChildrenOnly)) {
-        if (w != this && w->parent() == parent())
-            w->installEventFilter(this); // again: Qt keeps one
-    }
     if (auto* top = qobject_cast<QQuickWindow*>(parent()))
         top->update();
     else

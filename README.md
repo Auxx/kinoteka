@@ -221,8 +221,8 @@ rustup-init -y --default-toolchain none
 ```
 
 `qt6-qtbase-private-devel` carries Qt's QPA headers, which the video surface
-needs to find the main window's `wl_surface`; the binary uses no private Qt
-symbols.
+needs to find the main window's `wl_surface`; the video surface uses no
+private Qt symbols.
 
 Then add `~/.cargo/bin` to `PATH` (Fish: `fish_add_path ~/.cargo/bin`). The
 Rust version pinned in `rust-toolchain.toml` is installed on the first build.

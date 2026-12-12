@@ -482,7 +482,10 @@ impl qobject::Player {
         if let Some(host) = &self.host {
             host.set_rect(physical_rect(x, y, w, h, dpr));
         }
-        // Qt scales child windows itself (fractional scales included).
+        // Logical pixels: the video surface scales them by the main window's
+        // device pixel ratio itself (fractional scales included), through a
+        // wp_viewport on its own subsurface or Qt's scaling of its fallback
+        // child window.
         #[cfg(target_os = "linux")]
         {
             let _ = dpr;
