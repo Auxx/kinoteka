@@ -1,7 +1,6 @@
 # Windows prototype: report
 
 > Date: 2026-11-29 · Branch: `prototype/windows`
-> Spec: [`../superpowers/specs/2026-11-29-windows-prototype-design.md`](../superpowers/specs/2026-11-29-windows-prototype-design.md)
 > Detailed log: [`checkpoints.md`](checkpoints.md)
 
 ## Verdict
