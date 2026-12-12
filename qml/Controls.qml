@@ -155,7 +155,8 @@ ColumnLayout {
             // full-screen controls (`inlineTips`), on one line.
             PlainToolTip {
                 id: fileNameTip
-                visible: fileNameHover.hovered && fileNameLabel.truncated
+                // Not while disabled (collapsed full-screen controls; see IconButton).
+                visible: fileNameHover.hovered && fileNameLabel.enabled && fileNameLabel.truncated
                 text: fileNameLabel.text
                 delay: Qt.styleHints.mousePressAndHoldInterval
                 popupType: root.inlineTips ? Popup.Item : Popup.Window
@@ -252,7 +253,10 @@ ColumnLayout {
         // full-screen controls (`inlineTips`).
         ToolTip {
             id: buttonTip
-            visible: button.hovered && button.tip !== ""
+            // Not while disabled: the collapsed full-screen controls are, and
+            // a control may still count as hovered after its window was hidden
+            // under the mouse.
+            visible: button.hovered && button.enabled && button.tip !== ""
             text: button.tip
             delay: Qt.styleHints.mousePressAndHoldInterval
             popupType: root.inlineTips ? Popup.Item : Popup.Window

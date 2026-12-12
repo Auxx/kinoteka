@@ -80,3 +80,13 @@ fn wayland_full_screen_controls_keep_tooltips_inside() {
     assert!(tip.contains("property bool singleLine: false"));
     assert!(tip.contains("Text.ElideMiddle"));
 }
+
+/// A collapsed panel is disabled, and a control may still count as hovered
+/// after its window was hidden under the mouse: its tooltip shows only while
+/// the control is enabled, so none shows over collapsed full-screen controls.
+#[test]
+fn full_screen_controls_show_no_tooltip_while_collapsed() {
+    let qml = controls_qml();
+    assert!(qml.contains("visible: button.hovered && button.enabled && button.tip !== \"\""));
+    assert!(qml.contains("visible: fileNameHover.hovered && fileNameLabel.enabled && fileNameLabel.truncated"));
+}
