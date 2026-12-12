@@ -53,8 +53,9 @@ public:
     void wake();
 
     // Starts hiding and re-showing the window every KINOTEKA_SURFACE_CHURN
-    // milliseconds, if that is set: Qt then destroys and recreates its
-    // wl_surface (debugging aid of the surface prototypes).
+    // milliseconds, if that is set (debugging aid of the surface
+    // prototypes). Qt may keep the wl_surface across a hide (Qt 6.11 does)
+    // or destroy and recreate it.
     void startChurn();
 
 protected:
