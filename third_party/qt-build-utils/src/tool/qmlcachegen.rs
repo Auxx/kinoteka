@@ -31,6 +31,8 @@ pub struct QmlCacheProducts {
 /// A wrapper around the [qmlcachegen](https://www.qt.io/blog/qml-type-registration-in-qt-5.15) tool
 pub struct QtToolQmlCacheGen {
     executable: PathBuf,
+    // Kinoteka: whether this qmlcachegen knows --no-aot-validation (Qt 6.12).
+    no_aot_validation: bool,
 }
 
 impl QtToolQmlCacheGen {
@@ -43,7 +45,20 @@ impl QtToolQmlCacheGen {
         // Ensure that the executable works
         utils::check_executable_help(&executable).unwrap();
 
-        Self { executable }
+        // Kinoteka: even with --only-bytecode, Qt 6.12's qmlcachegen writes
+        // a lookup validation function that calls the private
+        // QQmlPrivate::AOTLookupValidation::validateLookupSignature, unless
+        // --no-aot-validation is passed. Older ones don't know the option.
+        let no_aot_validation = Command::new(&executable)
+            .arg("--help")
+            .env_clear()
+            .output()
+            .is_ok_and(|out| String::from_utf8_lossy(&out.stdout).contains("--no-aot-validation"));
+
+        Self {
+            executable,
+            no_aot_validation,
+        }
     }
 
     /// Run qmlcachegen for a given qml file
@@ -73,7 +88,7 @@ impl QtToolQmlCacheGen {
 
         let qml_resource_path = format!("/qt/qml/{qml_uri_dirs}/{}", file.as_ref().display());
 
-        let specific_args = vec![
+        let mut specific_args = vec![
             // Kinoteka: bytecode only, no C++ from the QML. The C++ that
             // qmlcachegen's AOT compiler writes calls QQmlPrivate symbols,
             // which carry Qt_6.N_PRIVATE_API versions and tie the binary to
@@ -88,6 +103,9 @@ impl QtToolQmlCacheGen {
                 .to_string_lossy()
                 .into_owned(),
         ];
+        if self.no_aot_validation {
+            specific_args.insert(0, "--no-aot-validation".to_owned());
+        }
 
         let cmd = Command::new(&self.executable)
             .args(common_args.iter().chain(&specific_args))

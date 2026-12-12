@@ -346,9 +346,14 @@ user's own value.
 
 The first option worked: qmlcachegen with `--only-bytecode`, through a
 `[patch.crates-io]` copy of qt-build-utils 0.10.0 in
-`third_party/qt-build-utils`. The patch adds 5 lines to
+`third_party/qt-build-utils`. The patch adds about 25 lines to
 `src/tool/qmlcachegen.rs` (the commit before it is the unchanged copy) and
-3 to `Cargo.toml`. The other two options were not tried. `objdump -T`
+3 to `Cargo.toml`. On Qt 6.12, `--only-bytecode` is not enough: qmlcachegen
+still writes a lookup validation function that calls the private
+`QQmlPrivate::AOTLookupValidation::validateLookupSignature` (the PR checks'
+build against 6.12.1 failed `binary_needs_no_private_qt_symbols` on it).
+`--no-aot-validation` turns it off. Qt 6.11's qmlcachegen doesn't know that
+option, so the patch passes it only when `qmlcachegen --help` lists it. The other two options were not tried. `objdump -T`
 shows no `PRIVATE_API` symbol (`master`: 2, `AOTCompiledContext::mark`).
 The bytecode applies to Windows too, which plays QML the same way.
 
