@@ -1,6 +1,6 @@
 # Video surface prototypes: checklist and results
 
-> Status: **`qpa` can replace `qt`** (owner, 2026-12-12): C1 and C2–C8 passed for `qpa`; the `qt` column of C2–C8 was not run
+> Status: **`qpa` can replace `qt`** (owner, 2026-12-12): C1 passed in `qt` mode, C2–C8 passed for `qpa`; the `qt` column of C2–C8 was not run
 
 The owner's checklist for the video surface prototypes:
 
