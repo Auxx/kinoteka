@@ -1,10 +1,7 @@
 # Kinoteka
 
-A libmpv-based desktop video player with correct HDR output. The code is the
-**Windows prototype** (see
-`docs/superpowers/specs/2026-11-29-windows-prototype-design.md`) and the
-**Linux prototype** (see
-`docs/superpowers/specs/2026-11-29-linux-prototype-design.md`).
+A libmpv-based desktop video player with correct HDR output, for Windows and
+for Linux (KDE Plasma on Wayland).
 
 ## Installing on Windows
 

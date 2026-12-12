@@ -1,7 +1,6 @@
 # Linux prototype: report
 
 > Date: 2026-11-29 · Branch: `prototype/linux`
-> Spec: [`../superpowers/specs/2026-11-29-linux-prototype-design.md`](../superpowers/specs/2026-11-29-linux-prototype-design.md)
 > Detailed log: [`checkpoints.md`](checkpoints.md#linux-prototype)
 
 ## Verdict

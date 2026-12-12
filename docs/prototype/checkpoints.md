@@ -1,7 +1,6 @@
 # Windows prototype: checkpoint log
 
-Findings at each owner checkpoint of the
-Windows prototype ([spec](../superpowers/specs/2026-11-29-windows-prototype-design.md)).
+Findings at each owner checkpoint of the Windows prototype.
 Input for the final [report](windows-prototype-report.md).
 
 ## Checkpoint 1: video in the window (2026-11-29)
@@ -96,8 +95,7 @@ monitor.
 
 ## Linux prototype
 
-Findings at each owner checkpoint of the
-Linux prototype ([spec](../superpowers/specs/2026-11-29-linux-prototype-design.md)).
+Findings at each owner checkpoint of the Linux prototype.
 Input for the Linux report.
 
 ### Checkpoint 1: HDR video in the window (2026-11-29)
