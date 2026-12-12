@@ -55,7 +55,7 @@ jobs:
       - name: Point QMAKE at the bundled Qt
         run: |
           echo "QMAKE=$QT_ROOT_DIR/bin/qmake" >> "$GITHUB_ENV"
-          echo "build's Qt: $("$QMAKE_BUILD" -query QT_VERSION), bundled Qt: $("$QT_ROOT_DIR/bin/qmake" -query QT_VERSION)"
+          echo "build's Qt: $(LD_LIBRARY_PATH="$(dirname "$QMAKE_BUILD")/../lib" "$QMAKE_BUILD" -query QT_VERSION), bundled Qt: $("$QT_ROOT_DIR/bin/qmake" -query QT_VERSION)"
 
       - name: Pinned Linux libraries
         uses: ./.github/actions/linux-deps

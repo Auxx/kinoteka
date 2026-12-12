@@ -63,6 +63,9 @@ out=$(cd "$2" && pwd)
 deps=$(cd "$KINOTEKA_DEPS" && pwd)
 export QMAKE="${QMAKE:-qmake6}"
 qmake_build="${QMAKE_BUILD:-$QMAKE}"
+# The build's Qt tools (qmake, moc, rcc) use Qt's private API: they need
+# their own Qt's libraries first, whatever LD_LIBRARY_PATH names.
+build_env=(env "QMAKE=$qmake_build" "LD_LIBRARY_PATH=$(dirname "$qmake_build")/../lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}")
 qt_libs=$("$QMAKE" -query QT_INSTALL_LIBS)
 cache="${KINOTEKA_TOOLS_CACHE:-$HOME/.cache/kinoteka-tools}"
 mkdir -p "$cache"
@@ -116,7 +119,7 @@ export APPIMAGE_EXTRACT_AND_RUN=1
 export NO_STRIP=1
 
 cd "$root"
-QMAKE="$qmake_build" cargo build --release
+"${build_env[@]}" cargo build --release
 
 target="${CARGO_TARGET_DIR:-$root/target}"
 appdir="$target/appimage/AppDir"
@@ -131,7 +134,7 @@ install -m 644 packaging/linux/appimage-hook.sh "$appdir/apprun-hooks/zz-kinotek
 # The hook's check of the host's Qt, and the Qt version Kinoteka was built
 # against, which the host's Qt must be at least.
 install -Dm 644 packaging/linux/appimage-qt-check.sh "$appdir/usr/share/kinoteka/appimage-qt-check.sh"
-"$qmake_build" -query QT_VERSION > "$appdir/usr/share/kinoteka/qt-version"
+"${build_env[@]}" "$qmake_build" -query QT_VERSION > "$appdir/usr/share/kinoteka/qt-version"
 
 # The Qt plugin: the QML modules Kinoteka's QML imports, and the Wayland
 # platform plugins next to the default xcb one (AC-PKG-004.4: Wayland only,
