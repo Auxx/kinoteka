@@ -33,6 +33,8 @@ pub mod ffi {
     }
 }
 
+use std::path::PathBuf;
+
 /// The platform's default Qt Quick Controls style.
 pub const DEFAULT_STYLE: &str = if cfg!(windows) { "FluentWinUI3" } else { KDE_DESKTOP_STYLE };
 
@@ -98,13 +100,44 @@ pub fn kde_widget_style(kdeglobals: &str) -> Option<String> {
     None
 }
 
+/// The folders to look for `kdeglobals` in, first to last: the user's own
+/// configuration folder on the host (`host_config`, in a Flatpak only), the
+/// configuration folder, then each folder of `xdg_config_dirs`, without
+/// duplicates.
+pub fn kdeglobals_dirs(
+    config_dir: Option<PathBuf>,
+    host_config: Option<PathBuf>,
+    xdg_config_dirs: &str,
+) -> Vec<PathBuf> {
+    let system = xdg_config_dirs.split(':').filter(|d| !d.is_empty()).map(PathBuf::from);
+    let mut dirs = Vec::new();
+    for dir in host_config.into_iter().chain(config_dir).chain(system) {
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    }
+    dirs
+}
+
+/// The user's configuration folder on the host, when Kinoteka runs in a
+/// Flatpak: `HOST_XDG_CONFIG_HOME` if set and absolute, else `~/.config`.
+/// The Flatpak may read its `kdeglobals` (AC-PKG-005.2). `None` outside a
+/// Flatpak.
+fn host_config_dir() -> Option<PathBuf> {
+    std::env::var_os("FLATPAK_ID")?;
+    std::env::var_os("HOST_XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|dir| dir.is_absolute())
+        .or_else(|| Some(dirs::home_dir()?.join(".config")))
+}
+
 /// KDE's widget style: the user's `kdeglobals`, else the system's
-/// (`$XDG_CONFIG_DIRS`, `/etc/xdg` by default).
+/// (`$XDG_CONFIG_DIRS`, `/etc/xdg` by default). In a Flatpak the user's file
+/// on the host comes first, before the sandbox's own (D-1.3).
 fn read_kde_widget_style() -> Option<String> {
     let system = std::env::var("XDG_CONFIG_DIRS").unwrap_or_else(|_| "/etc/xdg".into());
-    dirs::config_dir()
+    kdeglobals_dirs(dirs::config_dir(), host_config_dir(), &system)
         .into_iter()
-        .chain(system.split(':').filter(|d| !d.is_empty()).map(std::path::PathBuf::from))
         .find_map(|dir| kde_widget_style(&std::fs::read_to_string(dir.join("kdeglobals")).ok()?))
 }
 
@@ -153,6 +186,29 @@ mod tests {
         assert_eq!(fallback_for("org.kde.union", false), "org.kde.desktop");
         assert_eq!(fallback_for("org.kde.desktop", false), "");
         assert_eq!(fallback_for("org.kde.union", true), "");
+    }
+
+    #[test]
+    fn flatpak_reads_the_users_kdeglobals_first() {
+        let dirs = kdeglobals_dirs(
+            Some("/home/u/.var/app/org.hexmode.Kinoteka/config".into()),
+            Some("/home/u/.config".into()),
+            "/etc/xdg",
+        );
+        assert_eq!(
+            dirs,
+            [
+                PathBuf::from("/home/u/.config"),
+                "/home/u/.var/app/org.hexmode.Kinoteka/config".into(),
+                "/etc/xdg".into(),
+            ]
+        );
+    }
+
+    #[test]
+    fn outside_flatpak_the_folders_are_unchanged() {
+        let dirs = kdeglobals_dirs(Some("/home/u/.config".into()), None, "/etc/xdg::/usr/etc");
+        assert_eq!(dirs, [PathBuf::from("/home/u/.config"), "/etc/xdg".into(), "/usr/etc".into()]);
     }
 
     #[test]

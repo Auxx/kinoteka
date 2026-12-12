@@ -158,9 +158,10 @@ auto-advance move through the other videos in the folder of the file you
 open, and a sandbox that could read only the file you picked couldn't list
 them. When the file dialog hands Kinoteka a document-portal path
 (`/run/user/<uid>/doc/…`), Kinoteka asks the portal for the file's real path
-and opens that. It can't write anywhere outside its own folders. It also keeps the KDE
-runtime's default permissions for the colour scheme (reading `kdeglobals`,
-listening for theme changes).
+and opens that. It can't write anywhere outside its own folders. It also reads your
+`~/.config/kdeglobals`, read-only (`--filesystem=xdg-config/kdeglobals:ro`),
+so it follows your KDE colours, fonts and widget style (Union included) as
+other KDE apps do.
 
 Inside the Flatpak, `mpv.conf` is in the sandbox's own configuration folder,
 `~/.var/app/org.hexmode.Kinoteka/config/Kinoteka/mpv.conf`, and the state

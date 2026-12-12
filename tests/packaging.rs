@@ -128,3 +128,10 @@ fn ac_pkg_005_2_flatpak_has_network() {
     let finish = FLATPAK.split("finish-args:").nth(1).unwrap().split("\n\n").next().unwrap();
     assert!(finish.contains("- --share=network"), "{finish}");
 }
+
+#[test]
+fn ac_pkg_005_2_flatpak_reads_kdeglobals() {
+    let finish = FLATPAK.split("finish-args:").nth(1).unwrap().split("\n\n").next().unwrap();
+    assert!(finish.contains("- --filesystem=xdg-config/kdeglobals:ro"), "{finish}");
+    assert_eq!(finish.matches("--filesystem=").count(), 2, "{finish}");
+}

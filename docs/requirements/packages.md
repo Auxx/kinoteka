@@ -228,11 +228,12 @@ Publishing on Flathub is out of scope. _(My call.)_
 
 - **AC-PKG-005.1** The Flatpak uses `org.kde.Platform` as its runtime, at
   the newest version whose Qt is 6.11 or newer, and the `org.kde.desktop`
-  style.
+  style, or `org.kde.union` with KDE's Union widget style (D-1.3).
 - **AC-PKG-005.2** Its permissions are Wayland (no X11 socket and no X11
   fallback), the GPU (`--device=dri`), audio (PulseAudio, which PipeWire
-  serves), read-only access to the whole file system (D-4.5), and the
-  network, for Open URL (REQ-UI-008); nothing else. _(My call.)_
+  serves), read-only access to the whole file system (D-4.5), read-only
+  access to the user's `kdeglobals`, for their KDE colours, fonts and widget
+  style (D-1.3), and the network, for Open URL (REQ-UI-008); nothing else. _(My call.)_
 - **AC-PKG-005.3** A file opened from anywhere the user can read, by any
   route, plays, and Previous and Next move through its folder list
   (REQ-PLAY-001, REQ-PLAY-002) A file the document portal hands over as
