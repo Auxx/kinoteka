@@ -142,7 +142,10 @@ No signing key or Partner Center credential is ever committed.
 A single-file Linux package (`Kinoteka-<x.y.z>-x86_64.AppImage`) that bundles
 Qt 6.12, the Qt Wayland platform plugin, and the libmpv, FFmpeg and
 libplacebo built from pinned sources (REQ-PKG-006). It uses the host's GPU
-drivers. _(My call.)_
+drivers. _(My call.)_ It runs Kinoteka on the host's own Qt when that is
+recent and complete, so it looks like any other app on the desktop (system
+Qt mode), and on the Qt it bundles otherwise (bundled Qt mode). (AppImage
+prototype, 2026-12-12.)
 
 The AppImage updates itself with the **zsync** method (owner decision,
 2026-11-30): it carries AppImage update information that points at the
@@ -155,13 +158,24 @@ changed blocks. Kinoteka itself has no update UI in the MVP (D-4.6).
 
 - **AC-PKG-004.1** The AppImage runs on current Fedora with KDE Plasma
   without installing anything, and plays HDR on an HDR display as the
-  development build does (D-2.2).
-- **AC-PKG-004.2** The AppImage starts and plays an SDR file on Ubuntu 24.04
-  LTS. HDR is checked on Fedora with KDE Plasma only. _(My call.)_
-- **AC-PKG-004.3** The AppImage uses Qt's **Fusion** style, not
-  `org.kde.desktop`, which can't be loaded by the bundled Qt (D-4.2).
-  `QT_QUICK_CONTROLS_STYLE` still overrides it. Plugins and QML modules from
-  the host's Qt are never loaded, whatever the session's environment says.
+  development build does (D-2.2), in both modes.
+- **AC-PKG-004.2** The AppImage starts in bundled Qt mode and plays an SDR
+  file on Ubuntu 24.04 LTS (Qt 6.4.2). HDR is checked on Fedora with KDE
+  Plasma only. _(My call.)_
+- **AC-PKG-004.3** At each start, the AppImage's launch hook chooses the
+  mode from the host's files, without starting Qt. It chooses **system Qt
+  mode** when the host has all of the following: Qt 6 of at least the minor
+  version Kinoteka is built against (6.10, D-4.1); `libQt6Core`, `Gui`,
+  `Qml`, `Quick`, `QuickControls2`, `Widgets`, `DBus` and `WaylandClient`,
+  all of one version; the `wayland` platform plugin and the
+  `QtQuick.Controls` and `org.kde.desktop` QML modules next to them; and
+  `libwayland-client` 1.23 or newer. Otherwise it chooses **bundled Qt
+  mode**. The first line Kinoteka writes to stderr names the mode:
+  `kinoteka: AppImage on the system's Qt <version>`, or
+  `kinoteka: AppImage on the bundled Qt (<reason>)`, where the reason names
+  the first part that is missing or too old (for example
+  `Qt 6.4.2 is older than 6.10`). (AppImage prototype, 2026-12-12;
+  `org.kde.desktop` and libwayland: _(My call.)_)
 - **AC-PKG-004.4** The AppImage runs on Wayland only; it does not fall back
   to X11. _(My call: the MVP is Wayland-only on Linux.)_
 - **AC-PKG-004.5** The AppImage's GPU decoding works with the host's drivers
@@ -179,10 +193,29 @@ changed blocks. Kinoteka itself has no update UI in the MVP (D-4.6).
 - **AC-PKG-004.8** Kinoteka does not check for updates or download anything
   by itself. _(My call: D-4.6.)_
 - **AC-PKG-004.9** **File → Open file…** in the AppImage shows the desktop's own
-  file dialog through the XDG desktop portal (KDE's on Plasma, GNOME's on
-  GNOME), through the bundled Qt's `xdgdesktopportal` platform theme; the
-  chosen file opens with its real path, so its folder list works. Without a
-  running portal, Qt's own dialog is shown instead.
+  file dialog: in bundled Qt mode through the XDG desktop portal (KDE's on
+  Plasma, GNOME's on GNOME), through the bundled Qt's `xdgdesktopportal`
+  platform theme; in system Qt mode through the host's platform theme
+  (KDE's own on Plasma). The chosen file opens with its real path, so its
+  folder list works. Without a running portal, bundled Qt mode shows Qt's
+  own dialog instead.
+- **AC-PKG-004.10** In system Qt mode, Qt, its plugins, QML modules, styles
+  and platform theme are the host's, and the session's Qt variables are left
+  as they are. Kinoteka chooses its style as a development build does
+  (`org.kde.desktop`, or `org.kde.union` with Union, D-1.3), so it follows
+  the user's KDE style, colours and fonts. From the AppImage it loads only
+  libmpv, FFmpeg, libplacebo and the libraries they need that the host's Qt
+  hasn't already loaded (D-4.7). (AppImage prototype, 2026-12-12.)
+- **AC-PKG-004.11** In bundled Qt mode, Kinoteka runs on the AppImage's
+  Qt 6.12 with Qt's **Fusion** style, not `org.kde.desktop`, which the
+  bundled Qt can't load (D-4.2). `QT_QUICK_CONTROLS_STYLE` still overrides
+  it. Plugins and QML modules from the host's Qt are never loaded, whatever
+  the session's environment says.
+- **AC-PKG-004.12** `KINOTEKA_APPIMAGE_QT=system` or `=bundled` forces a
+  mode. Forced system Qt mode on a host that fails the check may not start;
+  its log line then ends with the check's reason:
+  `on the system's Qt (KINOTEKA_APPIMAGE_QT=system, though: <reason>)`.
+  _(My call.)_
 
 ## REQ-PKG-005: Flatpak
 

@@ -117,8 +117,8 @@ glyphs **ChromeFullScreen** (U+E92D) while windowed and
 UpdateRestore, U+E777, a circular "revert" arrow). (Issue #64, owner
 decision 2026-12-11.) Kinoteka
 bundles Breeze's copies of these eight icons
-and uses one whenever the theme lacks it or no theme is known (the AppImage,
-which runs without KDE's platform theme). Icons are tinted with the style's
+and uses one whenever the theme lacks it or no theme is known (the AppImage in
+bundled Qt mode, which runs without KDE's platform theme). Icons are tinted with the style's
 text colour, so they follow light and dark themes. (Owner decision,
 2026-11-30.)
 
@@ -175,7 +175,8 @@ the current file's name after the time text. (Issue #66, 2026-12-11.)
   is visible and tinted to the text colour in the light and the dark theme
   of each platform's style.
 - **AC-UI-002.7** Every icon shows in every package and development build:
-  where the icon theme lacks one, or no theme is known (the AppImage),
+  where the icon theme lacks one, or no theme is known (the AppImage in
+  bundled Qt mode),
   Kinoteka's bundled Breeze copy is used; on Windows, where the font lacks
   ChromeFullScreen or ChromeBackToWindow, Full screen uses the icon Qt gives
   `view-fullscreen` or `view-restore`, ending with the bundled copy. No

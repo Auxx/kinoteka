@@ -35,8 +35,9 @@ explicitly confirmed; they can be revisited cheaply.
   **`org.kde.union`** is installed, Kinoteka uses that style instead of
   `org.kde.desktop`: `org.kde.desktop` draws Union's text fields with no
   background and no focus line. Any other widget style keeps
-  `org.kde.desktop`, and `QT_QUICK_CONTROLS_STYLE` still wins (so the
-  AppImage keeps Fusion, D-4.2). The Flatpak reads its own sandboxed
+  `org.kde.desktop`, and `QT_QUICK_CONTROLS_STYLE` still wins (the AppImage
+  sets Fusion through it in bundled Qt mode, D-4.2; in system Qt mode it
+  follows this rule). The Flatpak reads its own sandboxed
   `kdeglobals`, not the user's, so it keeps `org.kde.desktop`. If the chosen
   style fails to load, Kinoteka starts again with `org.kde.desktop`. (Owner
   decision, 2026-12-03.)
@@ -48,10 +49,11 @@ explicitly confirmed; they can be revisited cheaply.
   API** (`vo=libmpv`); libmpv can't embed its own window on Wayland.
   Kinoteka creates the video's `wl_surface` and a desynchronised
   `wl_subsurface` of the main window itself, with a `wp_viewport` for the
-  scale; only the main window's `wl_surface` comes from Qt, through its QPA
-  native interface. Where the compositor lacks `wl_subcompositor` or
+  scale; only the main window's `wl_surface`, the `wl_display` and the
+  `wl_compositor` come from Qt, through its QPA native interface. Where the compositor lacks `wl_subcompositor` or
   `wp_viewporter`, Kinoteka uses a Qt child window's surface instead.
-  Neither uses Qt's private `QWaylandWindow`, so the video surface doesn't
+  Neither uses Qt's private `QWaylandWindow` or a `QNativeInterface`
+  (D-4.7), so the video surface doesn't
   tie the binary to one Qt version. (Video surface prototypes, 2026-12-12.) On Windows,
   libmpv keeps its own window and swapchain (`wid`). (Linux prototype,
   2026-11-29.)
@@ -90,11 +92,17 @@ requirements are in [packages](../requirements/packages.md).
   FFmpeg and libplacebo **built from pinned sources**
   (`third_party/linux-deps.toml`). Ubuntu's own Qt (6.4), libmpv (0.37) and
   wayland-protocols (1.34, no colour management) are too old. _(My call.)_
-- **D-4.2** The AppImage uses Qt's **Fusion** style, not `org.kde.desktop`:
-  that style is part of KDE Frameworks, built against the system's Qt, and
-  can't be loaded by the AppImage's own Qt. The Flatpak, on the KDE runtime,
-  keeps `org.kde.desktop`. `QT_QUICK_CONTROLS_STYLE` still overrides both.
-  _(My call.)_
+  The AppImage is **built against Qt 6.10.3**, the lowest Qt its system Qt
+  mode accepts (AC-PKG-004.3), and bundles 6.12.1. The PR checks build
+  against both: 6.12.1 for the tests, 6.10.3 so that a use of newer Qt API
+  fails there, not at release. (AppImage prototype, 2026-12-12; the PR
+  checks: _(My call.)_)
+- **D-4.2** In **bundled Qt mode** the AppImage uses Qt's **Fusion** style,
+  not `org.kde.desktop`: that style is part of KDE Frameworks, built against
+  the system's Qt, and can't be loaded by the AppImage's own Qt. In system
+  Qt mode, as in the Flatpak on the KDE runtime, Kinoteka chooses
+  `org.kde.desktop` or `org.kde.union` itself (D-1.3).
+  `QT_QUICK_CONTROLS_STYLE` still overrides all of them. _(My call.)_
 - **D-4.3** The Flatpak builds Rust with the SDK's **`rust-stable`
   extension** and lets the build **download crates** (`--share=network` in
   `build-args`), which Flathub would refuse; Flathub publishing is out of
@@ -126,6 +134,37 @@ requirements are in [packages](../requirements/packages.md).
   update the way their platform does (the Store for the MSIX, `flatpak
   update` for a remote, a new installer for NSIS). _(My call for leaving
   in-app updating out.)_
+- **D-4.7** The AppImage's switch between system Qt mode and bundled Qt
+  mode (AC-PKG-004.3) rests on these rules (AppImage prototype,
+  2026-12-12):
+  - **The binary takes no private Qt symbol and no `QNativeInterface`.**
+    Kinoteka's QML is compiled to bytecode only, without the C++ that
+    qmlcachegen's AOT compiler and its lookup validation write: both call
+    `QQmlPrivate` symbols that carry `Qt_6_PRIVATE_API` versions.
+    qt-build-utils 0.10 can't pass qmlcachegen's `--only-bytecode` and
+    `--no-aot-validation`, so a patched copy is in
+    `third_party/qt-build-utils`. Qt hands out a `QNativeInterface` only to
+    a binary built against the same revision of it (`QWaylandApplication`
+    is 1 in Qt 6.10 and 2 in 6.11), so the video surface takes everything
+    from Qt through the QPA native interface (D-2.1). Bytecode from another
+    Qt minor version is thrown away, and the QML is compiled from its
+    source at start, with no difference you'd notice in start time.
+  - **No version cap.** Every Qt 6.M from the build's 6.N on passes. The
+    QPA native interface's header has no compatibility promise. A change to
+    it would break the binary on that Qt without a loader error, so each
+    new Qt minor version is checked when Fedora ships it. _(My call.)_
+  - **The library rule.** The bundled Qt, the libraries only it needs, and
+    the Wayland client libraries (`libwayland-client`, `-cursor`, `-egl`)
+    are in `usr/lib/qt/lib`, and Qt's plugins and QML modules are in
+    `usr/lib/qt`. None of it is on the binary's library path, and the hook
+    puts it there in bundled Qt mode only. libmpv, FFmpeg, libplacebo and
+    the other libraries they need are in `usr/lib`, in both modes. The
+    binary lists Qt's libraries before libmpv, so in system Qt mode the
+    libraries both need (glib, `libxkbcommon`, `libzstd`, `libdbus-1`) are
+    found as the host's before libmpv's path could load the bundled ones.
+    The AppImage has no `qt.conf`: the host's Qt would read it too. In
+    bundled Qt mode the hook sets `QT_PLUGIN_PATH` and `QML_IMPORT_PATH`
+    instead. (The Wayland libraries: _(My call.)_)
 
 ## Consequences for the architecture
 
@@ -142,7 +181,8 @@ requirements are in [packages](../requirements/packages.md).
 - The Qt Quick Controls style is chosen per package on Linux (D-4.2):
   `org.kde.desktop` in development builds and the Flatpak, or
   `org.kde.union` with KDE's Union widget style (D-1.3), chosen in code;
-  Fusion in the AppImage, set by its launch hook.
+  in the AppImage, the same in system Qt mode and Fusion in bundled Qt
+  mode, set by its launch hook (D-4.7).
 - On Linux the build links against a prefix of pinned libraries (D-4.1)
   instead of the system's libmpv; `build.rs` takes that prefix from the
   environment, and the Flatpak manifest builds the same pins (REQ-PKG-006).
