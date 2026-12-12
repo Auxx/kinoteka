@@ -60,6 +60,16 @@ FFmpeg and libplacebo), each fixed in `third_party/` by version, URL and
 SHA-256, so that an upgrade is a reviewed change (REQ-PKG-006). _Avoid_
 vendored libraries, bundled dependencies (for the pins).
 
+**System Qt mode**
+: The AppImage running Kinoteka on the host's own Qt, plugins and
+styles, chosen at start when the host's Qt is recent and complete
+(AC-PKG-004.3, AC-PKG-004.10). _Avoid_ host mode, native mode.
+
+**Bundled Qt mode**
+: The AppImage running Kinoteka on the Qt it carries, with Fusion;
+chosen when the host's Qt doesn't pass the check (AC-PKG-004.11).
+_Avoid_ fallback mode, compatibility mode.
+
 ## Configuration
 
 **Configuration folder**
