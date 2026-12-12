@@ -64,15 +64,13 @@ fn main() {
         })
     };
     if !windows {
-        let gui_private = qt_gui_private_includes();
+        let gui_qpa = qt_gui_qpa_include();
         let lib_includes = linux_lib_includes();
         let protocols = generate_wayland_protocols(&lib_includes);
         // SAFETY: only adds include directories and the generated protocol code.
         builder = unsafe {
             builder.cc_builder(move |cc| {
-                for dir in &gui_private {
-                    cc.include(dir);
-                }
+                cc.include(&gui_qpa);
                 cc.include(&protocols.include_dir);
                 for dir in &lib_includes {
                     cc.include(dir);
@@ -278,23 +276,23 @@ fn generate_wayland_protocols(includes: &[PathBuf]) -> WaylandProtocols {
     WaylandProtocols { include_dir: out }
 }
 
-/// Include directories for QtCore's and QtGui's private headers (`qpa/qplatformwindow_p.h`
-/// for the video window's `wl_surface`), from `qmake6 -query`.
-fn qt_gui_private_includes() -> Vec<PathBuf> {
+/// The include directory of QtGui's QPA headers, from `qmake6 -query`:
+/// `<QT_INSTALL_HEADERS>/QtGui/<QT_VERSION>`, which holds
+/// `QtGui/qpa/qplatformnativeinterface.h`. That header declares the QPA
+/// native interface through which the video surface finds the main window's
+/// `wl_surface`. Its call is virtual, so the binary takes no private Qt symbol
+/// (`tests/linux_binary.rs`).
+fn qt_gui_qpa_include() -> PathBuf {
     let qmake = env::var("QMAKE").unwrap_or_else(|_| "qmake6".into());
     let query = |key: &str| {
         let out = Command::new(&qmake).args(["-query", key]).output().expect("qmake6 not found");
         String::from_utf8(out.stdout).unwrap().trim().to_string()
     };
     let (headers, version) = (PathBuf::from(query("QT_INSTALL_HEADERS")), query("QT_VERSION"));
-    let mut dirs = Vec::new();
-    for module in ["QtCore", "QtGui"] {
-        let base = headers.join(module).join(&version);
-        assert!(base.exists(), "{} not found; install qt6-qtbase-private-devel", base.display());
-        dirs.push(base.join(module));
-        dirs.push(base);
-    }
-    dirs
+    let dir = headers.join("QtGui").join(&version);
+    let header = dir.join("QtGui/qpa/qplatformnativeinterface.h");
+    assert!(header.exists(), "{} not found; install qt6-qtbase-private-devel (Qt's QPA headers)", header.display());
+    dir
 }
 
 /// Links libmpv and copies its DLL where the binaries and test binaries find it.
