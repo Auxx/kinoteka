@@ -74,6 +74,11 @@ impl QtToolQmlCacheGen {
         let qml_resource_path = format!("/qt/qml/{qml_uri_dirs}/{}", file.as_ref().display());
 
         let specific_args = vec![
+            // Kinoteka: bytecode only, no C++ from the QML. The C++ that
+            // qmlcachegen's AOT compiler writes calls QQmlPrivate symbols,
+            // which carry Qt_6.N_PRIVATE_API versions and tie the binary to
+            // the Qt it was built against (plan 0.5.0-02).
+            "--only-bytecode".to_owned(),
             "--resource-path".to_owned(),
             qml_resource_path.clone(),
             "-o".to_owned(),
