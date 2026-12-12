@@ -88,6 +88,7 @@ fn main() {
             .cpp_file("cpp/app.cpp")
             .cpp_file("cpp/video_surface.cpp")
             .cpp_file("cpp/color_surface.cpp")
+            .cpp_file("cpp/own_subsurface.cpp")
             .cpp_file("cpp/portal.cpp");
     }
     builder.build();
@@ -228,39 +229,52 @@ fn mpv_pkg_config() -> pkg_config::Config {
     config
 }
 
+/// The protocols `generate_wayland_protocols` generates: the XML's path under
+/// wayland-protocols' `pkgdatadir`, and the name of the generated files.
+const WAYLAND_PROTOCOLS: [(&str, &str); 2] = [
+    ("staging/color-management/color-management-v1.xml", "color-management-v1"),
+    ("stable/viewporter/viewporter.xml", "viewporter"),
+];
+
 struct WaylandProtocols {
     include_dir: PathBuf,
 }
 
-/// Generates the color-management-v1 client header and glue code with
-/// `wayland-scanner` (protocol XML from wayland-protocols-devel). The glue
-/// code is compiled with `includes` (wayland-client's headers).
+/// Generates the client headers and glue code of the Wayland protocols
+/// Kinoteka uses (color-management-v1 and viewporter) with `wayland-scanner`
+/// (protocol XML from wayland-protocols-devel). The glue code is compiled
+/// with `includes` (wayland-client's headers) into one library.
 fn generate_wayland_protocols(includes: &[PathBuf]) -> WaylandProtocols {
     let out = PathBuf::from(env::var("OUT_DIR").unwrap()).join("wayland");
     fs::create_dir_all(&out).unwrap();
     let pkgdatadir = pkg_config::get_variable("wayland-protocols", "pkgdatadir")
         .expect("wayland-protocols not found; install wayland-protocols-devel");
-    let xml = PathBuf::from(pkgdatadir).join("staging/color-management/color-management-v1.xml");
-    let header = out.join("color-management-v1-client-protocol.h");
-    let code = out.join("color-management-v1-protocol.c");
     // The scanner that belongs to the libwayland being built against (the
     // prefix's with KINOTEKA_DEPS): an older one rejects newer protocol XML.
     let scanner = pkg_config::get_variable("wayland-scanner", "wayland_scanner")
         .ok()
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "wayland-scanner".into());
-    for (mode, dest) in [("client-header", &header), ("private-code", &code)] {
-        let status = Command::new(&scanner)
-            .arg(mode)
-            .arg(&xml)
-            .arg(dest)
-            .status()
-            .expect("wayland-scanner not found; install wayland-devel");
-        assert!(status.success(), "wayland-scanner {mode} failed");
-    }
-    println!("cargo::rerun-if-changed={}", xml.display());
     // The glue code is C (C linkage for the interface symbols).
-    cc::Build::new().includes(includes).file(&code).compile("kinoteka_wayland_protocols");
+    let mut glue = cc::Build::new();
+    glue.includes(includes);
+    for (path, name) in WAYLAND_PROTOCOLS {
+        let xml = PathBuf::from(&pkgdatadir).join(path);
+        let header = out.join(format!("{name}-client-protocol.h"));
+        let code = out.join(format!("{name}-protocol.c"));
+        for (mode, dest) in [("client-header", &header), ("private-code", &code)] {
+            let status = Command::new(&scanner)
+                .arg(mode)
+                .arg(&xml)
+                .arg(dest)
+                .status()
+                .expect("wayland-scanner not found; install wayland-devel");
+            assert!(status.success(), "wayland-scanner {mode} {name} failed");
+        }
+        println!("cargo::rerun-if-changed={}", xml.display());
+        glue.file(&code);
+    }
+    glue.compile("kinoteka_wayland_protocols");
     WaylandProtocols { include_dir: out }
 }
 
