@@ -441,11 +441,22 @@ void KinotekaVideoSurface::wake()
 
 void KinotekaVideoSurface::watchSurface()
 {
-    auto* wl = nativeInterface<QNativeInterface::Private::QWaylandWindow>();
-    if (!wl) {
-        qWarning("kinoteka: the video window has no Wayland surface");
-        return;
+    if (m_source == SurfaceSource::Qt) {
+        auto* wl = nativeInterface<QNativeInterface::Private::QWaylandWindow>();
+        if (wl) {
+            watchQtSurface(wl);
+            return;
+        }
+        qWarning("kinoteka: Qt's QWaylandWindow interface is missing, using qpa");
+        m_source = SurfaceSource::Qpa;
     }
+    // qpa: event() follows the surface from here on.
+    if (wl_surface* s = qpa_surface(this))
+        setSurface(s);
+}
+
+void KinotekaVideoSurface::watchQtSurface(QNativeInterface::Private::QWaylandWindow* wl)
+{
     m_wl = wl;
     QObject::connect(
         wl, &QNativeInterface::Private::QWaylandWindow::surfaceCreated, this,
@@ -518,6 +529,8 @@ void KinotekaVideoSurface::updateSize()
 
 bool KinotekaVideoSurface::event(QEvent* e)
 {
+    if (m_source == SurfaceSource::Qpa)
+        followQpaSurface(e);
     switch (e->type()) {
     case QEvent::Show:
         trace("Show", qpa_surface(this));
@@ -541,6 +554,36 @@ bool KinotekaVideoSurface::event(QEvent* e)
         break;
     }
     return QWindow::event(e);
+}
+
+// qpa: picks the surface up on expose and lets go of it before Qt can
+// destroy it. On hide Qt sends an un-expose before the Hide event, and its
+// platform window may already have dropped the wl_surface by the Hide, so
+// both let go; a later expose picks the surface up again even if Qt reuses
+// the address.
+void KinotekaVideoSurface::followQpaSurface(QEvent* e)
+{
+    bool drop = false;
+    switch (e->type()) {
+    case QEvent::Hide:
+        drop = true;
+        break;
+    case QEvent::PlatformSurface:
+        drop = static_cast<QPlatformSurfaceEvent*>(e)->surfaceEventType()
+            == QPlatformSurfaceEvent::SurfaceAboutToBeDestroyed;
+        break;
+    case QEvent::Expose:
+        if (!isExposed()) {
+            drop = true;
+        } else if (wl_surface* s = qpa_surface(this); s && s != m_guiSurface) {
+            setSurface(s);
+        }
+        break;
+    default:
+        break;
+    }
+    if (drop && m_guiSurface)
+        setSurface(nullptr);
 }
 
 void KinotekaVideoSurface::resizeEvent(QResizeEvent*)

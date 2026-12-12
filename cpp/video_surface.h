@@ -21,6 +21,9 @@
 
 class QQuickItem;
 class QTimer;
+namespace QNativeInterface::Private {
+struct QWaylandWindow;
+}
 struct mpv_handle;
 struct wl_surface;
 struct VideoColorSpec; // cxx shared struct, src/bridge/video.rs
@@ -64,6 +67,8 @@ private:
     void updateSize();
     void updateDisplayFps();
     void watchSurface();
+    void watchQtSurface(QNativeInterface::Private::QWaylandWindow* wl);
+    void followQpaSurface(QEvent* e);
     void setSurface(wl_surface* s);
     void renderLoop(VideoRenderer& r);
 
