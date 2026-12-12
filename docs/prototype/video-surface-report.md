@@ -1,6 +1,6 @@
 # Video surface prototypes: checklist and results
 
-> Status: **`qpa` can replace `qt`** (owner, 2026-12-12): C1 passed in `qt` mode, C2–C8 passed for `qpa`; the `qt` column of C2–C8 was not run. **`own`: C2–C11 passed** (owner, 2026-12-12)
+> Status: **`qpa` can replace `qt`** (owner, 2026-12-12): C1 passed in `qt` mode, C2–C8 passed for `qpa`; the `qt` column of C2–C8 was not run. **`own` can replace `qt`** (owner, 2026-12-12): C2–C11 passed
 
 The owner's checklist for the video surface prototypes:
 
@@ -85,7 +85,7 @@ cells there are optional, for comparison.
 
 **Verdict:** `qpa` can replace `qt`: **yes** (owner, 2026-12-12).
 
-**Verdict:** `own` can replace `qt`: yes / no / only with …
+**Verdict:** `own` can replace `qt`: **yes** (owner, 2026-12-12).
 
 ## Builder's check (2026-12-12)
 
