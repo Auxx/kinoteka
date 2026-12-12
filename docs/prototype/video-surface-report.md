@@ -1,6 +1,6 @@
 # Video surface prototypes: checklist and results
 
-> Status: **`qpa`: C2–C8 passed (owner, 2026-12-12); C1 and the `qt` column open**
+> Status: **`qpa` can replace `qt`** (owner, 2026-12-12): C1 and C2–C8 passed for `qpa`; the `qt` column of C2–C8 was not run
 
 The owner's checklist for the video surface prototypes:
 
@@ -59,7 +59,7 @@ Fill in each cell with pass, fail or a note.
 
 | # | Checkpoint | Expected | `qt` | `qpa` | Notes |
 |---|---|---|---|---|---|
-| C1 | `qt` mode, trace: open a file, toggle full screen 5 times, drag the window between the two monitors, run churn for 30 s. In the log, check whether every `surfaceDestroyed` comes after a `Hide`, an `Expose unexposed` or a `SurfaceAboutToBeDestroyed` for the same pointer | Always after. If one is not, `qpa` is unsafe as written: note the case | | — | |
+| C1 | `qt` mode, trace: open a file, toggle full screen 5 times, drag the window between the two monitors, run churn for 30 s. In the log, check whether every `surfaceDestroyed` comes after a `Hide`, an `Expose unexposed` or a `SurfaceAboutToBeDestroyed` for the same pointer | Always after. If one is not, `qpa` is unsafe as written: note the case | pass | — | Qt never destroyed the `wl_surface`: no `surfaceDestroyed` in the log at all, through full screen, monitor moves and churn |
 | C2 | Welcome screen, then open an HDR file | Video appears; HDR looks as on `master` | | pass | |
 | C3 | Open HDR → SDR → HDR files in turn | Colours follow each file | | pass | |
 | C4 | Churn at 3000 ms for 60 s while playing HDR | Video comes back every time, still HDR; no crash; no `cannot create the EGL window surface` | | pass | |
@@ -68,7 +68,7 @@ Fill in each cell with pass, fail or a note.
 | C7 | Drag between monitors with different scales; resize the window | Video stays sharp and aligned with the video area | | pass | |
 | C8 | Double-click the video; move the mouse in full screen | Full screen toggles; the cursor hides after 2 s | | pass | |
 
-**Verdict:** `qpa` can replace `qt`: yes / no / only with …
+**Verdict:** `qpa` can replace `qt`: **yes** (owner, 2026-12-12).
 
 ## Builder's check (2026-12-12)
 
