@@ -1,6 +1,6 @@
 # Video surface prototypes: checklist and results
 
-> Status: **`qpa` can replace `qt`** (owner, 2026-12-12): C1 passed in `qt` mode, C2–C8 passed for `qpa`; the `qt` column of C2–C8 was not run. **`own`: waiting for the owner's checkpoints**
+> Status: **`qpa` can replace `qt`** (owner, 2026-12-12): C1 passed in `qt` mode, C2–C8 passed for `qpa`; the `qt` column of C2–C8 was not run. **`own`: C2–C11 passed** (owner, 2026-12-12)
 
 The owner's checklist for the video surface prototypes:
 
@@ -72,16 +72,16 @@ cells there are optional, for comparison.
 | # | Checkpoint | Expected | `qt` | `qpa` | `own` | Notes |
 |---|---|---|---|---|---|---|
 | C1 | `qt` mode, trace: open a file, toggle full screen 5 times, drag the window between the two monitors, run churn for 30 s. In the log, check whether every `surfaceDestroyed` comes after a `Hide`, an `Expose unexposed` or a `SurfaceAboutToBeDestroyed` for the same pointer | Always after. If one is not, `qpa` is unsafe as written: note the case | pass | — | — | Qt never destroyed the `wl_surface`: no `surfaceDestroyed` in the log at all, through full screen, monitor moves and churn |
-| C2 | Welcome screen, then open an HDR file | Video appears; HDR looks as on `master` | | pass | | |
-| C3 | Open HDR → SDR → HDR files in turn | Colours follow each file | | pass | | |
-| C4 | Churn at 3000 ms for 60 s while playing HDR | Video comes back every time, still HDR; no crash; no `cannot create the EGL window surface` | | pass | | |
-| C5 | Full screen on and off 10 times; hover the bottom edge | Video fills the screen; the full-screen controls appear above the video | | pass | | Hovering a control until its tooltip shows crashes in `qt` and `qpa` alike on Fedora's Qt: [#78](https://github.com/Auxx/kinoteka/issues/78), not the video surface |
-| C6 | Close the window while playing, windowed and in full screen | Exits within 2 s | | pass | | |
-| C7 | Drag between monitors with different scales; resize the window | Video stays sharp and aligned with the video area | | pass | | |
-| C8 | Double-click the video; move the mouse in full screen | Full screen toggles; the cursor hides after 2 s | | pass | | |
-| C9 | Full screen on, hover the bottom edge; repeat 10 times, and after dragging to the other monitor | The full-screen controls appear above the video every time | | | | |
-| C10 | Drag the window's corner continuously for 10 s while playing | The video tracks the video area; at most a single-frame gap or overlap at the edges | | | | |
-| C11 | Open the Recent files popup and a menu over the video | Popups and menus draw above the video | | | | |
+| C2 | Welcome screen, then open an HDR file | Video appears; HDR looks as on `master` | | pass | pass | |
+| C3 | Open HDR → SDR → HDR files in turn | Colours follow each file | | pass | pass | |
+| C4 | Churn at 3000 ms for 60 s while playing HDR | Video comes back every time, still HDR; no crash; no `cannot create the EGL window surface` | | pass | pass | |
+| C5 | Full screen on and off 10 times; hover the bottom edge | Video fills the screen; the full-screen controls appear above the video | | pass | pass | Hovering a control until its tooltip shows crashes in `qt` and `qpa` alike on Fedora's Qt: [#78](https://github.com/Auxx/kinoteka/issues/78), not the video surface |
+| C6 | Close the window while playing, windowed and in full screen | Exits within 2 s | | pass | pass | |
+| C7 | Drag between monitors with different scales; resize the window | Video stays sharp and aligned with the video area | | pass | pass | |
+| C8 | Double-click the video; move the mouse in full screen | Full screen toggles; the cursor hides after 2 s | | pass | pass | |
+| C9 | Full screen on, hover the bottom edge; repeat 10 times, and after dragging to the other monitor | The full-screen controls appear above the video every time | | | pass | |
+| C10 | Drag the window's corner continuously for 10 s while playing | The video tracks the video area; at most a single-frame gap or overlap at the edges | | | pass | |
+| C11 | Open the Recent files popup and a menu over the video | Popups and menus draw above the video | | | pass | |
 
 **Verdict:** `qpa` can replace `qt`: **yes** (owner, 2026-12-12).
 
