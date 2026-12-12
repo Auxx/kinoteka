@@ -1,7 +1,8 @@
 # AppImage on the system's Qt: checklist and results
 
-> Status: **Waiting for the owner's checkpoints** (A1–A9). The builder's
-> check is below.
+> Status: **The switch works** (owner, 2026-12-12): A1–A8 passed. A9
+> failed: the full-screen controls' tooltips are broken, as on `master`
+> (#78, plan 06 not merged yet).
 
 The owner's checklist for the
 [AppImage startup switch prototype](../superpowers/plans/2026-12-12-0.5.0-02-appimage-system-qt-prototype.md)
@@ -54,17 +55,33 @@ Fill in each cell with pass, fail or a note.
 
 | # | Checkpoint | Expected | Host mode | Bundled mode | Notes |
 |---|---|---|---|---|---|
-| A1 | Fedora KDE, unset: log line | `on the system's Qt 6.11.x` | | — | |
-| A2 | Fedora KDE, host mode: look | `org.kde.desktop` (or `org.kde.union` with Union), the user's colours and fonts, like the development build | | — | |
-| A3 | Fedora KDE, `KINOTEKA_APPIMAGE_QT=bundled` | Fusion, as the 0.4.0 AppImage | — | | |
-| A4 | Both modes: an HDR10 and an SDR file | As mpv shows them (AC-PKG-004.1) | | | |
-| A5 | Both modes: **File → Open file…** | The desktop's own dialog; the file opens with its real path (AC-PKG-004.9) | | | |
-| A6 | Both modes: `LD_DEBUG=libs <AppImage> 2>&1 \| grep -E 'libQt6Core\|libglib\|libicu\|libstdc'` | Host mode: all from `/usr`; bundled mode: Qt and its libraries from the AppImage | | | |
-| A7 | Ubuntu 24.04 LTS (VM), unset | `on the bundled Qt (Qt 6.4.2 is older than …)`, plays an SDR file (AC-PKG-004.2) | — | | |
-| A8 | Fedora, `qt6-qtwayland` removed in a toolbox or VM | `on the bundled Qt (… libqwayland.so is missing)` | — | | |
-| A9 | Both modes: the full-screen controls' tooltips | As plan 06 fixed them (if 06 is merged; else note it) | | | |
+| A1 | Fedora KDE, unset: log line | `on the system's Qt 6.11.x` | OK | — | |
+| A2 | Fedora KDE, host mode: look | `org.kde.desktop` (or `org.kde.union` with Union), the user's colours and fonts, like the development build | OK | — | |
+| A3 | Fedora KDE, `KINOTEKA_APPIMAGE_QT=bundled` | Fusion, as the 0.4.0 AppImage | — | OK | |
+| A4 | Both modes: an HDR10 and an SDR file | As mpv shows them (AC-PKG-004.1) | OK | OK| |
+| A5 | Both modes: **File → Open file…** | The desktop's own dialog; the file opens with its real path (AC-PKG-004.9) | OK | OK| |
+| A6 | Both modes: `LD_DEBUG=libs <AppImage> 2>&1 \| grep -E 'libQt6Core\|libglib\|libicu\|libstdc'` | Host mode: all from `/usr`; bundled mode: Qt and its libraries from the AppImage | OK | OK| |
+| A7 | Ubuntu 24.04 LTS (VM), unset | `on the bundled Qt (Qt 6.4.2 is older than …)`, plays an SDR file (AC-PKG-004.2) | — | OK | |
+| A8 | Fedora, `qt6-qtwayland` removed in a toolbox or VM | `on the bundled Qt (… libqwayland.so is missing)` | — | OK | |
+| A9 | Both modes: the full-screen controls' tooltips | As plan 06 fixed them (if 06 is merged; else note it) | fail | fail | Broken in full screen: #78, which plan 06 fixes, isn't merged yet. Plan 04 needs 06 for this reason |
 
-**Verdict:** the switch works: _(owner)_.
+**Verdict:** the switch works: **yes** (owner, 2026-12-12).
+
+The rules for plan 03 to write, from the findings below:
+
+- **The check:** host mode when the host's Qt is at least the Qt Kinoteka
+  is built against (6.10), its eight libraries are all there at the same
+  version, and its `wayland` platform plugin and `QtQuick/Controls` are
+  next to them; bundled mode otherwise, with the reason in the log line.
+  No version cap (plan 03 may revisit this, see "Version cap").
+- **The library rule:** the bundled Qt and what only it needs live apart
+  (`usr/lib/qt`) and are on the library path in bundled mode only; libmpv,
+  FFmpeg, libplacebo and what they need stay in `usr/lib` in both modes.
+- **The settings:** host mode keeps the session's Qt variables and
+  Kinoteka's own style choice (D-1.3); bundled mode keeps 0.4.0's
+  (Fusion, the portal theme, only the AppImage's plugins and QML modules).
+- **The binary:** no private Qt symbol (QML as bytecode without AOT
+  validation, or as plain resources) and no `QNativeInterface`.
 
 ## Findings
 
