@@ -22,7 +22,7 @@ Build against Fedora's own Qt, because that is the RPM case being decided,
 with the pinned libraries:
 
 ```sh
-KINOTEKA_DEPS=~/kinoteka-deps QMAKE=qmake6 cargo build --release
+KINOTEKA_DEPS=$HOME/kinoteka-deps QMAKE=qmake6 cargo build --release
 KINOTEKA_DEBUG=1 KINOTEKA_SURFACE=qt  scripts/run.sh --release <hdr-file> 2>&1 | tee qt.log
 KINOTEKA_DEBUG=1 KINOTEKA_SURFACE=qpa scripts/run.sh --release <hdr-file> 2>&1 | tee qpa.log
 ```
