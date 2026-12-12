@@ -160,8 +160,10 @@ them. When the file dialog hands Kinoteka a document-portal path
 (`/run/user/<uid>/doc/…`), Kinoteka asks the portal for the file's real path
 and opens that. It can't write anywhere outside its own folders. It also reads your
 `~/.config/kdeglobals`, read-only (`--filesystem=xdg-config/kdeglobals:ro`),
-so it follows your KDE colours, fonts and widget style (Union included) as
-other KDE apps do.
+so it follows your KDE colours, fonts and widget style, Union included. A
+change in System Settings applies when Kinoteka next starts. A Union style
+of your own (in `~/.local/share/union/styles`) isn't found in the sandbox,
+so Union draws its default style there, with your colours.
 
 Inside the Flatpak, `mpv.conf` is in the sandbox's own configuration folder,
 `~/.var/app/org.hexmode.Kinoteka/config/Kinoteka/mpv.conf`, and the state

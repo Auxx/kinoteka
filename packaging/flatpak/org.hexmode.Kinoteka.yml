@@ -36,7 +36,9 @@ finish-args:
   - --socket=pulseaudio
   - --filesystem=host:ro
   # The user's KDE colours, fonts and widget style (D-1.3). host:ro doesn't
-  # cover it: the sandbox's XDG_CONFIG_HOME is the app's own folder.
+  # cover it: the sandbox's XDG_CONFIG_HOME is the app's own folder. Flatpak
+  # also puts the file there, where KDE's platform theme and Kinoteka's
+  # style choice read it.
   - --filesystem=xdg-config/kdeglobals:ro
   - --share=network
 
