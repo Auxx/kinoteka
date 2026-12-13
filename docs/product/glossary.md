@@ -14,8 +14,9 @@ rather than alphabetically.
 **PR checks**
 : The checks GitHub Actions runs on every pull request and every push to
 `master`, on a Windows and a Linux runner: formatting, Clippy, the tests and
-the version check, after the title check on a pull request. _Avoid_ CI
-checks, pipeline, build checks.
+the version check, and a build against the oldest Qt the AppImage accepts,
+after the title check on a pull request. _Avoid_ CI checks, pipeline, build
+checks.
 
 **Title check**
 : The first of the PR checks on a pull request: it fails if the title is

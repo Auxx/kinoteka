@@ -168,14 +168,16 @@ changed blocks. Kinoteka itself has no update UI in the MVP (D-4.6).
   version Kinoteka is built against (6.10, D-4.1); `libQt6Core`, `Gui`,
   `Qml`, `Quick`, `QuickControls2`, `Widgets`, `DBus` and `WaylandClient`,
   all of one version; the `wayland` platform plugin and the
-  `QtQuick.Controls` and `org.kde.desktop` QML modules next to them; and
-  `libwayland-client` 1.23 or newer. Otherwise it chooses **bundled Qt
+  `QtQuick.Controls`, `QtQuick.Dialogs`, `QtQuick.Layouts` and
+  `org.kde.desktop` QML modules next to them; `libwayland-client` 1.23 or
+  newer; and `libwayland-egl`. Otherwise it chooses **bundled Qt
   mode**. The first line Kinoteka writes to stderr names the mode:
   `kinoteka: AppImage on the system's Qt <version>`, or
   `kinoteka: AppImage on the bundled Qt (<reason>)`, where the reason names
   the first part that is missing or too old (for example
   `Qt 6.4.2 is older than 6.10`). (AppImage prototype, 2026-12-12;
-  `org.kde.desktop` and libwayland: _(My call.)_)
+  `org.kde.desktop`, `QtQuick.Dialogs`, `QtQuick.Layouts` and libwayland:
+  _(My call.)_)
 - **AC-PKG-004.4** The AppImage runs on Wayland only; it does not fall back
   to X11. _(My call: the MVP is Wayland-only on Linux.)_
 - **AC-PKG-004.5** The AppImage's GPU decoding works with the host's drivers

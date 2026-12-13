@@ -85,24 +85,47 @@ chmod +x Kinoteka-*-x86_64.AppImage
 ```
 
 It needs nothing installed beyond a current desktop (it is built on Ubuntu
-24.04 and runs there and on current Fedora). It bundles its own Qt 6.12 and
-the pinned libmpv, FFmpeg and libplacebo; it uses your system's GPU drivers
-(Mesa, NVIDIA), VA-API (libva) and PipeWire. Without libva on the system (a
-fresh Ubuntu desktop has none) it starts with a bundled copy and decodes in
-software; install `libva2`, `libva-drm2`, `libva-wayland2`, `libva-x11-2`
-and your GPU's VA driver for hardware decoding on AMD and Intel. It runs on
-**Wayland only**: it doesn't fall back to X11.
+24.04 and runs there and on current Fedora). It carries the pinned libmpv,
+FFmpeg and libplacebo, and its own Qt 6.12; it uses your system's GPU
+drivers (Mesa, NVIDIA), VA-API (libva) and PipeWire. Without libva on the
+system (a fresh Ubuntu desktop has none) it starts with a bundled copy and
+decodes in software; install `libva2`, `libva-drm2`, `libva-wayland2`,
+`libva-x11-2` and your GPU's VA driver for hardware decoding on AMD and
+Intel. It runs on **Wayland only**: it doesn't fall back to X11.
 
-The AppImage uses Qt's **Fusion** style instead of your desktop's: the KDE
-styles (`org.kde.desktop`, and `org.kde.union` for the Union widget style)
-are built against the system's Qt and can't be
-loaded by the AppImage's own Qt. Set `QT_QUICK_CONTROLS_STYLE` to pick
-another of the Qt styles it carries (`Basic`, `Material`, `Universal`,
-`Imagine`). It ignores `QT_PLUGIN_PATH`, `QT_QPA_PLATFORM_PLUGIN_PATH`, `QML_IMPORT_PATH` and the platform
-theme of your session, so no plugin of the system's Qt is ever loaded into
-it. Its file dialog is still your desktop's: it asks for one through the XDG
-desktop portal. `mpv.conf`, the state and the log are in the same folders as for any
-other Linux build (see "mpv.conf" below).
+At each start, the AppImage chooses which Qt to run on:
+
+- **System Qt mode,** when your system has Qt 6.10 or newer with
+  everything Kinoteka needs: the Qt libraries, all of one version, the
+  Wayland platform plugin, the Qt Quick Controls, Dialogs and Layouts
+  modules, KDE's `org.kde.desktop` style, and libwayland 1.23 or newer with
+  `libwayland-egl`. Kinoteka then runs on your system's Qt, as
+  an installed app does: it uses your KDE style, colours, fonts and file
+  dialog, and your session's Qt variables.
+- **Bundled Qt mode** otherwise, for example on GNOME or on Ubuntu 24.04
+  (Qt 6.4). Kinoteka runs on the AppImage's own Qt, with Qt's **Fusion**
+  style: the KDE styles (`org.kde.desktop`, and `org.kde.union` for the
+  Union widget style) are built against the system's Qt and can't be loaded
+  by the AppImage's. Set `QT_QUICK_CONTROLS_STYLE` to pick another of the Qt
+  styles it carries (`Basic`, `Material`, `Universal`, `Imagine`). It
+  ignores `QT_PLUGIN_PATH`, `QT_QPA_PLATFORM_PLUGIN_PATH`,
+  `QML_IMPORT_PATH`, `QML2_IMPORT_PATH`, `QT_STYLE_OVERRIDE` and the
+  platform theme of your session, so no plugin of the system's Qt is ever
+  loaded into it. Its file dialog is still your desktop's: it asks for one
+  through the XDG desktop portal.
+
+The first line it writes to the terminal says which mode it chose, and in
+bundled Qt mode why:
+
+```
+kinoteka: AppImage on the system's Qt 6.11.2
+kinoteka: AppImage on the bundled Qt (Qt 6.4.2 is older than 6.10)
+```
+
+`KINOTEKA_APPIMAGE_QT=bundled` or `KINOTEKA_APPIMAGE_QT=system` forces a
+mode. Forced system Qt mode on a system that doesn't pass the check may not
+start; its line then ends with the reason. `mpv.conf`, the state and the log
+are in the same folders as for any other Linux build (see "mpv.conf" below).
 
 Kinoteka doesn't update itself. The AppImage carries update information that
 points at the newest GitHub release, so
@@ -115,18 +138,23 @@ appimageupdatetool --check-for-update Kinoteka-*-x86_64.AppImage   # exit code 1
 appimageupdatetool --remove-old Kinoteka-*-x86_64.AppImage         # replace it with the newest release
 ```
 
-To build the AppImage yourself, on Ubuntu 24.04 with Qt 6.12.1 from the Qt
-installer and the pinned libraries below:
+To build the AppImage yourself, on Ubuntu 24.04 with Qt 6.10.3 and Qt 6.12.1
+from the Qt installer and the pinned libraries below:
 
 ```sh
-KINOTEKA_DEPS=~/kinoteka-deps QMAKE=~/Qt/6.12.1/gcc_64/bin/qmake \
+KINOTEKA_DEPS=~/kinoteka-deps QMAKE_BUILD=~/Qt/6.10.3/gcc_64/bin/qmake \
+    QMAKE=~/Qt/6.12.1/gcc_64/bin/qmake \
     scripts/package-appimage.sh 0.1.0 out   # out/Kinoteka-0.1.0-x86_64.AppImage and .zsync
 ```
 
-It makes a release build, assembles an AppDir with the desktop entry, the
-metainfo, the icon and the launch hook `packaging/linux/appimage-hook.sh`
-(Wayland, Fusion, no host Qt paths), and runs `linuxdeploy` with its Qt
-plugin, pinned with `appimageupdatetool` in
+It makes a release build against `QMAKE_BUILD`'s Qt, the oldest the
+AppImage accepts in system Qt mode, and bundles `QMAKE`'s. It assembles an
+AppDir with the desktop entry, the metainfo, the icon, the launch hook
+`packaging/linux/appimage-hook.sh` and its check of the system's Qt
+`packaging/linux/appimage-qt-check.sh`, and runs `linuxdeploy` with its Qt
+plugin. It then moves the bundled Qt and the Wayland client libraries apart,
+into `usr/lib/qt`, where only bundled Qt mode finds them (decision D-4.7).
+linuxdeploy and its plugins are pinned, with `appimageupdatetool`, in
 [`third_party/linux-tools.toml`](third_party/linux-tools.toml) and
 downloaded to `~/.cache/kinoteka-tools`. Build it on Ubuntu 24.04, not
 Fedora: linuxdeploy's patchelf corrupts libraries with RELR relocations,
@@ -242,6 +270,19 @@ scripts/run.sh --release /path/to/video.mkv
 
 Plain `cargo build` / `cargo test` work too, and so does `cargo xtask run`
 (see "Running with cargo xtask" below).
+
+### Patched qt-build-utils
+
+The build uses a patched copy of qt-build-utils 0.10.0, the cxx-qt crate
+that runs Qt's tools, in [`third_party/qt-build-utils`](third_party/qt-build-utils)
+(the `[patch.crates-io]` table in `Cargo.toml`). The patch makes qmlcachegen
+compile the QML to bytecode only (`--only-bytecode`, and
+`--no-aot-validation` where qmlcachegen knows it). The C++ it writes
+otherwise calls Qt's private symbols, which tie the binary to the Qt it was
+built against, and the AppImage must run on the system's Qt too
+(decision D-4.7). The patched lines are marked `Kinoteka:`. A cxx-qt
+upgrade must carry the patch over to the new qt-build-utils, or drop it
+once qt-build-utils can pass qmlcachegen's options itself.
 
 ### Pinned libraries
 

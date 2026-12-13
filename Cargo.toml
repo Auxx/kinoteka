@@ -33,3 +33,7 @@ cxx-qt-build = "0.10"
 embed-resource = "3"
 pkg-config = "0.3"
 qt-build-utils = "0.10"
+
+# qmlcachegen without AOT C++ (D-4.7): see third_party/qt-build-utils.
+[patch.crates-io]
+qt-build-utils = { path = "third_party/qt-build-utils" }
