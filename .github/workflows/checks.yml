@@ -1,6 +1,7 @@
 # PR checks (REQ-REL-001): the pull request title, then formatting, Clippy,
-# the tests and the version check on Windows and Linux, for every pull request
-# and every push to master.
+# the tests and the version check on Windows and Linux, and a build against
+# the oldest Qt the AppImage accepts, for every pull request and every push
+# to master.
 name: checks
 
 on:
@@ -96,6 +97,47 @@ jobs:
 
       - name: cargo test
         run: cargo test --workspace
+
+  # Kinoteka built against Qt 6.10.3, the oldest Qt the AppImage accepts
+  # (D-4.1, D-4.7): a use of Qt API newer than 6.10 fails here. The binary's
+  # own checks (no private Qt symbol, Qt before libmpv) run on this build too.
+  linux-min-qt:
+    needs: pr-title
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.10.3
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          cache: true
+          # The same aqtinstall as the Windows job (see there).
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@8e4ea786f8a4f9dc578516738a137dec80a0362c
+
+      - name: Point QMAKE at Qt
+        run: |
+          ls "$QT_ROOT_DIR"/plugins/platforms/libqwayland*.so
+          ls "$QT_ROOT_DIR/include/QtGui/6.10.3/QtGui/qpa/qplatformnativeinterface.h"
+          echo "QMAKE=$QT_ROOT_DIR/bin/qmake" >> "$GITHUB_ENV"
+
+      - name: Pinned Linux libraries
+        uses: ./.github/actions/linux-deps
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: min-qt-${{ hashFiles('third_party/libmpv.toml', 'third_party/linux-deps.toml') }}
+
+      - name: cargo build --release
+        run: cargo build --release
+
+      - name: The binary's checks
+        run: cargo test --release --test linux_binary
 
   linux:
     needs: pr-title
