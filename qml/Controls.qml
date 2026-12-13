@@ -20,6 +20,10 @@ ColumnLayout {
     // The current file's name after the time. The full-screen windows set it:
     // there the title bar that shows the name is hidden (AC-UI-002.12).
     property bool showFileName: false
+    // Tooltips inside this item's window. The Wayland full-screen controls set
+    // it: they are a child window, which Qt can't use as a popup window's
+    // transient parent (#78). That window is above the video anyway (D-1.2).
+    property bool inlineTips: false
 
     // 4 px between the seek bar and the row of buttons (AC-UI-002.10).
     spacing: 4
@@ -147,12 +151,24 @@ ColumnLayout {
 
             HoverHandler { id: fileNameHover }
 
-            // Its own window, so it shows above the video (D-1.2).
+            // Above the video (D-1.2): its own window, or inside the Wayland
+            // full-screen controls (`inlineTips`), on one line.
             PlainToolTip {
-                visible: fileNameHover.hovered && fileNameLabel.truncated
+                id: fileNameTip
+                // Not while disabled (collapsed full-screen controls; see IconButton).
+                visible: fileNameHover.hovered && fileNameLabel.enabled && fileNameLabel.truncated
                 text: fileNameLabel.text
                 delay: Qt.styleHints.mousePressAndHoldInterval
-                popupType: Popup.Window
+                popupType: root.inlineTips ? Popup.Item : Popup.Window
+                singleLine: root.inlineTips
+
+                // Inside the window: above the label, but never past its top edge.
+                Binding on y {
+                    when: root.inlineTips
+                    // Mapped when it shows: the layout has settled by then.
+                    value: fileNameTip.visible ? Math.max(-fileNameLabel.mapToItem(null, 0, 0).y, -fileNameTip.implicitHeight - 4)
+                                               : -fileNameTip.implicitHeight - 4
+                }
             }
         }
 
@@ -233,12 +249,25 @@ ColumnLayout {
         icon.height: 20
         icon.color: palette.buttonText
 
-        // Its own window, so it shows above the video (D-1.2).
+        // Above the video (D-1.2): its own window, or inside the Wayland
+        // full-screen controls (`inlineTips`).
         ToolTip {
-            visible: button.hovered && button.tip !== ""
+            id: buttonTip
+            // Not while disabled: the collapsed full-screen controls are, and
+            // a control may still count as hovered after its window was hidden
+            // under the mouse.
+            visible: button.hovered && button.enabled && button.tip !== ""
             text: button.tip
             delay: Qt.styleHints.mousePressAndHoldInterval
-            popupType: Popup.Window
+            popupType: root.inlineTips ? Popup.Item : Popup.Window
+
+            // Inside the window: above the button, but never past its top edge.
+            Binding on y {
+                when: root.inlineTips
+                // Mapped when it shows: the layout has settled by then.
+                value: buttonTip.visible ? Math.max(-button.mapToItem(null, 0, 0).y, -buttonTip.implicitHeight - 4)
+                                         : -buttonTip.implicitHeight - 4
+            }
         }
     }
 }

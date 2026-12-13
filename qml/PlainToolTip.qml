@@ -6,6 +6,15 @@ import QtQuick.Controls
 ToolTip {
     id: tip
 
+    // One line, at most as wide as the window less 8 px on each side, elided
+    // in the middle: for a tooltip that can't leave its window.
+    property bool singleLine: false
+
+    Binding on width {
+        when: tip.singleLine && tip.parent !== null
+        value: Math.min(tip.implicitWidth, tip.parent.Window.width - 16)
+    }
+
     contentItem: Label {
         // Union's ToolTip sizes itself from its content item's maximumWidth;
         // without one its width is NaN and it loops in polish(). As wide as
@@ -15,7 +24,8 @@ ToolTip {
         text: tip.text
         textFormat: Text.PlainText
         font: tip.font
-        wrapMode: Text.Wrap
+        wrapMode: tip.singleLine ? Text.NoWrap : Text.Wrap
+        elide: tip.singleLine ? Text.ElideMiddle : Text.ElideNone
         color: tip.palette.toolTipText
 
         FontMetrics {

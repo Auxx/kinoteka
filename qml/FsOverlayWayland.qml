@@ -78,6 +78,7 @@ Window {
             palette.buttonText: "#eff0f1"
             separatorColor: "#66eff0f1"
             showFileName: true
+            inlineTips: true
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
