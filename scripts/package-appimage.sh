@@ -82,11 +82,20 @@ mkdir -p "$2"
 out=$(cd "$2" && pwd)
 deps=$(cd "$KINOTEKA_DEPS" && pwd)
 export QMAKE="${QMAKE:-qmake6}"
-qt_libs=$("$QMAKE" -query QT_INSTALL_LIBS)
-# The build's Qt tools (qmake, moc, rcc, qmlcachegen) use Qt's private API:
-# they need their own Qt's libraries first, whatever LD_LIBRARY_PATH names.
+
+# qt_query <qmake> <property>: qmake -query, with qmake on its own Qt's
+# libraries. Qt's tools use Qt's private API, so another Qt's libraries
+# break them, and LD_LIBRARY_PATH (which the release build's Qt install sets
+# to the bundled Qt) would come before their own RUNPATH.
+qt_query() {
+    env -u LD_LIBRARY_PATH "$1" -query "$2"
+}
+
+qt_libs=$(qt_query "$QMAKE" QT_INSTALL_LIBS)
+# The build's Qt tools (qmake, moc, rcc, qmlcachegen) need their own Qt's
+# libraries first, for the same reason.
 build_env=(env "QMAKE=$QMAKE_BUILD"
-    "LD_LIBRARY_PATH=$("$QMAKE_BUILD" -query QT_INSTALL_LIBS)${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}")
+    "LD_LIBRARY_PATH=$(qt_query "$QMAKE_BUILD" QT_INSTALL_LIBS)${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}")
 cache="${KINOTEKA_TOOLS_CACHE:-$HOME/.cache/kinoteka-tools}"
 mkdir -p "$cache"
 
@@ -154,7 +163,7 @@ install -m 644 packaging/linux/appimage-hook.sh "$appdir/apprun-hooks/zz-kinotek
 # The hook's check of the host's Qt, and the Qt version Kinoteka was built
 # against, whose minor version the host's Qt must have at least.
 install -Dm 644 packaging/linux/appimage-qt-check.sh "$appdir/usr/share/kinoteka/appimage-qt-check.sh"
-"${build_env[@]}" "$QMAKE_BUILD" -query QT_VERSION > "$appdir/usr/share/kinoteka/qt-version"
+qt_query "$QMAKE_BUILD" QT_VERSION > "$appdir/usr/share/kinoteka/qt-version"
 
 # The Qt plugin: the QML modules Kinoteka's QML imports, and the Wayland
 # platform plugins next to the default xcb one (AC-PKG-004.4: Wayland only,
@@ -163,7 +172,7 @@ export QML_SOURCES_PATHS="$root/qml"
 # Qt 6.10 merged libqwayland-egl.so and libqwayland-generic.so into
 # libqwayland.so. The plugin's "waylandcompositor" module is what deploys the
 # client-side Wayland plugins (shell, decoration and graphics integration).
-qt_plugins=$("$QMAKE" -query QT_INSTALL_PLUGINS)
+qt_plugins=$(qt_query "$QMAKE" QT_INSTALL_PLUGINS)
 if [ -f "$qt_plugins/platforms/libqwayland.so" ]; then
     export EXTRA_PLATFORM_PLUGINS="libqwayland.so"
 else
