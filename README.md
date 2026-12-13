@@ -97,8 +97,9 @@ At each start, the AppImage chooses which Qt to run on:
 
 - **System Qt mode,** when your system has Qt 6.10 or newer with
   everything Kinoteka needs: the Qt libraries, all of one version, the
-  Wayland platform plugin, Qt Quick Controls, KDE's `org.kde.desktop` style,
-  and libwayland 1.23 or newer. Kinoteka then runs on your system's Qt, as
+  Wayland platform plugin, the Qt Quick Controls, Dialogs and Layouts
+  modules, KDE's `org.kde.desktop` style, and libwayland 1.23 or newer with
+  `libwayland-egl`. Kinoteka then runs on your system's Qt, as
   an installed app does: it uses your KDE style, colours, fonts and file
   dialog, and your session's Qt variables.
 - **Bundled Qt mode** otherwise, for example on GNOME or on Ubuntu 24.04

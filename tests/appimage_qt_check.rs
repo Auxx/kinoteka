@@ -42,6 +42,8 @@ fn file(root: &Path, path: &str) {
 const WAYLAND_PLUGIN: &str = "lib/qt6/plugins/platforms/libqwayland.so";
 const CONTROLS: &str = "lib/qt6/qml/QtQuick/Controls/qmldir";
 const KDE_DESKTOP: &str = "lib/qt6/qml/org/kde/desktop/qmldir";
+const DIALOGS: &str = "lib/qt6/qml/QtQuick/Dialogs/qmldir";
+const LAYOUTS: &str = "lib/qt6/qml/QtQuick/Layouts/qmldir";
 
 /// A host with everything the check asks for: Qt `qt` and libwayland-client
 /// `0.<wayland>` (libwayland 1.23.1 is `libwayland-client.so.0.23.1`).
@@ -51,7 +53,8 @@ fn host(qt: &str, wayland: &str) -> TempDir {
         library(dir.path(), &format!("libQt6{module}"), "6", qt);
     }
     library(dir.path(), "libwayland-client", "0", wayland);
-    for path in [WAYLAND_PLUGIN, CONTROLS, KDE_DESKTOP] {
+    library(dir.path(), "libwayland-egl", "1", "1.23.1");
+    for path in [WAYLAND_PLUGIN, CONTROLS, DIALOGS, LAYOUTS, KDE_DESKTOP] {
         file(dir.path(), path);
     }
     dir
@@ -153,4 +156,53 @@ fn ac_pkg_004_3_missing_libwayland() {
     let h = host("6.11.2", "0.23.1");
     remove_library(h.path(), "libwayland-client", "0");
     assert_eq!(check(&h), (1, "libwayland-client.so.0 is missing".to_owned()));
+}
+
+#[test]
+fn ac_pkg_004_3_missing_dialogs() {
+    let h = host("6.11.2", "0.23.1");
+    fs::remove_dir_all(h.path().join("lib/qt6/qml/QtQuick/Dialogs")).unwrap();
+    fails_with_suffix(&h, "qml/QtQuick/Dialogs is missing");
+}
+
+#[test]
+fn ac_pkg_004_3_missing_layouts() {
+    let h = host("6.11.2", "0.23.1");
+    fs::remove_dir_all(h.path().join("lib/qt6/qml/QtQuick/Layouts")).unwrap();
+    fails_with_suffix(&h, "qml/QtQuick/Layouts is missing");
+}
+
+/// The binary needs libwayland-egl itself, and the AppImage keeps its copy
+/// for bundled Qt mode only (D-4.7).
+#[test]
+fn ac_pkg_004_3_missing_libwayland_egl() {
+    let h = host("6.11.2", "0.23.1");
+    remove_library(h.path(), "libwayland-egl", "1");
+    assert_eq!(check(&h), (1, "libwayland-egl.so.1 is missing".to_owned()));
+}
+
+/// Every QML module Kinoteka imports is one the check requires, so that a
+/// new import can't pass the check on a system without that module.
+#[test]
+fn ac_pkg_004_3_check_covers_every_qml_import() {
+    let script =
+        fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/packaging/linux/appimage-qt-check.sh")).unwrap();
+    let qml = Path::new(env!("CARGO_MANIFEST_DIR")).join("qml");
+    for entry in fs::read_dir(&qml).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|e| e != "qml") {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        for module in
+            text.lines().filter_map(|l| l.trim().strip_prefix("import ")).map(|l| l.split_whitespace().next().unwrap())
+        {
+            // QtQuick itself comes with libQt6Quick; com.kinoteka.app is Kinoteka's own.
+            if module == "QtQuick" || module.starts_with("com.kinoteka") {
+                continue;
+            }
+            let dir = module.replace('.', "/");
+            assert!(script.contains(&format!("$qml/{dir}/qmldir")), "the check doesn't require {module}");
+        }
+    }
 }

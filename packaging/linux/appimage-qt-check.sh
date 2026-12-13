@@ -78,8 +78,19 @@ kinoteka_host_qt() {
         echo "$plugins/platforms/libqwayland.so is missing"
         return 1
     fi
+    # Every QML module Kinoteka imports besides QtQuick: Debian and Ubuntu
+    # ship each as its own package (tests/appimage_qt_check.rs keeps this
+    # list in step with the QML).
     if [ ! -e "$qml/QtQuick/Controls/qmldir" ]; then
         echo "$qml/QtQuick/Controls is missing"
+        return 1
+    fi
+    if [ ! -e "$qml/QtQuick/Dialogs/qmldir" ]; then
+        echo "$qml/QtQuick/Dialogs is missing"
+        return 1
+    fi
+    if [ ! -e "$qml/QtQuick/Layouts/qmldir" ]; then
+        echo "$qml/QtQuick/Layouts is missing"
         return 1
     fi
     if [ ! -e "$qml/org/kde/desktop/qmldir" ]; then
@@ -93,6 +104,13 @@ kinoteka_host_qt() {
     found=$( [ -n "$path" ] && readlink -f "$path" 2>/dev/null || true)
     if [ -z "$found" ] || [ ! -e "$found" ]; then
         echo "libwayland-client.so.0 is missing"
+        return 1
+    fi
+    # The binary needs libwayland-egl itself; the AppImage's copy is for
+    # bundled Qt mode only (D-4.7). Some distributions package it apart.
+    path=$(printf '%s\n' "$libs" | awk '$1 == "libwayland-egl.so.1" { print $2; exit }')
+    if [ -z "$path" ] || [ ! -e "$path" ]; then
+        echo "libwayland-egl.so.1 is missing"
         return 1
     fi
     wayland=${found##*/libwayland-client.so.0.}
