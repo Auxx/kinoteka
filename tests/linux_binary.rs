@@ -1,6 +1,7 @@
-//! The Linux video surface uses none of Qt's private Wayland interface, so it
-//! doesn't tie the binary to the Qt it was built against (issue #81). QML's
-//! compiled code still does; the AppImage plans (0.5.0-02, 04) remove that.
+//! The Linux binary takes nothing from Qt that ties it to the Qt it was built
+//! against (D-4.7): the video surface uses no private Qt header and no native
+//! interface, and the QML is compiled to bytecode only, so it calls no
+//! private Qt symbol. The AppImage's system Qt mode depends on this.
 
 use std::fs;
 use std::path::Path;
@@ -66,18 +67,13 @@ fn binary_lists_qt_before_libmpv() {
 
 #[cfg(target_os = "linux")]
 #[test]
-fn binary_needs_no_private_qtgui_symbols() {
+fn binary_needs_no_private_qt_symbols() {
     let out = std::process::Command::new("objdump")
         .args(["-T", env!("CARGO_BIN_EXE_kinoteka")])
         .output()
         .expect("objdump not found; install binutils");
     assert!(out.status.success(), "objdump -T failed");
     let table = String::from_utf8_lossy(&out.stdout);
-    let private: Vec<&str> = table
-        .lines()
-        .filter(|l| l.contains("_PRIVATE_API"))
-        // QML's compiled code: the AppImage plans (0.5.0-02, 04) decide.
-        .filter(|l| !l.contains("QQmlPrivate"))
-        .collect();
+    let private: Vec<&str> = table.lines().filter(|l| l.contains("_PRIVATE_API")).collect();
     assert!(private.is_empty(), "private Qt symbols:\n{}", private.join("\n"));
 }

@@ -243,6 +243,19 @@ scripts/run.sh --release /path/to/video.mkv
 Plain `cargo build` / `cargo test` work too, and so does `cargo xtask run`
 (see "Running with cargo xtask" below).
 
+### Patched qt-build-utils
+
+The build uses a patched copy of qt-build-utils 0.10.0, the cxx-qt crate
+that runs Qt's tools, in [`third_party/qt-build-utils`](third_party/qt-build-utils)
+(the `[patch.crates-io]` table in `Cargo.toml`). The patch makes qmlcachegen
+compile the QML to bytecode only (`--only-bytecode`, and
+`--no-aot-validation` where qmlcachegen knows it). The C++ it writes
+otherwise calls Qt's private symbols, which tie the binary to the Qt it was
+built against, and the AppImage must run on the system's Qt too
+(decision D-4.7). The patched lines are marked `Kinoteka:`. A cxx-qt
+upgrade must carry the patch over to the new qt-build-utils, or drop it
+once qt-build-utils can pass qmlcachegen's options itself.
+
 ### Pinned libraries
 
 The packages and the Linux PR checks don't use the system libmpv: they build
