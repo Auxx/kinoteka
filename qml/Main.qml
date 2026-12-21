@@ -189,7 +189,7 @@ ApplicationWindow {
             }
             PopupMenu {
                 id: contrastMenu
-                title: qsTr("&Contrast")
+                title: qsTr("&Contrast ratio")
                 // REQ-PLAY-009, AC-UI-001.8. Not while a file loads: the
                 // contrast is already the new file's, but a pick would be
                 // saved on the file mpv still has.
@@ -459,6 +459,60 @@ ApplicationWindow {
         sequence: "Esc"
         enabled: mpvPlayer.fullscreen
         onActivated: mpvPlayer.exitFullscreen()
+    }
+    // The picture adjustments (REQ-UI-003): by 1 per press, repeating while
+    // held, panel open or closed alike; the values stop at -100 and 100.
+    Shortcut {
+        sequence: "1"
+        enabled: mpvPlayer.hasFile && !mpvPlayer.tracksLoading
+        autoRepeat: true
+        onActivated: mpvPlayer.stepAdjustment("contrast", -1)
+    }
+    Shortcut {
+        sequence: "2"
+        enabled: mpvPlayer.hasFile && !mpvPlayer.tracksLoading
+        autoRepeat: true
+        onActivated: mpvPlayer.stepAdjustment("contrast", 1)
+    }
+    Shortcut {
+        sequence: "3"
+        enabled: mpvPlayer.hasFile && !mpvPlayer.tracksLoading
+        autoRepeat: true
+        onActivated: mpvPlayer.stepAdjustment("brightness", -1)
+    }
+    Shortcut {
+        sequence: "4"
+        enabled: mpvPlayer.hasFile && !mpvPlayer.tracksLoading
+        autoRepeat: true
+        onActivated: mpvPlayer.stepAdjustment("brightness", 1)
+    }
+    Shortcut {
+        sequence: "5"
+        enabled: mpvPlayer.hasFile && !mpvPlayer.tracksLoading
+        autoRepeat: true
+        onActivated: mpvPlayer.stepAdjustment("gamma", -1)
+    }
+    Shortcut {
+        sequence: "6"
+        enabled: mpvPlayer.hasFile && !mpvPlayer.tracksLoading
+        autoRepeat: true
+        onActivated: mpvPlayer.stepAdjustment("gamma", 1)
+    }
+
+    // The save debounce (AC-PLAY-010.4): one timer for the whole app — both
+    // full-screen overlays hold their own Controls, so one here covers the
+    // panel's sliders and the keys alike — restarted on every change of the
+    // three values, and it writes state.json once the user stops.
+    Timer {
+        id: adjustmentsSaveTimer
+        interval: 600
+        onTriggered: mpvPlayer.saveAdjustments()
+    }
+    Connections {
+        target: mpvPlayer
+        function onAdjustBrightnessChanged() { adjustmentsSaveTimer.restart() }
+        function onAdjustContrastChanged() { adjustmentsSaveTimer.restart() }
+        function onAdjustGammaChanged() { adjustmentsSaveTimer.restart() }
     }
 
     // Full-screen controls: a separate top-level window on Windows, a child
