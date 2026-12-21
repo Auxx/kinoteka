@@ -90,3 +90,60 @@ fn full_screen_controls_show_no_tooltip_while_collapsed() {
     assert!(qml.contains("visible: button.hovered && button.enabled && button.tip !== \"\""));
     assert!(qml.contains("visible: fileNameHover.hovered && fileNameLabel.enabled && fileNameLabel.truncated"));
 }
+
+/// The picture adjustments' toggle button (REQ-UI-002, issue #96): between
+/// Full screen and the separator before Mute, always enabled.
+#[test]
+fn ac_ui_002_13_adjustments_button_between_full_screen_and_separator() {
+    let qml = controls_qml();
+    let fs = position(&qml, "toggleFullscreen()");
+    let button = position(&qml, "tip: qsTr(\"Picture adjustments\")");
+    let separator = position(&qml, "id: secondSeparator");
+    assert!(fs < button && button < separator);
+    // The toggle button is enabled with or without a file, like Full screen:
+    // its own block, from its `IconButton {` to the separator, disables
+    // nothing. Both ends are ASCII anchors, so the slice never cuts a
+    // character in half (a fixed byte window could reach past the button and
+    // land mid-character).
+    let start = fs + position(&qml[fs..], "IconButton {");
+    let block = &qml[start..separator];
+    assert!(!block.contains("enabled:"), "the toggle button must not be disabled");
+}
+
+/// The adjustment panel: a row above the seek bar with the three sliders,
+/// in order, sharing the width equally (REQ-UI-002, issue #96).
+#[test]
+fn ac_ui_002_14_panel_row_above_the_seek_bar() {
+    let qml = controls_qml();
+    assert!(position(&qml, "id: brightnessSlider") < position(&qml, "id: seekBar"));
+    let brightness = position(&qml, "id: brightnessSlider");
+    let contrast = position(&qml, "id: contrastSlider");
+    let gamma = position(&qml, "id: gammaSlider");
+    assert!(brightness < contrast && contrast < gamma);
+    // The three sliders' range; the volume slider's `to: 100` is the fourth.
+    assert_eq!(qml.matches("from: -100").count(), 3);
+    assert_eq!(qml.matches("to: 100").count(), 4);
+    // Nothing in the panel takes the keyboard focus: the bar's three today
+    // (the seek bar, the volume slider, the IconButton component) plus the
+    // panel's three sliders.
+    assert_eq!(qml.matches("focusPolicy: Qt.NoFocus").count(), 6);
+    // The sliders are disabled with no file loaded and while a file the user
+    // opened is loading (AC-UI-002.16), as the Contrast ratio submenu is.
+    assert_eq!(qml.matches("enabled: root.player.hasFile && !root.player.tracksLoading").count(), 3);
+    // The open state is the Player's, so it survives files and full screen.
+    assert!(qml.contains("root.player.adjustmentsOpen"));
+}
+
+/// Dragging one of the adjustment sliders keeps the full-screen controls
+/// open, as the seek bar does (REQ-UI-002, AC-UI-002.9).
+#[test]
+fn ac_ui_002_15_dragging_an_adjustment_slider_keeps_the_controls_open() {
+    let qml = controls_qml();
+    let dragging = position(&qml, "readonly property bool dragging:");
+    // `position` counts from the slice it searches, so add `dragging` back to
+    // get an absolute index (as `ac_ui_002_11_separators_group_the_buttons` does).
+    let line = &qml[dragging..dragging + position(&qml[dragging..], "\n")];
+    for slider in ["seekBar", "volumeSlider", "brightnessSlider", "contrastSlider", "gammaSlider"] {
+        assert!(line.contains(&format!("{slider}.pressed")), "{slider} is not in `dragging`: {line}");
+    }
+}

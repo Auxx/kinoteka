@@ -2,17 +2,19 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// The control bar: the seek bar over Previous, Play/Pause, Next, a separator,
-// the time, Full screen, a separator, Mute and the volume slider. Used below the video in windowed
+// The control bar: the adjustment panel's row of three sliders above the seek
+// bar, shown while the Picture adjustments button is pressed, then the seek bar
+// over Previous, Play/Pause, Next, a separator, the time, Full screen, Picture
+// adjustments, a separator, Mute and the volume slider. Used below the video in windowed
 // mode and in the full-screen controls, which also show the current file's
 // name after the time.
 ColumnLayout {
     id: root
 
     required property var player
-    // True while the user drags the seek bar or the volume slider (the
-    // full-screen controls stay open then).
-    readonly property bool dragging: seekBar.pressed || volumeSlider.pressed
+    // True while the user drags the seek bar, the volume slider or one of the
+    // adjustment sliders (the full-screen controls stay open then).
+    readonly property bool dragging: seekBar.pressed || volumeSlider.pressed || brightnessSlider.pressed || contrastSlider.pressed || gammaSlider.pressed
     // The separators' line. The full-screen windows set it: FluentWinUI3 draws
     // the line in a fixed colour per colour scheme, and the light theme's
     // vanishes on their dark background. Transparent: the style's own colour.
@@ -27,6 +29,195 @@ ColumnLayout {
 
     // 4 px between the seek bar and the row of buttons (AC-UI-002.10).
     spacing: 4
+
+    // The adjustment panel: a row of Brightness, Contrast and Gamma above the
+    // seek bar, shown while the Picture adjustments button is pressed
+    // (REQ-PLAY-010, AC-UI-002.14). Its height animates in and out in 150 ms,
+    // like the full-screen controls' fade (AC-UI-002.15); the video follows
+    // the growing bar without flicker (Task 7's prototype). Its open state is
+    // the Player's, so it survives files and full screen.
+    Item {
+        id: adjustmentPanel
+        Layout.fillWidth: true
+        // The row's own height; the panel grows to it when open, to nothing
+        // when closed.
+        property real shown: root.player.adjustmentsOpen ? adjustmentRow.implicitHeight : 0
+        Layout.preferredHeight: shown
+        Behavior on shown {
+            NumberAnimation { duration: 150; easing.type: Easing.InOutQuad }
+        }
+        // Hide the row while the panel is smaller than it.
+        clip: true
+
+        RowLayout {
+            id: adjustmentRow
+            // Hugs the seek bar as the panel grows, so the row slides into
+            // place above it.
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: 8
+            anchors.rightMargin: 8
+            spacing: 8
+
+            IconButton {
+                iconName: "brightness-high"
+                tip: qsTr("Brightness")
+            }
+            Slider {
+                id: brightnessSlider
+                Layout.fillWidth: true
+                from: -100
+                to: 100
+                focusPolicy: Qt.NoFocus
+                enabled: root.player.hasFile && !root.player.tracksLoading
+
+                // Follow the player's value, except while the user holds the
+                // handle. No stepSize: the bridge needs the raw drag value and
+                // the styles would draw a tick per step.
+                Binding on value {
+                    value: root.player.adjustBrightness
+                    when: !brightnessSlider.pressed
+                    restoreMode: Binding.RestoreNone
+                }
+
+                // A drag snaps (the bridge owns the rule) and the handle shows
+                // the snapped value; setValue does not emit moved, so this
+                // cannot loop.
+                onMoved: {
+                    root.player.setAdjustment("brightness", value, true)
+                    value = root.player.adjustBrightness
+                }
+
+                // The wheel steps by 1 per notch, up raising it, no snapping;
+                // a whole notch accumulates from finer wheels and touchpads.
+                WheelHandler {
+                    property real notch: 0
+                    onWheel: (event) => {
+                        notch += event.angleDelta.y
+                        while (notch >= 120) {
+                            notch -= 120
+                            root.player.stepAdjustment("brightness", 1)
+                        }
+                        while (notch <= -120) {
+                            notch += 120
+                            root.player.stepAdjustment("brightness", -1)
+                        }
+                    }
+                }
+
+                // A visible notch at 0, at the middle of the -100..100 range,
+                // whatever default mpv.conf sets (AC-UI-002.14).
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 2
+                    height: 14
+                    radius: 1
+                    color: "#808080"
+                    z: 1
+                }
+            }
+
+            IconButton {
+                iconName: "contrast"
+                tip: qsTr("Contrast")
+            }
+            Slider {
+                id: contrastSlider
+                Layout.fillWidth: true
+                from: -100
+                to: 100
+                focusPolicy: Qt.NoFocus
+                enabled: root.player.hasFile && !root.player.tracksLoading
+
+                Binding on value {
+                    value: root.player.adjustContrast
+                    when: !contrastSlider.pressed
+                    restoreMode: Binding.RestoreNone
+                }
+
+                onMoved: {
+                    root.player.setAdjustment("contrast", value, true)
+                    value = root.player.adjustContrast
+                }
+
+                WheelHandler {
+                    property real notch: 0
+                    onWheel: (event) => {
+                        notch += event.angleDelta.y
+                        while (notch >= 120) {
+                            notch -= 120
+                            root.player.stepAdjustment("contrast", 1)
+                        }
+                        while (notch <= -120) {
+                            notch += 120
+                            root.player.stepAdjustment("contrast", -1)
+                        }
+                    }
+                }
+
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 2
+                    height: 14
+                    radius: 1
+                    color: "#808080"
+                    z: 1
+                }
+            }
+
+            IconButton {
+                iconName: "adjustcurves"
+                tip: qsTr("Gamma")
+            }
+            Slider {
+                id: gammaSlider
+                Layout.fillWidth: true
+                from: -100
+                to: 100
+                focusPolicy: Qt.NoFocus
+                enabled: root.player.hasFile && !root.player.tracksLoading
+
+                Binding on value {
+                    value: root.player.adjustGamma
+                    when: !gammaSlider.pressed
+                    restoreMode: Binding.RestoreNone
+                }
+
+                onMoved: {
+                    root.player.setAdjustment("gamma", value, true)
+                    value = root.player.adjustGamma
+                }
+
+                WheelHandler {
+                    property real notch: 0
+                    onWheel: (event) => {
+                        notch += event.angleDelta.y
+                        while (notch >= 120) {
+                            notch -= 120
+                            root.player.stepAdjustment("gamma", 1)
+                        }
+                        while (notch <= -120) {
+                            notch += 120
+                            root.player.stepAdjustment("gamma", -1)
+                        }
+                    }
+                }
+
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 2
+                    height: 14
+                    radius: 1
+                    color: "#808080"
+                    z: 1
+                }
+            }
+        }
+    }
 
     Slider {
         id: seekBar
@@ -185,6 +376,18 @@ ColumnLayout {
             iconName: root.player.fullscreen ? "view-restore" : "view-fullscreen"
             tip: root.player.fullscreen ? qsTr("Exit full screen") : qsTr("Full screen")
             onClicked: root.player.toggleFullscreen()
+        }
+
+        // The picture adjustments' toggle (AC-UI-002.13): shown pressed while
+        // the panel is open, and it works with or without a file, like Full
+        // screen. The bridge's property is read-only, so the click goes
+        // through the invokable.
+        IconButton {
+            iconName: "adjustcurves"
+            tip: qsTr("Picture adjustments")
+            checkable: true
+            checked: root.player.adjustmentsOpen
+            onClicked: root.player.toggleAdjustments()
         }
 
         ToolSeparator {
