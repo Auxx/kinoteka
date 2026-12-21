@@ -1,6 +1,6 @@
 # Picture adjustments: design
 
-> Status: **Draft**, for the owner's approval. Issue #96.
+> Status: **Approved** (owner, 2026-12-21). Issue #96.
 
 Points marked _(My call.)_ were not discussed and can be changed cheaply.
 
