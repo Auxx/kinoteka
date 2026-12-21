@@ -12,6 +12,9 @@ QString glyphFor(const QString& id)
 {
     if (id == QLatin1String("view-fullscreen")) return QString(QChar(0xE92D)); // ChromeFullScreen
     if (id == QLatin1String("view-restore")) return QString(QChar(0xE92C)); // ChromeBackToWindow
+    if (id == QLatin1String("brightness-high")) return QString(QChar(0xE706)); // Brightness
+    if (id == QLatin1String("contrast")) return QString(QChar(0xE7A1)); // Contrast
+    if (id == QLatin1String("adjustcurves")) return QString(QChar(0xE9D2)); // AreaChart
     return QString();
 }
 
