@@ -43,6 +43,11 @@ ColumnLayout {
         // when closed.
         property real shown: root.player.adjustmentsOpen ? adjustmentRow.implicitHeight : 0
         Layout.preferredHeight: shown
+        // Invisible while closed, so the layout gives the panel no space and
+        // no spacing (AC-UI-002.10, AC-UI-002.1): the bar is exactly as tall
+        // as without the panel, and the row's tooltips and wheel handlers
+        // stay quiet. The animation below still runs.
+        visible: shown > 0
         Behavior on shown {
             NumberAnimation { duration: 150; easing.type: Easing.InOutQuad }
         }

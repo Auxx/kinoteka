@@ -132,6 +132,11 @@ fn ac_ui_002_14_panel_row_above_the_seek_bar() {
     assert_eq!(qml.matches("enabled: root.player.hasFile && !root.player.tracksLoading").count(), 3);
     // The open state is the Player's, so it survives files and full screen.
     assert!(qml.contains("root.player.adjustmentsOpen"));
+    // The closed panel is invisible, so the layout gives it no space and no
+    // spacing (AC-UI-002.10, AC-UI-002.1): the bar is exactly as tall as
+    // without the panel while it is closed, and the row's tooltips and wheel
+    // handlers stay quiet.
+    assert!(qml.contains("visible: shown > 0"), "the closed panel must take no space");
 }
 
 /// Dragging one of the adjustment sliders keeps the full-screen controls
