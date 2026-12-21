@@ -142,11 +142,13 @@ font lacks a glyph, the bundled copy is used, so no button is blank.
 
 ## Checks
 
-- Automated: defaults, clamping, snapping, saving and loading, the load
-  command, and the bar's layout at 640 px with the panel open.
+- Automated: defaults, clamping, snapping, saving and loading, and the load
+  command.
 - By hand on Windows and KDE Wayland, with an HDR and an SDR file: each value
   changes the picture; the panel's animation doesn't make the video flicker;
-  the panel works in full screen.
+  the panel works in full screen; the bar's layout at 640 px with the panel
+  open (a layout check needs rendering, which the repo's string-based tests
+  don't do).
 
 ## Left to the builder
 
