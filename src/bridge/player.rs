@@ -760,7 +760,7 @@ impl qobject::Player {
     /// `contrast`, and makes it the current file. A command mpv rejects at
     /// once is reported as a file that can't be played.
     fn load(mut self: Pin<&mut Self>, path: PathBuf, start: Option<f64>, contrast: Option<Contrast>) {
-        let cmd = loadfile_command(path.as_os_str(), start, contrast);
+        let cmd = loadfile_command(path.as_os_str(), start, contrast, &crate::adjustments::SavedAdjustments::default());
         log::debug!("command {cmd:?}");
         let args: Vec<&OsStr> = cmd.iter().map(|a| a.as_os_str()).collect();
         let sent = self.mpv.as_ref().map(|mpv| mpv.command_os_int(&args, "playlist_entry_id"));
