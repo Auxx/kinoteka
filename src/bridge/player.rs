@@ -69,6 +69,14 @@ pub mod qobject {
         #[qproperty(f64, volume, READ, NOTIFY)]
         /// mpv's mute; the volume stays as it was (AC-PLAY-007.2).
         #[qproperty(bool, muted, READ, NOTIFY)]
+        /// The value in effect for the current file (REQ-PLAY-010).
+        #[qproperty(f64, adjust_brightness, READ, NOTIFY)]
+        #[qproperty(f64, adjust_contrast, READ, NOTIFY)]
+        #[qproperty(f64, adjust_gamma, READ, NOTIFY)]
+        /// The adjustment panel's state, shared by the windowed control bar
+        /// and the full-screen controls, so it stays as it is across files
+        /// and when full screen is entered or left (AC-UI-002.15).
+        #[qproperty(bool, adjustments_open, READ, NOTIFY)]
         /// The Open dialog's patterns for video files (REQ-PLAY-001).
         #[qproperty(QStringList, video_patterns, READ, CONSTANT)]
         /// Kinoteka's version, for the About window (REQ-UI-004).
@@ -160,6 +168,28 @@ pub mod qobject {
         #[qinvokable]
         fn toggle_mute(self: Pin<&mut Player>);
 
+        /// Toggles the picture-adjustments panel's state (AC-UI-002.13).
+        #[qinvokable]
+        fn toggle_adjustments(self: Pin<&mut Player>);
+
+        /// A drag of one of the adjustment sliders: `name` is the option
+        /// (`brightness`, `contrast` or `gamma`), `value` the raw drag value,
+        /// snapped to whole numbers (and to 0 near it) when `snap`
+        /// (AC-UI-002.14, REQ-PLAY-010).
+        #[qinvokable]
+        fn set_adjustment(self: Pin<&mut Player>, name: &QString, value: f64, snap: bool);
+
+        /// The wheel and the keys 1 to 6 (AC-UI-003.10): step `name` by
+        /// `steps` whole numbers, up raising it, with no snapping
+        /// (REQ-PLAY-010).
+        #[qinvokable]
+        fn step_adjustment(self: Pin<&mut Player>, name: &QString, steps: i32);
+
+        /// Writes `state.json` when a picture adjustment is pending, once the
+        /// user stops adjusting (AC-PLAY-010.4).
+        #[qinvokable]
+        fn save_adjustments(self: Pin<&mut Player>);
+
         /// Play/Pause button, Space.
         #[qinvokable]
         fn toggle_pause(self: Pin<&mut Player>);
@@ -199,6 +229,7 @@ use std::time::Instant;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QString, QStringList};
 
+use crate::adjustments::{self, NAMES, SavedAdjustments};
 use crate::app_dirs;
 #[cfg(target_os = "linux")]
 use crate::bridge::video::ffi::{
@@ -252,6 +283,10 @@ pub struct PlayerRust {
     contrast_default: QString,
     volume: f64,
     muted: bool,
+    adjust_brightness: f64,
+    adjust_contrast: f64,
+    adjust_gamma: f64,
+    adjustments_open: bool,
     video_patterns: QStringList,
     app_version: QString,
     mpv_version: QString,
@@ -265,6 +300,15 @@ pub struct PlayerRust {
     /// The current file's saved contrast, `None` when it follows the
     /// default; also kept for a URL, which isn't saved (REQ-PLAY-009).
     contrast: Option<Contrast>,
+    /// `brightness`, `contrast` and `gamma` after `mpv.conf`, read once at
+    /// start (AC-PLAY-010.2).
+    adjust_defaults: [f64; 3],
+    /// The current file's saved picture adjustments, the values in effect;
+    /// also kept for a URL, which isn't saved (REQ-PLAY-010).
+    adjustments: SavedAdjustments,
+    /// A picture adjustment changed and isn't in `state.json` yet
+    /// (AC-PLAY-010.4).
+    adjustments_dirty: bool,
     state: PlaybackState,
     /// Recent files, saved positions, volume: `state.json` (plan 10).
     app_state: AppState,
@@ -322,6 +366,11 @@ impl Default for PlayerRust {
             // mpv's defaults until it reports its own.
             volume: slider_volume(app_state.volume.unwrap_or(100.0)),
             muted: app_state.muted.unwrap_or(false),
+            // mpv's defaults until it reports its own.
+            adjust_brightness: 0.0,
+            adjust_contrast: 0.0,
+            adjust_gamma: 0.0,
+            adjustments_open: false,
             video_patterns: open_dialog_patterns().iter().map(|p| QString::from(p.as_str())).collect(),
             app_version: QString::from(crate::app_version()),
             mpv_version: QString::default(),
@@ -331,6 +380,9 @@ impl Default for PlayerRust {
             subtitle_menu: TrackMenu::default(),
             contrast_default_value: ContrastDefault::Auto,
             contrast: None,
+            adjust_defaults: [0.0; 3],
+            adjustments: SavedAdjustments::default(),
+            adjustments_dirty: false,
             state: PlaybackState::default(),
             app_state,
             saver: Saver::new(app_dirs::data_dir()),
@@ -419,6 +471,15 @@ impl qobject::Player {
         }
         self.as_mut().rust_mut().contrast_default_value = contrast_default;
         self.as_mut().publish_contrast();
+        // What a file without saved picture adjustments plays with
+        // (AC-PLAY-010.2); read once, nothing is sent to mpv.
+        let adjust_defaults = std::array::from_fn(|i| {
+            let value = mpv.get_property_string(NAMES[i]);
+            log::info!("{} = {}", NAMES[i], value.as_deref().unwrap_or_default());
+            adjustments::parse_default(value.as_deref())
+        });
+        self.as_mut().rust_mut().adjust_defaults = adjust_defaults;
+        self.as_mut().publish_adjustments();
         // A saved volume or mute wins over mpv.conf; one not saved yet is
         // left to mpv.conf (AC-PLAY-007.3, 007.4). Set before the events
         // start, so the first value mpv reports is already this one.
@@ -513,7 +574,9 @@ impl qobject::Player {
                 // is looked up or recorded for the URL (AC-UI-008.3).
                 self.as_mut().record_stop(false);
                 self.as_mut().save_state();
-                self.load(PathBuf::from(url), None, None);
+                // Nothing is looked up or recorded for a URL: it plays with
+                // no picture adjustments (AC-UI-008.3, AC-PLAY-010.3).
+                self.load(PathBuf::from(url), None, None, SavedAdjustments::default());
                 QString::default()
             }
             Err(e) => QString::from(e.message()),
@@ -616,6 +679,79 @@ impl qobject::Player {
 
     fn toggle_mute(self: Pin<&mut Self>) {
         self.run(&["cycle".into(), "mute".into()]);
+    }
+
+    fn toggle_adjustments(mut self: Pin<&mut Self>) {
+        let on = !self.adjustments_open;
+        self.as_mut().rust_mut().adjustments_open = on;
+        self.adjustments_open_changed();
+    }
+
+    /// Applies one of the three adjustments to the current file only, and
+    /// records it for the file mpv has loaded, or removes it when it equals
+    /// the default (REQ-PLAY-010, AC-PLAY-010.1, 010.3).
+    fn set_adjustment(self: Pin<&mut Self>, name: &QString, value: f64, snap: bool) {
+        let Some(i) = adjustment_index(name) else {
+            return;
+        };
+        let value = if snap { adjustments::snap(value) } else { adjustments::clamp(value) };
+        self.apply_adjustment(i, value);
+    }
+
+    fn step_adjustment(self: Pin<&mut Self>, name: &QString, steps: i32) {
+        let Some(i) = adjustment_index(name) else {
+            return;
+        };
+        let value = adjustments::step(self.effective_adjustment(i), f64::from(steps));
+        self.apply_adjustment(i, value);
+    }
+
+    /// The value in effect for `NAMES[i]`: the current file's saved value,
+    /// or the default `mpv.conf` leaves it (AC-PLAY-010.2).
+    fn effective_adjustment(&self, i: usize) -> f64 {
+        [self.adjustments.brightness, self.adjustments.contrast, self.adjustments.gamma][i]
+            .unwrap_or(self.adjust_defaults[i])
+    }
+
+    fn apply_adjustment(mut self: Pin<&mut Self>, i: usize, value: f64) {
+        if value == self.effective_adjustment(i) {
+            return;
+        }
+        // The value in effect for the current file, set exactly as
+        // `select_contrast` sets the contrast.
+        match i {
+            0 => self.as_mut().rust_mut().adjustments.brightness = Some(value),
+            1 => self.as_mut().rust_mut().adjustments.contrast = Some(value),
+            _ => self.as_mut().rust_mut().adjustments.gamma = Some(value),
+        }
+        self.run(&adjustments::set_command(NAMES[i], value));
+        // Recorded for the file mpv has loaded: a URL is never on Recent
+        // files, so nothing is saved for it (AC-PLAY-010.3), and a value
+        // back to its default is removed, so the file follows `mpv.conf`
+        // for it again.
+        if let Some(path) = self.playing_path.clone() {
+            let mut saved = self.app_state.saved_adjustments(&path);
+            match i {
+                0 => saved.brightness = (value != self.adjust_defaults[0]).then_some(value),
+                1 => saved.contrast = (value != self.adjust_defaults[1]).then_some(value),
+                _ => saved.gamma = (value != self.adjust_defaults[2]).then_some(value),
+            }
+            self.as_mut().rust_mut().app_state.save_adjustments(&path, saved);
+        }
+        // No save here: the one Timer in Main.qml calls `save_adjustments`
+        // once the user stops adjusting (AC-PLAY-010.4); the value in
+        // memory rides every save that already happens.
+        self.as_mut().rust_mut().adjustments_dirty = true;
+        self.publish_adjustments();
+    }
+
+    /// Queues `state.json` when a picture adjustment is pending
+    /// (AC-PLAY-010.4); the save timer calls it once the user stops.
+    fn save_adjustments(mut self: Pin<&mut Self>) {
+        if self.as_mut().rust_mut().adjustments_dirty {
+            self.as_mut().rust_mut().adjustments_dirty = false;
+            self.save_state();
+        }
     }
 
     fn toggle_pause(mut self: Pin<&mut Self>) {
@@ -750,17 +886,25 @@ impl qobject::Player {
         self.as_mut().record_stop(false);
         let start = self.app_state.resume_position(&path);
         let contrast = self.app_state.saved_contrast(&path);
+        let adjustments = self.app_state.saved_adjustments(&path);
         self.as_mut().rust_mut().app_state.opened(&path);
         self.as_mut().save_state();
         self.as_mut().refresh_recent();
-        self.load(path, start, contrast);
+        self.load(path, start, contrast, adjustments);
     }
 
     /// Asks mpv to play `path` (a local file or a URL) from `start` with
-    /// `contrast`, and makes it the current file. A command mpv rejects at
+    /// `contrast` and the picture adjustments, and makes it the current
+    /// file. A command mpv rejects at
     /// once is reported as a file that can't be played.
-    fn load(mut self: Pin<&mut Self>, path: PathBuf, start: Option<f64>, contrast: Option<Contrast>) {
-        let cmd = loadfile_command(path.as_os_str(), start, contrast, &crate::adjustments::SavedAdjustments::default());
+    fn load(
+        mut self: Pin<&mut Self>,
+        path: PathBuf,
+        start: Option<f64>,
+        contrast: Option<Contrast>,
+        adjustments: SavedAdjustments,
+    ) {
+        let cmd = loadfile_command(path.as_os_str(), start, contrast, &adjustments);
         log::debug!("command {cmd:?}");
         let args: Vec<&OsStr> = cmd.iter().map(|a| a.as_os_str()).collect();
         let sent = self.mpv.as_ref().map(|mpv| mpv.command_os_int(&args, "playlist_entry_id"));
@@ -776,9 +920,12 @@ impl qobject::Player {
                 }
                 rust.requested_path = Some(path);
                 rust.state.start_loading(entry);
-                // The loadfile option applies it (AC-PLAY-009.6).
+                // The loadfile option applies it (AC-PLAY-009.6); the saved
+                // picture adjustments ride the same options (AC-PLAY-010.1).
                 rust.contrast = contrast;
+                rust.adjustments = adjustments;
                 self.as_mut().publish_contrast();
+                self.as_mut().publish_adjustments();
                 // The old file's tracks are gone: a pick now must not reach
                 // the new file with the old file's id (AC-PLAY-006.6). Its
                 // own tracks follow as mpv reports them.
@@ -876,6 +1023,17 @@ impl qobject::Player {
             self.run(&set_command(&self.contrast_default_value, contrast));
         }
         self.as_mut().publish_contrast();
+        // Its saved picture adjustments apply from now too (AC-PLAY-010.1);
+        // mpv has already put back the previous file's per-file values. A
+        // URL gets none, as its contrast.
+        let adjustments = if url { SavedAdjustments::default() } else { self.app_state.saved_adjustments(&path) };
+        self.as_mut().rust_mut().adjustments = adjustments;
+        for (i, name) in NAMES.iter().enumerate() {
+            if let Some(value) = [adjustments.brightness, adjustments.contrast, adjustments.gamma][i] {
+                self.run(&adjustments::set_command(name, value));
+            }
+        }
+        self.as_mut().publish_adjustments();
         if url {
             return;
         }
@@ -948,6 +1106,26 @@ impl qobject::Player {
         if index != self.contrast_index {
             self.as_mut().rust_mut().contrast_index = index;
             self.contrast_index_changed();
+        }
+    }
+
+    /// Publishes the three picture adjustments in effect for the current
+    /// file: the values in memory, not a re-read of what is saved, so a
+    /// URL's drag does not jump back to the default while mpv keeps the
+    /// new value.
+    fn publish_adjustments(mut self: Pin<&mut Self>) {
+        let values = [self.effective_adjustment(0), self.effective_adjustment(1), self.effective_adjustment(2)];
+        if values[0] != self.adjust_brightness {
+            self.as_mut().rust_mut().adjust_brightness = values[0];
+            self.as_mut().adjust_brightness_changed();
+        }
+        if values[1] != self.adjust_contrast {
+            self.as_mut().rust_mut().adjust_contrast = values[1];
+            self.as_mut().adjust_contrast_changed();
+        }
+        if values[2] != self.adjust_gamma {
+            self.as_mut().rust_mut().adjust_gamma = values[2];
+            self.as_mut().adjust_gamma_changed();
         }
     }
 
@@ -1142,6 +1320,13 @@ impl qobject::Player {
 /// Recent files as QML gets them: full paths, newest first.
 fn strings(list: &QStringList) -> Vec<String> {
     list.iter().map(|s| s.to_string()).collect()
+}
+
+/// The place of the adjustment `name` in [`NAMES`]; an unknown name is none,
+/// and its change does nothing.
+fn adjustment_index(name: &QString) -> Option<usize> {
+    let name = name.to_string();
+    NAMES.iter().position(|n| *n == name)
 }
 
 fn recent_list(state: &AppState) -> QStringList {
