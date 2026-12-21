@@ -123,11 +123,22 @@ later, resume point.
 its position and restored when it is next opened (REQ-PLAY-006). _Avoid_
 track memory, remembered tracks.
 
-**Saved contrast**
-: The **Play → Contrast** choice kept with a file in `state.json` and
-applied when it is next opened; a file without one plays with the
-`target-contrast` of `mpv.conf` (REQ-PLAY-009). _Avoid_ contrast memory,
-black level setting.
+**Saved contrast ratio**
+: The **Play → Contrast ratio** choice kept with a file in `state.json`
+under the key `contrast` and applied when it is next opened; a file
+without one plays with the `target-contrast` of `mpv.conf` (REQ-PLAY-009).
+_Avoid_ contrast memory, black level setting.
+
+**Picture adjustments**
+: The brightness, contrast and gamma values the viewer adjusts for the
+current file, with mpv's options of the same names; the Adjustment panel
+and the keys 1 to 6 set them (REQ-PLAY-010). _Avoid_ picture settings,
+image adjustments, colour adjustments.
+
+**Saved adjustments**
+: The three picture adjustment values kept with a file in `state.json`
+and applied when it is next opened; a value at its default is not kept
+(REQ-PLAY-010). _Avoid_ adjustment memory, remembered adjustments.
 
 **Finished file**
 : A file stopped within the last 5% of its duration or played to the end;
@@ -148,9 +159,16 @@ Recent files** (REQ-PLAY-005). _Avoid_ history, recently played.
 full screen (REQ-UI-001). _Avoid_ main menu, toolbar.
 
 **Control bar**
-: The seek bar and the row of buttons, time text, separators and volume
-slider below the video (REQ-UI-002); hidden while the welcome screen shows.
+: The seek bar, the row of buttons, time text, separators and volume
+slider below the video, and the Adjustment panel above the seek bar
+(REQ-UI-002); hidden while the welcome screen shows.
 _Avoid_ toolbar, transport bar, OSC.
+
+**Adjustment panel**
+: The row of the three sliders — Brightness, Contrast and Gamma — in the
+control bar, opened by the Picture adjustments button; the keys 1 to 6
+step the values while it is open or closed (REQ-UI-002, REQ-UI-003).
+_Avoid_ adjustment dialog, picture panel, sliders panel.
 
 **Full-screen controls**
 : The control bar in full screen: a separate window over the bottom of the

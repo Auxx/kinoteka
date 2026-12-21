@@ -233,13 +233,20 @@ MVP in full unless marked _limited_.
   whatever mpv picks (`alang`/`slang` and similar options in `mpv.conf`
   apply). (Owner request, 2026-12-02.)
 
-**Contrast.**
+**Contrast ratio.**
 
-- **Play → Contrast** switches mpv's `target-contrast` between **Auto** and
+- **Play → Contrast ratio** switches mpv's `target-contrast` between **Auto** and
   **Infinite** for the current file, so SDR black shows as black on a
   display in HDR mode. The `target-contrast` of `mpv.conf` is the default
   for every file; a choice made in the menu is saved for that file only.
   (Owner request, 2026-12-02.)
+
+**Picture adjustments.**
+
+- The adjustment panel's three sliders — Brightness, Contrast and Gamma —
+  and the keys 1 to 6 adjust mpv's `brightness`, `contrast` and `gamma`
+  for the current file; each file remembers its values in `state.json`
+  and applies them when it is next opened. (REQ-PLAY-010, issue #96.)
 
 **Volume.**
 
@@ -296,15 +303,18 @@ overlay _(My call)_):
 
 **Keyboard and mouse.**
 
-| Input        | Action                 | Status in the prototypes |
-| ------------ | ---------------------- | ------------------------ |
-| Space        | Play/Pause             | new                      |
-| Alt+Enter    | Toggle full screen     | new                      |
-| Ctrl+O       | Open…                  | new                      |
-| F11          | Toggle full screen     | exists                   |
-| Esc          | Leave full screen      | exists                   |
-| Click        | Play/Pause             | new                      |
-| Double-click | Toggle full screen     | exists                   |
+| Input        | Action                   | Status in the prototypes |
+| ------------ | ------------------------ | ------------------------ |
+| Space        | Play/Pause               | new                      |
+| Alt+Enter    | Toggle full screen       | new                      |
+| Ctrl+O       | Open…                    | new                      |
+| F11          | Toggle full screen       | exists                   |
+| Esc          | Leave full screen        | exists                   |
+| 1 / 2        | Contrast down / up by 1  | new                      |
+| 3 / 4        | Brightness down / up by 1 | new                     |
+| 5 / 6        | Gamma down / up by 1     | new                      |
+| Click        | Play/Pause               | new                      |
+| Double-click | Toggle full screen       | exists                   |
 
 Shortcuts work wherever the focus is in Kinoteka's windows, including when
 the video has it. Qt handles all keyboard and mouse input on both platforms

@@ -5,12 +5,12 @@
 This file covers what Kinoteka does around playing a file: the folder list,
 Previous and Next, carrying on to the next file, resuming where a file was
 stopped, recent files, audio and subtitle tracks, volume and mute, what happens
-when a file can't be played, and the contrast. It is MVP area 2,
-[Playback](../product/mvp.md#2-playback-req-play). The menus and buttons that
-reach these features are area 3 (main window); this file says what they do,
-not how they look. Kinoteka's state is stored in `state.json` in the data
-folder (REQ-CONF-001). Points marked _(My call.)_ come from the MVP with that
-mark, or were decided while writing this file.
+when a file can't be played, the contrast ratio and the picture adjustments.
+It is MVP area 2, [Playback](../product/mvp.md#2-playback-req-play). The menus
+and buttons that reach these features are area 3 (main window); this file says
+what they do, not how they look. Kinoteka's state is stored in `state.json` in
+the data folder (REQ-CONF-001). Points marked _(My call.)_ come from the MVP
+with that mark, or were decided while writing this file.
 
 Throughout, a file is **opened** by any of these routes: **File → Open
 file…**, an entry in **Recent files**, Previous, Next, auto-advance, the
@@ -329,13 +329,13 @@ too (D-1.2). Nothing skips on to the next file on its own. _(My call.)_
 
 ## REQ-PLAY-009: Contrast
 
-**Play → Contrast** sets mpv's `target-contrast`, the display's black level,
-for the current file. With mpv's default (`auto`), SDR black shows as grey
-on Windows with the display in HDR mode; `inf` shows it as black. (Owner
-request, 2026-12-02.) The entries are **Auto** (`auto`) and **Infinite**
-(`inf`), and, when `mpv.conf` sets a number, that number. The choice made for
-a file, its **saved contrast**, is kept in `state.json` like its saved
-tracks; a file without one plays with the `mpv.conf` value.
+**Play → Contrast ratio** sets mpv's `target-contrast`, the display's black
+level, for the current file. With mpv's default (`auto`), SDR black shows as
+grey on Windows with the display in HDR mode; `inf` shows it as black.
+(Owner request, 2026-12-02.) The entries are **Auto** (`auto`) and
+**Infinite** (`inf`), and, when `mpv.conf` sets a number, that number. The
+choice made for a file, its **saved contrast**, is kept in `state.json` like
+its saved tracks; a file without one plays with the `mpv.conf` value.
 
 **Acceptance criteria**
 
@@ -361,6 +361,42 @@ tracks; a file without one plays with the `mpv.conf` value.
   a saved contrast other than `"auto"` or `"inf"` is dropped without
   affecting the rest of the state (not AC-PLAY-004.7's `state.json.bad`).
 - **AC-PLAY-009.8** The same on Windows and Linux, and for SDR and HDR files
+  alike. _(My call.)_
+
+## REQ-PLAY-010: Picture adjustments
+
+The viewer adjusts mpv's `brightness`, `contrast` and `gamma` while watching
+a file, from the panel in the control bar (REQ-UI-002) and the keys 1 to 6
+(REQ-UI-003). Each runs from -100 to 100, 0 is neutral, and the values may be
+fractions. A change applies to the current file only and changes the picture
+at once, without restarting it. The defaults are mpv's three values after
+`mpv.conf` is loaded, read once at start (mpv's own, 0, when `mpv.conf` sets
+none). The three values are saved separately, like the saved contrast ratio,
+in `state.json` with the file's Recent files entry; one value back to its
+default is removed, so the file follows `mpv.conf` for it again. A change is
+written once the user stops adjusting and whenever the position is saved, not
+at each step. _(My call.)_
+
+**Acceptance criteria**
+
+- **AC-PLAY-010.1** Each value changes the current file's picture at once,
+  without restarting it; the next file plays with its own saved values or the
+  defaults.
+- **AC-PLAY-010.2** The defaults are mpv's `brightness`, `contrast` and
+  `gamma` after `mpv.conf` is loaded, read once at start (mpv's own, 0, when
+  `mpv.conf` sets none). A value a conditional profile sets later is not the
+  default. _(My call.)_
+- **AC-PLAY-010.3** The saved values are written with the file's entry, kept
+  when the file is finished, dropped with its Recent files entry
+  (AC-PLAY-004.5), and not saved for a URL. A value set back to its default
+  is removed, so the file follows `mpv.conf` for it again.
+- **AC-PLAY-010.4** A change reaches `state.json` once the user stops
+  adjusting and whenever the position is saved (AC-PLAY-004.2), not at each
+  step of a drag. _(My call.)_
+- **AC-PLAY-010.5** A `state.json` without saved adjustments loads with none;
+  a saved value Kinoteka can't read is dropped without affecting the rest of
+  the state (not AC-PLAY-004.7's `state.json.bad`).
+- **AC-PLAY-010.6** The same on Windows and Linux, and for SDR and HDR files
   alike. _(My call.)_
 
 ## Open questions

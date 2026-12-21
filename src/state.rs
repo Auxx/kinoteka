@@ -1,6 +1,7 @@
 //! Kinoteka's own state: recent files with their saved positions and saved
-//! tracks and saved contrast, and the volume and mute (REQ-PLAY-004,
-//! REQ-PLAY-005, REQ-PLAY-006, REQ-PLAY-007, REQ-PLAY-009).
+//! tracks, saved contrast and saved picture adjustments, and the volume and
+//! mute (REQ-PLAY-004, REQ-PLAY-005, REQ-PLAY-006, REQ-PLAY-007,
+//! REQ-PLAY-009, REQ-PLAY-010).
 
 use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
@@ -9,6 +10,7 @@ use std::thread::JoinHandle;
 
 use serde::{Deserialize, Serialize};
 
+use crate::adjustments::{SavedAdjustments, deserialize_adjustments};
 use crate::contrast::{Contrast, deserialize_contrast};
 use crate::tracks::{TrackChoice, deserialize_choice};
 
@@ -58,6 +60,10 @@ pub struct RecentFile {
     /// `mpv.conf` (REQ-PLAY-009).
     #[serde(deserialize_with = "deserialize_contrast", skip_serializing_if = "Option::is_none")]
     pub contrast: Option<Contrast>,
+    /// The file's saved picture adjustments; not written when empty, so the
+    /// file follows `mpv.conf` for them (REQ-PLAY-010).
+    #[serde(deserialize_with = "deserialize_adjustments", skip_serializing_if = "SavedAdjustments::is_empty")]
+    pub adjustments: SavedAdjustments,
 }
 
 impl AppState {
@@ -179,6 +185,20 @@ impl AppState {
     /// The saved contrast of `path`.
     pub fn saved_contrast(&self, path: &Path) -> Option<Contrast> {
         self.index_of(&normalize(path)).and_then(|i| self.recent[i].contrast)
+    }
+
+    /// Saves the picture adjustments of `path`; empty ones remove them, so the
+    /// file follows `mpv.conf` for them again (REQ-PLAY-010). A file not on
+    /// Recent files is ignored; a finished file keeps them.
+    pub fn save_adjustments(&mut self, path: &Path, adjustments: SavedAdjustments) {
+        if let Some(i) = self.index_of(&normalize(path)) {
+            self.recent[i].adjustments = adjustments;
+        }
+    }
+
+    /// The saved picture adjustments of `path`.
+    pub fn saved_adjustments(&self, path: &Path) -> SavedAdjustments {
+        self.index_of(&normalize(path)).map_or(SavedAdjustments::default(), |i| self.recent[i].adjustments)
     }
 
     /// The saved position of `path`, if it has one.
@@ -748,5 +768,66 @@ mod tests {
         assert_eq!(state.recent[0].contrast, None);
         assert_eq!(state.recent[1].contrast, None);
         assert!(!t.path().join("state.json.bad").exists());
+    }
+
+    #[test]
+    fn ac_play_010_3_round_trip() {
+        let t = tempfile::tempdir().unwrap();
+        let mut state = state_with(&["a.mkv", "b.mkv"]);
+        state.save_adjustments(
+            &p("a.mkv"),
+            SavedAdjustments { brightness: Some(20.0), contrast: None, gamma: Some(-10.0) },
+        );
+        state.save(t.path()).unwrap();
+        let text: String = std::fs::read_to_string(t.path().join(STATE_FILE)).unwrap().split_whitespace().collect();
+        assert!(text.contains(r#""adjustments":{"#), "{text}");
+        assert_eq!(text.matches("adjustments").count(), 1, "none written for b.mkv: {text}");
+        let loaded = AppState::load(t.path());
+        assert_eq!(loaded.saved_adjustments(&p("a.mkv")).brightness, Some(20.0));
+        assert_eq!(loaded.saved_adjustments(&p("b.mkv")), SavedAdjustments::default());
+    }
+
+    #[test]
+    fn ac_play_010_3_none_is_not_written() {
+        let t = tempfile::tempdir().unwrap();
+        state_with(&["a.mkv"]).save(t.path()).unwrap();
+        let text = std::fs::read_to_string(t.path().join(STATE_FILE)).unwrap();
+        assert!(!text.contains("adjustments"), "{text}");
+    }
+
+    #[test]
+    fn ac_play_010_3_kept_when_finished_dropped_with_the_entry() {
+        let mut state = state_with(&["a.mkv"]);
+        let adj = SavedAdjustments { brightness: Some(20.0), contrast: None, gamma: None };
+        state.save_adjustments(&p("a.mkv"), adj);
+        state.stopped(&p("a.mkv"), 100.0, Some(100.0), true);
+        assert_eq!(state.saved_adjustments(&p("a.mkv")), adj);
+        state.remove(&p("a.mkv"));
+        state.opened(&p("a.mkv"));
+        assert_eq!(state.saved_adjustments(&p("a.mkv")), SavedAdjustments::default());
+    }
+
+    #[test]
+    fn ac_play_010_5_bad_adjustment_is_dropped_alone() {
+        let t = tempfile::tempdir().unwrap();
+        write_state(
+            t.path(),
+            r#"{"recent":[{"path":"a.mkv","position":5.0,"adjustments":{"brightness":"x","contrast":2}},{"path":"b.mkv","adjustments":"no"}]}"#,
+        );
+        let state = AppState::load(t.path());
+        assert_eq!(state.recent.len(), 2);
+        assert_eq!(state.recent[0].position, Some(5.0));
+        assert_eq!(state.recent[0].adjustments.contrast, Some(2.0));
+        assert!(state.recent[0].adjustments.brightness.is_none());
+        assert!(state.recent[1].adjustments.is_empty());
+        assert!(!t.path().join("state.json.bad").exists());
+    }
+
+    #[test]
+    fn adjustments_of_a_file_not_in_recent_files_are_not_saved() {
+        let mut state = state_with(&["a.mkv"]);
+        state.save_adjustments(&p("b.mkv"), SavedAdjustments { brightness: Some(20.0), ..Default::default() });
+        assert_eq!(state.saved_adjustments(&p("b.mkv")), SavedAdjustments::default());
+        assert_eq!(state.recent_paths(), vec![p("a.mkv")]);
     }
 }

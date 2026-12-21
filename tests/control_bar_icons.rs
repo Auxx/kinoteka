@@ -19,9 +19,9 @@ fn assert_bundled(name: &str) {
     assert!(read("qml/icons/README.md").contains(&format!("`{name}.svg`")), "qml/icons/README.md lacks {name}");
 }
 
-/// A freedesktop icon name: lowercase words joined by `-`.
+/// A freedesktop icon name: lowercase words joined by `-`, or one word.
 fn is_icon_name(s: &str) -> bool {
-    s.contains('-') && s.split('-').all(|w| !w.is_empty() && w.bytes().all(|b| b.is_ascii_lowercase()))
+    s.split('-').all(|w| !w.is_empty() && w.bytes().all(|b| b.is_ascii_lowercase()))
 }
 
 /// Every icon name on an `iconName:` line of `Controls.qml`.
@@ -50,6 +50,13 @@ fn full_screen_icons_are_bundled() {
 }
 
 #[test]
+fn picture_adjustment_icons_are_bundled() {
+    assert_bundled("brightness-high");
+    assert_bundled("contrast");
+    assert_bundled("adjustcurves");
+}
+
+#[test]
 fn ac_ui_002_1_full_screen_button_uses_both_icons() {
     let names = control_bar_icon_names();
     assert!(names.contains("view-fullscreen"), "Controls.qml lacks view-fullscreen: {names:?}");
@@ -65,4 +72,15 @@ fn ac_ui_002_6_windows_full_screen_glyphs() {
     let line = |name: &str| cpp.lines().find(|l| l.contains(&format!("\"{name}\""))).unwrap_or_default().to_owned();
     assert!(line("view-fullscreen").contains("0xE92D"), "view-fullscreen → ChromeFullScreen");
     assert!(line("view-restore").contains("0xE92C"), "view-restore → ChromeBackToWindow");
+}
+
+/// The Windows glyphs for the picture adjustments' icons (AC-UI-002.6,
+/// issue #96), as the Full screen button's overrides.
+#[test]
+fn ac_ui_002_6_windows_picture_glyphs() {
+    let cpp = read("cpp/icons.cpp");
+    let line = |name: &str| cpp.lines().find(|l| l.contains(&format!("\"{name}\""))).unwrap_or_default().to_owned();
+    assert!(line("brightness-high").contains("0xE706"), "brightness-high → Brightness");
+    assert!(line("contrast").contains("0xE7A1"), "contrast → Contrast");
+    assert!(line("adjustcurves").contains("0xE9D2"), "adjustcurves → AreaChart");
 }

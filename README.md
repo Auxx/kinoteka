@@ -537,8 +537,8 @@ in its data folder and restores them at the next start, so `volume=` and
 saved its own. To make `mpv.conf` decide again, delete
 `state.json` (this also clears Recent files).
 
-`target-contrast` is the default for **Play → Contrast**: every file plays
-with it unless a different contrast was chosen for that file in the menu,
+`target-contrast` is the default for **Play → Contrast ratio**: every file plays
+with it unless a different contrast ratio was chosen for that file in the menu,
 which Kinoteka saves in `state.json`. On Windows with the display in HDR
 mode, `target-contrast=inf` shows SDR black as black.
 
@@ -601,7 +601,7 @@ Set `KINOTEKA_MPV_LOG=<file>` to write mpv's own log (verbose, with input tracin
 
 ## Licences
 
-Kinoteka is under the MIT licence (`LICENSE`). It ships eight icons from KDE's
+Kinoteka is under the MIT licence (`LICENSE`). It ships eleven icons from KDE's
 Breeze icon theme, in `qml/icons/`, as the fallback for the control bar's
 buttons when the platform's icon theme lacks them. They are under the GNU
 Lesser General Public License, version 3 or later, as their licence file

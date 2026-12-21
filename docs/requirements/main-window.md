@@ -42,7 +42,7 @@ entries, with the mnemonic (`&`) and shortcut each has, are: _(My call.)_
     (REQ-PLAY-006).
   - **`&Subtitle track`** ▸: **`No subtitles`**, then the subtitle tracks
     (REQ-PLAY-006).
-  - **`&Contrast`** ▸: **`&Auto`**, **`&Infinite`**, and the `mpv.conf`
+  - **`&Contrast ratio`** ▸: **`&Auto`**, **`&Infinite`**, and the `mpv.conf`
     value when it is a number (REQ-PLAY-009).
 - **`&Help`**
   - **`&About Kinoteka`**: the About window (REQ-UI-004).
@@ -82,8 +82,8 @@ other Windows and KDE apps. (Owner report, 2026-11-30.)
   closes with it.
 - **AC-UI-001.7** The menu bar is not shown in full screen and is back when
   full screen is left.
-- **AC-UI-001.8** The Contrast submenu is disabled when no file is loaded
-  and while a file the user opened is loading; otherwise its
+- **AC-UI-001.8** The Contrast ratio submenu is disabled when no file is
+  loaded and while a file the user opened is loading; otherwise its
   entries are radio style, with the value in effect for the current file
   marked, also right after the user picks one. The `mpv.conf` entry reads
   `<n>:1 (mpv.conf)`, e.g. `5000:1 (mpv.conf)`. _(My call.)_
@@ -98,25 +98,49 @@ holds:
   the time text, `position / duration` (`0:05 / 2:05`, `1:02:05 / 2:00:00`
   once the duration reaches an hour, `--:-- / --:--` with no file or an
   unknown duration); in the full-screen controls only, the current file's
-  name; empty space; **Full screen** as an icon button; a separator;
-  **Mute** as an icon button; the volume slider (0–100).
+  name; empty space; **Full screen** as an icon button; **Picture
+  adjustments** as a toggle button; a separator; **Mute** as an icon button;
+  the volume slider (0–100).
 
 **Full screen** toggles full screen, as F11 does (REQ-UI-003). (Owner
 request, 2026-12-07.)
 
+The **Picture adjustments** button (tooltip `Picture adjustments`, shown
+pressed while the panel is open) opens the **adjustment panel**: a row above
+the seek bar with Brightness, Contrast and Gamma, in that order, sharing the
+width equally, each an icon with its name as a tooltip and a horizontal
+slider (REQ-PLAY-010). Each slider runs from -100 to 100 and shows the value
+in effect for the current file, with a visible notch at 0 (also when
+`mpv.conf` sets another default). A drag snaps to 0 within 4 of it and
+otherwise gives whole numbers; the wheel changes the value by 1 per notch, up
+raises it; the picture changes live while dragging. The panel slides in and
+out in 150 ms, like the full-screen controls' fade. It is closed at start and
+its state is not saved; it stays as it is across files and when full screen
+is entered or left. In full screen it hides and returns with the full-screen
+controls; their hover area is as tall as the bar, the open panel included;
+dragging one of these sliders keeps the controls open, as the seek bar does.
+The sliders and the shortcuts (AC-UI-003.10) are disabled with no file
+loaded and while a file the user opened is loading; the toggle button always
+works. Like the rest of the bar, nothing in it takes the keyboard focus.
+(Issue #96.)
+
 The icons come from the platform's icon theme, by their standard
 freedesktop names (`media-skip-backward`, `media-playback-start`,
 `media-playback-pause`, `media-skip-forward`, `view-fullscreen`,
-`view-restore`, `audio-volume-high`, `audio-volume-muted`), so they look
+`view-restore`, `brightness-high`, `contrast`, `adjustcurves`,
+`audio-volume-high`, `audio-volume-muted`), so they look
 like the system's own: on Windows the Segoe Fluent Icons glyphs Qt maps
-those names to, on Linux the user's icon theme (Breeze on KDE). The one
-exception is **Full screen** on Windows: it uses the Segoe Fluent Icons
+those names to, on Linux the user's icon theme (Breeze on KDE). The
+exceptions are on Windows. **Full screen** uses the Segoe Fluent Icons
 glyphs **ChromeFullScreen** (U+E92D) while windowed and
 **ChromeBackToWindow** (U+E92C) in full screen, not the glyphs Qt maps
 `view-fullscreen` and `view-restore` to (FullScreen, U+E740, and
 UpdateRestore, U+E777, a circular "revert" arrow). (Issue #64, owner
-decision 2026-12-11.) Kinoteka
-bundles Breeze's copies of these eight icons
+decision 2026-12-11.) The picture adjustments use **Brightness**
+(U+E706) for `brightness-high`, **Contrast** (U+E7A1) for `contrast`, and
+the line chart **AreaChart** (U+E9D2) for `adjustcurves`, the Gamma slider
+and the Picture adjustments button alike. (Issue #96.) Kinoteka
+bundles Breeze's copies of these eleven icons
 and uses one whenever the theme lacks it or no theme is known (the AppImage in
 bundled Qt mode, which runs without KDE's platform theme). Icons are tinted with the style's
 text colour, so they follow light and dark themes. (Owner decision,
@@ -130,8 +154,9 @@ In full screen the control bar is replaced by the **full-screen controls**:
 the same bar, over the bottom of the video. They are hidden until the mouse
 enters the area at the bottom edge where the bar shows, which is as tall as
 the bar; they fade in while the mouse is over them and fade out when it
-leaves, with no time-out; a drag of the seek bar or the volume slider keeps
-them open until the button is released. (Owner decision at the Windows
+leaves, with no time-out; a drag of the seek bar, the volume slider or one
+of the adjustment sliders keeps them open until the button is released.
+(Owner decision at the Windows
 prototype's checkpoint 3; the hover area was a 12 px strip until the owner
 found it too hard to hit, and the fade was added at the same time.) They
 are a separate top-level window on Windows and a child window of the main
@@ -145,8 +170,10 @@ the current file's name after the time text. (Issue #66, 2026-12-11.)
 - **AC-UI-002.1** The control bar has the seek bar above a row with, in this
   order, Previous, Play/Pause, Next, a separator, the time text, in the
   full-screen controls only the current file's name, a space that takes the
-  remaining width, Full screen, a separator, Mute and the volume slider. At
-  the window's minimum width nothing overlaps; the space shrinks first,
+  remaining width, Full screen, Picture adjustments, a separator, Mute and
+  the volume slider, and the adjustment panel's row above the seek bar while
+  it is open (AC-UI-002.13 to AC-UI-002.16 carry its rules). At the window's
+  minimum width nothing overlaps; the space shrinks first,
   then the file name is elided (AC-UI-002.12).
 - **AC-UI-002.2** Previous and Next are enabled as AC-PLAY-002.2 says.
   Play/Pause is disabled with no file loaded; it shows a play icon when
@@ -171,7 +198,10 @@ the current file's name after the time text. (Issue #66, 2026-12-11.)
   on Windows 11, the icon theme's on Linux (Breeze on KDE). On Windows, Full
   screen shows ChromeFullScreen (U+E92D) while windowed and
   ChromeBackToWindow (U+E92C) in full screen, not FullScreen (U+E740) and
-  UpdateRestore (U+E777). (Issue #64, owner decision 2026-12-11.) Each icon
+  UpdateRestore (U+E777). (Issue #64, owner decision 2026-12-11.) The
+  picture adjustments show Brightness (U+E706) for Brightness, Contrast
+  (U+E7A1) for Contrast, and the line chart AreaChart (U+E9D2) for Gamma and
+  the Picture adjustments button. (Issue #96.) Each icon
   is visible and tinted to the text colour in the light and the dark theme
   of each platform's style.
 - **AC-UI-002.7** Every icon shows in every package and development build:
@@ -186,7 +216,8 @@ the current file's name after the time text. (Issue #66, 2026-12-11.)
 - **AC-UI-002.9** In full screen, once a file has loaded (AC-UI-009.1), the
   full-screen controls are hidden until the mouse enters the area at the bottom edge they show in, which is as tall
   as the control bar, and hide when it leaves, fading in and out; a drag on
-  the seek bar or the volume slider that ends outside them hides them only
+  the seek bar, the volume slider or one of the adjustment sliders that ends
+  outside them hides them only
   once the button is released.
 - **AC-UI-002.10** In the window, the control bar's contents sit as far
   from its edges as in the full-screen controls, which add 8 px on every
@@ -203,6 +234,27 @@ the current file's name after the time text. (Issue #66, 2026-12-11.)
   is gone, before anything else shrinks, and shows the whole name as a
   tooltip when elided. The control bar in the window doesn't
   show it. (Issue #66, 2026-12-11; the elision and tooltip: _(My call.)_)
+- **AC-UI-002.13** The Picture adjustments button stands between Full screen
+  and the separator before Mute, with the tooltip `Picture adjustments`, and
+  is shown pressed while the panel is open. It works with or without a file
+  loaded. _(My call.)_
+- **AC-UI-002.14** The adjustment panel is a row above the seek bar with
+  Brightness, Contrast and Gamma, in that order, sharing the width equally,
+  each an icon with its name as a tooltip and a horizontal slider from -100
+  to 100 showing the value in effect for the current file, with a visible
+  notch at 0 (also when `mpv.conf` sets another default). A drag snaps to 0
+  within 4 of it and otherwise gives whole numbers; the wheel changes the
+  value by 1 per notch, up raises it; the picture changes live while
+  dragging. Nothing in the panel takes the keyboard focus. _(My call.)_
+- **AC-UI-002.15** The panel slides in and out in 150 ms, like the
+  full-screen controls' fade. Its open state is not saved: it stays as it is
+  across files and when full screen is entered or left. In full screen it
+  hides and returns with the full-screen controls, whose hover area is as
+  tall as the bar, the open panel included; dragging one of its sliders
+  keeps the controls open, as the seek bar does (AC-UI-002.9). _(My call.)_
+- **AC-UI-002.16** The sliders and the shortcuts (AC-UI-003.10) are disabled
+  with no file loaded and while a file the user opened is loading; the
+  toggle button always works. _(My call.)_
 
 ## REQ-UI-003: Keyboard and mouse
 
@@ -214,6 +266,9 @@ the current file's name after the time text. (Issue #66, 2026-12-11.)
 | Ctrl+U       | Open URL…                               |
 | F11          | Toggle full screen                      |
 | Esc          | Leave full screen (only in full screen) |
+| 1 / 2        | Contrast down / up by 1                 |
+| 3 / 4        | Brightness down / up by 1               |
+| 5 / 6        | Gamma down / up by 1                    |
 | Click        | Play/Pause (on the video)               |
 | Double-click | Toggle full screen (on the video)       |
 
@@ -260,6 +315,11 @@ mouse movement and shown again when the mouse moves, as in the prototypes.
   or middle click, a click on the control bar or the full-screen controls,
   and a click that closes an open menu don't play or pause. _(My call.)_
   (Owner request, 2026-12-02.)
+- **AC-UI-003.10** Keys 1 and 2 step the contrast down and up by 1, keys 3
+  and 4 the brightness, keys 5 and 6 the gamma; they repeat while held and
+  work with the panel closed, and the values stop at -100 and 100. They
+  follow this requirement's own rules: any keyboard layout (AC-UI-003.7),
+  and not while a menu or dialog has the focus (AC-UI-003.3). _(My call.)_
 
 ## REQ-UI-004: About window
 
