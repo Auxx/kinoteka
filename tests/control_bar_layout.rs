@@ -137,6 +137,13 @@ fn ac_ui_002_14_panel_row_above_the_seek_bar() {
     // without the panel while it is closed, and the row's tooltips and wheel
     // handlers stay quiet.
     assert!(qml.contains("visible: shown > 0"), "the closed panel must take no space");
+    // The notch shares the background's z: declared children are inserted
+    // before the style's background, so the background paints over the notch,
+    // and the handle - a separate item at z: 0 in FluentWinUI3, drawn by the
+    // background itself in the KDE styles - covers it at 0 instead of the
+    // notch crossing it.
+    assert_eq!(qml.matches("z: -1").count(), 3, "each of the three notches must sit under the background");
+    assert_eq!(qml.matches("z: 1").count(), 0, "a notch above the handle crosses it");
 }
 
 /// Dragging one of the adjustment sliders keeps the full-screen controls

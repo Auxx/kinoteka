@@ -112,15 +112,21 @@ ColumnLayout {
                 }
 
                 // A visible notch at 0, at the middle of the -100..100 range,
-                // whatever default mpv.conf sets (AC-UI-002.14).
+                // whatever default mpv.conf sets (AC-UI-002.14). The notch
+                // shares the background's z, and children declared here are
+                // inserted before the style's background, so the background
+                // paints over it: the handle - a separate item at z: 0 in
+                // FluentWinUI3, drawn by the background itself in the KDE
+                // styles - always covers the notch at 0, and the groove
+                // crosses it elsewhere. A higher z would cross the handle.
                 Rectangle {
+                    z: -1
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.verticalCenter: parent.verticalCenter
                     width: 2
                     height: 14
                     radius: 1
                     color: "#808080"
-                    z: 1
                 }
             }
 
@@ -162,14 +168,22 @@ ColumnLayout {
                     }
                 }
 
+                // A visible notch at 0, at the middle of the -100..100 range,
+                // whatever default mpv.conf sets (AC-UI-002.14). The notch
+                // shares the background's z, and children declared here are
+                // inserted before the style's background, so the background
+                // paints over it: the handle - a separate item at z: 0 in
+                // FluentWinUI3, drawn by the background itself in the KDE
+                // styles - always covers the notch at 0, and the groove
+                // crosses it elsewhere. A higher z would cross the handle.
                 Rectangle {
+                    z: -1
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.verticalCenter: parent.verticalCenter
                     width: 2
                     height: 14
                     radius: 1
                     color: "#808080"
-                    z: 1
                 }
             }
 
@@ -211,14 +225,22 @@ ColumnLayout {
                     }
                 }
 
+                // A visible notch at 0, at the middle of the -100..100 range,
+                // whatever default mpv.conf sets (AC-UI-002.14). The notch
+                // shares the background's z, and children declared here are
+                // inserted before the style's background, so the background
+                // paints over it: the handle - a separate item at z: 0 in
+                // FluentWinUI3, drawn by the background itself in the KDE
+                // styles - always covers the notch at 0, and the groove
+                // crosses it elsewhere. A higher z would cross the handle.
                 Rectangle {
+                    z: -1
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.verticalCenter: parent.verticalCenter
                     width: 2
                     height: 14
                     radius: 1
                     color: "#808080"
-                    z: 1
                 }
             }
         }
